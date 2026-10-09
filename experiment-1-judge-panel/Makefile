@@ -1,8 +1,11 @@
-# $0, offline targets only. Paid API stages are never run from make.
+# $0 targets only; paid API stages are never run from make. Only `data` uses the network (public files).
 RUN_ID ?= dryrun-2026-10-04
 PY := nice .venv/bin/python
 
-.PHONY: check dryrun ledger reproduce
+.PHONY: data check dryrun ledger reproduce
+
+data:  ## download the pinned public datasets into data/ and check their SHA-256 (no keys)
+	$(PY) code/fetch_data.py
 
 check:  ## unit tests: sampler, parser, renderer, formulas, tokenizer, pinned-data checks
 	$(PY) -m pytest -q --junitxml=runs/$(RUN_ID)/pytest_stage2.xml

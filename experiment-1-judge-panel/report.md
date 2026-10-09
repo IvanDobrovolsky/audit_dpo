@@ -270,8 +270,7 @@ rebuild it from the pinned files in `data/`.
 
 ## Reproduce
 
-Needs the environment (`uv sync`) and three pinned files in `data/`: the UF-binarized parquet, the RB2 parquet and
-`data/gao_qwen-2.5-7b.csv` (see the [README](../README.md#get-the-data)). From the experiment folder:
+Needs the environment (`uv sync`) and the pinned files in `data/` (`make data`). From the experiment folder:
 
 ```bash
 make reproduce      # runs the two commands below
