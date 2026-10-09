@@ -1,0 +1,87 @@
+{
+ "run_id": "pilot-fast-2026-10-04",
+ "created_unix": 1791176368.520711,
+ "seed": "dpo-margin-audit|phase0|v1",
+ "protocol_v1_sha256": "423f7746f09922f1883165edf1ab58d06b5c1d189bfbb58cc263dfdcbf34e18e",
+ "template_sha256": "36192d78036104addd85d836ed5ae39acbab7c76a467d59a4c7e9b847728fabe",
+ "system_prompt_sha256": "9ab11ba3323ed24d302dd6880c417805628d2c68a695fdbb937809ea445eb3fa",
+ "script_sha256": "1315669cdf6cb2e75fb07ece2e4d0b1c5b28c3b59c452ea1fab14b43a4fc8f3b",
+ "sample_manifest_sha256": "dc9c02b0594a40493240754218288dac8adffb0cdba6bffebc524182740ea194",
+ "uf_parquet_sha256": "0f951ca4502001d31f3e4c70716ae51d20e4ce4f847d12b6a6695a40d4d353a8",
+ "rb2_parquet_sha256": "c8ec60efbd75d2f9dcba4121e6101f7a6015abc38a34e034ae2c7ae886265958",
+ "selector_sha256": "dff256d2eeffb75dffb6ed99e6a66face32fdad4a9a2cd7cd05b7acdafe5ea13",
+ "judges": {
+  "J1": {
+   "provider": "openrouter",
+   "model": "mistralai/mistral-small-3.2-24b-instruct",
+   "route": {
+    "only": [
+     "parasail"
+    ],
+    "quantizations": [
+     "bf16"
+    ]
+   },
+   "lp": true,
+   "price_in": 0.09,
+   "price_out": 0.3
+  },
+  "J2": {
+   "provider": "openrouter",
+   "model": "anthropic/claude-haiku-4.5",
+   "route": {
+    "only": [
+     "anthropic"
+    ]
+   },
+   "lp": false,
+   "price_in": 1.0,
+   "price_out": 5.0
+  },
+  "J3": {
+   "provider": "openrouter",
+   "model": "meta-llama/llama-3.3-70b-instruct",
+   "route": {
+    "only": [
+     "novita"
+    ],
+    "quantizations": [
+     "bf16"
+    ]
+   },
+   "lp": true,
+   "price_in": 0.135,
+   "price_out": 0.4
+  }
+ },
+ "decoding": {
+  "temperature": 0,
+  "max_tokens": 16,
+  "openrouter_seed": 20261002
+ },
+ "caps_usd": {
+  "total": 6.0,
+  "openrouter": 5.5,
+  "anthropic": 0.5
+ },
+ "deviations": [
+  "J2 (Claude Haiku 4.5) is called synchronously through OpenRouter pinned to provider 'anthropic' (allow_fallbacks false) instead of Anthropic Message Batches: the Anthropic account had no credit (HTTP 400 'credit balance is too low' in the first smoke run) and first results were needed within the hour. Same model; Anthropic supports neither seed nor logprobs, so those are not sent for J2.",
+  "Pointwise arm, R1 retest (needs >=24 h), C-empty/C-null controls, TIE battery, the GLM alternate and the evaluator are deferred.",
+  "HelpSteer3 human near-tie battery (gate B2) is deferred until its pinned download finishes.",
+  "UF score-tie strata are deferred; this run covers the primary non-tie strata only.",
+  "top_p/top_k are not sent (provider defaults = 1 / off), so require_parameters does not filter out the pinned endpoints.",
+  "The protocol is frozen locally (FREEZE.json with SHA-256 hashes and timestamp) before the first paid call; Ivan's commit and OSF registration are pending.",
+  "Gate thresholds are those of protocol v1 section 1; this is an instrument test, not a confirmatory result."
+ ],
+ "frame_stats": {
+  "frame_N": 60679,
+  "k20": 12135,
+  "frame_H20_nontie": 9445,
+  "frame_E20_nontie": 11364
+ },
+ "supersedes": {
+  "file": "FREEZE_v1_smoke.json",
+  "sha256": "f535968869835b37c71258ef101c3d696a98b205a693fbb3572be49a9d721130",
+  "reason": "J2 rerouted via OpenRouter/anthropic after Anthropic credit error in smoke run; caps adjusted (total unchanged at $6)"
+ }
+}
