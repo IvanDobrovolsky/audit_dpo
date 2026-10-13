@@ -19,3 +19,4 @@ ledger:  ## S0 token counts and cost ledger from runs/$(RUN_ID)/ and the Experim
 reproduce:  ## recompute Experiment 1 (judge panel) metrics from raw/ and compare with results/ (no API calls)
 	$(PY) code/analyze_panel.py --check
 	$(PY) code/analyze_crosscheck.py --check
+	$(PY) code/analyze_loss.py --check

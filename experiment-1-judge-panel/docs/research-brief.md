@@ -26,6 +26,13 @@ examples are likely mislabeled" [verified]. Its only label-flip test used Argill
 So which is it? If the discarded pairs are mostly wrong labels, they should be fixed, not thrown away. If they are
 mostly hard, then discarding them (or keeping them) is the right call.
 
+**Concept vs measure.** Selective DPO's concept of "too hard" is a pair "exceeding the model's capacity"; its measure
+is a high held-out DPO validation loss against the given label (top τ-quantile, Definition 3.1, Eq. 3) [verified].
+Because the loss is computed against the label, it also rises when the label is unreliable: a tie, a close call, or
+a wrong label. The study asks how much of the measured difficulty is label unreliability, and whether fixing those
+labels changes what DPO learns. Course-staff feedback (2026-10-12) asked for this point to be explicit and for a
+better way to filter hard pairs; §3.6 has the first evidence and §5 the proposal.
+
 **The test.** We keep the discarded pairs fixed and change only their labels. Flipping the pairs that an
 independent three-judge panel unanimously reverses (**fix**) is compared with leaving them as labelled (**keep**)
 and with dropping them (**discard**). Random flips and length-matched flips of the same number of pairs are the
@@ -80,6 +87,7 @@ Lv, Yeh and Zhao/Li.
 | 12.1% of UF-binarized pairs are score ties | Guo et al., *TODO: Enhancing LLM Alignment with Ternary Preferences* (ICLR 2025), Table 6 [verified] |
 | Rewriting bad rows beats deleting them (SFT, not preference pairs) | Epifano 2026 [verified] |
 | Whole-dataset cleaning: removing beats flipping | PrefCleanBench [agent-reported] |
+| Flag invalid items from many models' response patterns (a wrong answer key correlates negatively with ability), then expert review; evaluation benchmarks only | Truong et al. 2025, *Fantastic Bugs* (Koyejo's group) [verified] |
 
 **Predictable, so present these as replications or checks:**
 - Easy beats hard at matched N (C1).
@@ -189,6 +197,21 @@ backup, and all four may share the panel's length preference.
   purposes in `code/constants.yaml`). UF outcomes have therefore been seen. The PAP must say so, and every
   remediation decision must rest on calibration data only.
 
+### 3.6 Follow-up: what the difficulty score measures (2026-10-12, exploratory)
+
+From `results/loss_vs_panel.md` [verified: blind re-implementation matched every number]. H20 non-tie pairs, n = 195:
+- Panel reversals rise with the Qwen2.5-7B loss, 14% → 23% → 38% by tertile (trend p = 0.001); confirmations fall,
+  32% → 8%. The odds ratio per SD of loss is 1.74 [1.23, 2.46] with length controlled and 1.50 [1.07, 2.10] with the
+  UF score gap controlled. Same direction for all four released orderings (weak for Mistral); not caused by
+  same-family judges.
+- Reversals concentrate where GPT-4's own scores were close (median gap 1.0 vs 2.5 for confirmed). Across the full
+  frame, exact score ties rise from 6% to 26% across loss deciles.
+- **Wording:** "the loss ranking's top is enriched for unreliable labels" is supported. "The loss measures label
+  disagreement rather than difficulty" and "the loss is blind to ambiguity" are not: the judge-inconsistency proxy
+  is mostly position bias. In the review's joint model with the UF gap and style covariates, the Qwen binary
+  reversal effect loses significance (OR 1.30 [0.91, 1.87]; overfit-prone, about 6 events per covariate), while
+  the graded panel score stays significant [agent-reported].
+
 ## 4. Theory (the team proves both; cite the antecedents)
 
 - **Prop. 1:** with flip rate ε in a margin bin and s = σ(u)(1−σ(u)), the information about the latent margin u is
@@ -208,6 +231,15 @@ backup, and all four may share the panel's length preference.
    +18 characters. Experiment 1's 82% length share makes this the sharpest question.
 4. Whether labels drive the penalty at all. The priors point both ways: the 10 hardest SQuAD items were all
    correctly labelled (Rodriguez et al. 2021), and Self-Curation's flip helped on UF but hurt on HH.
+
+**A better filter (proposal, after the course-staff feedback).** Measure separately what the loss mixes: whether
+independent judges agree with the label (reversed → flip, confirmed → keep) and whether the pair is hard without
+reference to the label (ties and pairs the judges split on → treat as near-ties). The version closest to Selective
+DPO's own concept borrows from Fantastic Bugs (`truong2025fantastic`): score each pair with models of increasing
+size (e.g. Qwen3 0.6B → 8B). Agreement with the label that rises with size means beyond capacity; agreement that
+falls with size means a wrong label (the "wrong answer key" signature); flat near ½ means ambiguous. This ladder
+check costs about $1–3 in API calls [estimate] and needs a protocol; a candidate for the PAP. Antecedents to cite,
+not claim: Dataset Cartography, AUM, Alignment Data Map, Land & Bikel 2026.
 
 The measurements the judge-panel calibration still owes are in `docs/plan.md` §3.4, and the decisions to make
 before the PAP are in `docs/plan.md` §12.
@@ -247,6 +279,7 @@ BibTeX is in `docs/references.bib`. `docs/related-work.md` has one line per refe
 | Self-flip routing on UF; 22.9% RM–UF disagreement prior (PLC-DPO) | `cho2026plcdpo` |
 | 12.1% score ties in UF-binarized (Guo et al., *TODO: Enhancing LLM Alignment with Ternary Preferences*, ICLR 2025) | `guo2025todo` |
 | Error correlation among LLM judges | `hossain2026agreement` |
+| Measurement-theory flags for invalid benchmark items (Fantastic Bugs); the basis for a label-free test of hard vs mislabeled | `truong2025fantastic` |
 | Rewrite beats delete (SFT) | `epifano2026correct` |
 | Remove vs flip in whole-dataset cleaning (PrefCleanBench) | `yeh2025clean` |
 | The hardest items can be correctly labelled | `rodriguez2021evaluation` |

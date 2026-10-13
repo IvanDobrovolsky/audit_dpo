@@ -129,6 +129,14 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
 - At the team's request, Claude Code moved the experiment, its code and all notes into one folder
   (`experiment-1-judge-panel/`) with a single top-level README; the checks were re-run with the same results.
 
+**2026-10-12**
+- After course-staff feedback, Claude Code read Selective DPO's definition of difficulty and the Fantastic Bugs paper
+  (arXiv 2511.16842) from their full texts, and added the paper to the references.
+- Exploratory follow-up analysis (`code/analyze_loss.py`, $0): tests and readout rules written down before the
+  results were seen. A Claude Code workflow then ran three independent checks: a blind re-implementation (matched
+  every number), a code review (no error changing any number) and a skeptic review, whose objections narrowed the
+  wording (the loss tracks unreliable labels; it is not shown to ignore genuine difficulty).
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2

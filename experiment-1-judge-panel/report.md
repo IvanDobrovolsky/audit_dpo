@@ -164,6 +164,31 @@ length-matched placebo in Experiment 2.
   reverses 82% of them.
 - Of those 41, the UF-rejected (now preferred) response is longer in 80% [66, 90] (33/41).
 
+### Follow-up: what Selective DPO's difficulty score measures (2026-10-12)
+
+Exploratory, $0, no API calls: `code/analyze_loss.py`, full output in `results/loss_vs_panel.md`. Selective DPO calls
+a pair difficult when reference models trained on other data give it a high held-out DPO loss against its given
+label (Definition 3.1), and reads that as the pair exceeding the model's capacity. The four tests and their readout
+rules were fixed before the results were seen; a blind re-implementation reproduced every number, a code review
+found no error that changes them, and a skeptic review narrowed the wording (below). Within the H20 non-tie sample
+(n = 195):
+
+- **The panel reverses more labels as the loss rises:** 14% [7, 24] → 23% [15, 35] → 38% [28, 51] across Qwen2.5-7B
+  loss tertiles (trend p = 0.001), while unanimous confirmations fall, 32% → 31% → 8% (p = 0.001).
+- **It is not length, the labeller's score gap, or same-family judges:** odds ratio per SD of loss 1.74 [1.23, 2.46]
+  with the length ratio controlled, 1.50 [1.07, 2.10] with the UF score gap controlled, and unchanged without the
+  Llama or Mistral judge for those orderings.
+- **Same direction for all four released orderings,** strong for Qwen, Gemma and Llama (Holm-adjusted p ≤ 0.011),
+  weak for Mistral (not significant after Holm). The orderings are correlated, so these are not independent
+  replications.
+- **The reversals sit where the labeller's own scores were close:** median UF score gap 1.0 for reversed vs 2.5 for
+  confirmed pairs. Across all 60,679 pairs, the share of exact score ties rises from 6% to 26% across loss deciles.
+- **Not shown:** that the loss ignores genuine difficulty. The share of pairs on which a judge's two orders disagree
+  is flat across loss, but that proxy mostly reflects position bias.
+- **Reading:** the top of the loss ranking is enriched for unreliable labels (ties, close scores and panel
+  reversals). The loss is barely above chance (median implied probability of the UF-chosen response 0.49 in H20).
+  The panel and the reference models are LLMs, so a reversal is not yet a verified label error.
+
 ## Spend
 
 | Run | Spent | Cap | Note |
@@ -255,6 +280,7 @@ is why the scripts keep that string.
 | `code/analyze_panel.py` | recomputes every panel metric from `raw/` and `data/`; no API calls |
 | `code/run_crosscheck.py` | the cross-check runner (path-edited copy; same spend guard) |
 | `code/analyze_crosscheck.py` | recomputes the cross-check summary; no API calls |
+| `code/analyze_loss.py` | the follow-up: Selective DPO's loss vs the panel's verdicts; no API calls |
 | `raw/panel_raw.jsonl.gz` | 3,172 records: `request_key`, `judge`, `item_key`, `set`, `stratum`, `order`, `payload_sha256`, `attempts`, `status`, `text`, `parse`, `letter`, `usage`, `cost_usd`, `served_provider`, `served_model`, `stop_reason`, `t`, `error_body` |
 | `raw/panel_ledger.jsonl.gz` | spend ledger: 3,172 reservations and 3,172 settlements |
 | `raw/panel_sample_manifest.json.gz` | the 950 drawn items (550 main + 400 UF reserve): `item_key`, `set`, `stratum`, `reserve`, `collision` |
@@ -262,6 +288,7 @@ is why the scripts keep that string.
 | `raw/crosscheck_raw_smoke.jsonl.gz` | the cross-check's 8 smoke calls |
 | `results/panel_summary.md`, `results/panel_metrics.json` | panel metrics (output of `analyze_panel.py`) |
 | `results/crosscheck_summary.md` | cross-check summary (output of `analyze_crosscheck.py`) |
+| `results/loss_vs_panel.md`, `results/loss_vs_panel.json` | the follow-up analysis (output of `analyze_loss.py`) |
 | `results/crosscheck_plan.json` | the cross-check's item lists (50 retest keys, 150 model keys) and panel counts |
 | `results/freeze_record.json`, `results/freeze_record_superseded_smoke.json` | freeze records (above) |
 

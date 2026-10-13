@@ -28,6 +28,27 @@ inputs:
     git_blob_sha1: 5a705a176e744e615065c7d22e2b2666bf56eb3f
     local: data/github/glorgao/SelectiveDPO/52653aa7528cd04c9a5e1fa5fc06c5077c230a3f/selective-dpo/curricula/qwen-2.5-7b_ultrafeedback_binarized_learning_order.csv
     local_fallback: data/gao_qwen-2.5-7b.csv
+  selector_gemma:  # sensitivity: Selective DPO's gemma ordering (same repository and commit)
+    repo: glorgao/SelectiveDPO
+    commit: 52653aa7528cd04c9a5e1fa5fc06c5077c230a3f
+    file: selective-dpo/curricula/gemma_ultrafeedback_binarized_learning_order.csv
+    sha256: ed0f66febe1c796a4c8ebca78d9a35e0d20d2dca31fad6335eb0faa227e81b7e
+    git_blob_sha1: f05c2eee68d0089aa9a430c9b52a8d993fd9d4f2
+    local: data/gao_gemma.csv
+  selector_llama:  # sensitivity: Selective DPO's llama ordering (same repository and commit)
+    repo: glorgao/SelectiveDPO
+    commit: 52653aa7528cd04c9a5e1fa5fc06c5077c230a3f
+    file: selective-dpo/curricula/llama_ultrafeedback_binarized_learning_order.csv
+    sha256: ac051ddbf7ded4a2a84f62e881cab3421146347fc530848946e8829c049128ec
+    git_blob_sha1: 29afa70252b10db95360db491f04a48ad3e4f3ca
+    local: data/gao_llama.csv
+  selector_mistral:  # sensitivity: Selective DPO's mistral ordering (same repository and commit)
+    repo: glorgao/SelectiveDPO
+    commit: 52653aa7528cd04c9a5e1fa5fc06c5077c230a3f
+    file: selective-dpo/curricula/mistral_ultrafeedback_binarized_learning_order.csv
+    sha256: 256d03ce45617b9a806a6cc2fbcbcd1cf85c7108cee4dee3bbbb79accbd5cd18
+    git_blob_sha1: 6e72e5b07fceddbfb735785528e6af9d7dd66251
+    local: data/gao_mistral.csv
   rb2:
     repo: allenai/reward-bench-2
     revision: 7ff08853b0d5686e79b13fda8677024f566a104a

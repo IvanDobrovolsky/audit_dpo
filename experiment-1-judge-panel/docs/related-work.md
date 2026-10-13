@@ -39,7 +39,7 @@ Parts of this are already done elsewhere and are cited, not claimed: the measure
 
 ## 3. References by category
 
-230 references, one entry each. They were deduplicated from 903 candidate mentions across the project's literature notes: 230 kept, 80 merged into a kept entry (arXiv and venue versions of one paper, renamed titles, withdrawn earlier versions, code repositories and dataset cards of a kept paper), and 593 dropped as off-topic for the label-swap claim, unresolved or uncited. Where a paper has a published version, the bib cites it. 5 entries have metadata that could not be checked (§5).
+236 references, one entry each. 230 were deduplicated from 903 candidate mentions across the project's literature notes (230 kept, 80 merged into a kept entry (arXiv and venue versions of one paper, renamed titles, withdrawn earlier versions, code repositories and dataset cards of a kept paper), and 593 dropped as off-topic for the label-swap claim, unresolved or uncited); six were added later (three statistical methods, Koh & Liang, Toleu et al. and Fantastic Bugs). Where a paper has a published version, the bib cites it. 5 entries have metadata that could not be checked (§5).
 
 ### Closest prior work (31)
 
@@ -115,7 +115,7 @@ Papers that select, weight or order preference pairs by margin or difficulty and
 - `razin2025unintentional`: Razin et al. 2025, *Unintentional Unalignment: Likelihood Displacement in Direct Preference Optimization* (ICLR 2025). Likelihood displacement: confidently-wrong-looking pairs can hurt even when labels are correct; a mechanism rival to label error.
 - `ren2025learning`: Ren & Sutherland 2025, *Learning Dynamics of LLM Finetuning* (ICLR 2025). The 'squeezing effect' in off-policy DPO; another label-independent reason hard pairs can hurt.
 
-### Noise-robust preference optimization (19)
+### Noise-robust preference optimization (20)
 
 Robust or noise-aware DPO-family losses, mostly tested on injected rather than natural noise. Cite-only.
 
@@ -138,6 +138,7 @@ Robust or noise-aware DPO-family losses, mostly tested on injected rather than n
 - `li2026evaluating`: Li et al. 2026, *Evaluating Feature Dependent Noise in Preference-based Reinforcement Learning* (arXiv 2026). Evaluates feature-dependent (structured) preference noise in preference-based RL; relevant to length-structured flips.
 - `kong2024perplexityaware`: Kong et al. 2024, *Perplexity-aware Correction for Robust Alignment with Noisy Preferences* (NeurIPS 2024). Detects noisy preferences by perplexity difference and flips them; a flip-based robust method.
 - `azar2024general`: Azar et al. 2024, *A General Theoretical Paradigm to Understand Learning from Human Preferences* (AISTATS 2024). IPO / Psi-PO: a general objective that avoids DPO's overfitting to deterministic preferences.
+- `toleu2025noiseaware`: Toleu et al. 2025, *Noise-Aware Direct Preference Optimization for RLAIF* (Applied Sciences 2025). A noise-aware DPO variant for AI-feedback preference labels (described from the title; not yet read).
 
 ### Label noise and audits of preference data (15)
 
@@ -237,7 +238,7 @@ Classical noise-rate identities, annotator models and paired-comparison design. 
 - `reidsma2008reliability`: Reidsma & Carletta 2008, *Reliability Measurement without Limits* (Computational Linguistics 2008). Random-noise annotator disagreement is harmless while patterned bias is not; maps onto our random vs length-matched placebos.
 - `angluin1988learning`: Angluin & Laird 1988, *Learning From Noisy Examples* (Machine Learning 1988). Random classification noise model; the origin of the noise-rate framework.
 
-### Hard vs mislabeled examples in adjacent fields (39)
+### Hard vs mislabeled examples in adjacent fields (41)
 
 Noisy-label learning, data pruning, curricula, retrieval false negatives, recommender denoising, psychometrics and crowdsourcing.
 
@@ -254,6 +255,8 @@ Noisy-label learning, data pruning, curricula, retrieval false negatives, recomm
 - `cai2022hard`: Cai et al. 2022, *Hard Negatives or False Negatives: Correcting Pooling Bias in Training Neural Ranking Models* (CIKM 2022). Hard negatives or false negatives: correcting pooling bias in neural ranking.
 - `he2024double`: He et al. 2024, *Double Correction Framework for Denoising Recommendation* (KDD 2024). Recommender denoising that relabels by its own loss with a capped flip ratio.
 - `land2026auditing`: Land & Bikel 2026, *Auditing LLM Benchmarks with Item Response Theory* (EMNLP 2026, to appear). IRT audit of LLM benchmarks flags flawed items.
+- `truong2025fantastic`: Truong et al. 2025, *Fantastic Bugs and Where to Find Them in AI Benchmarks* (arXiv 2025; Koyejo's group). Builds a right/wrong matrix of many LLMs' answers to benchmark questions; assuming the mean score measures one ability, every question should correlate positively with the total, so questions outside that range (e.g. negative item–total correlation, the signature of a wrong answer key) are flagged, given an LLM-judge first pass, and confirmed by experts (up to 84% precision on nine benchmarks). Evaluation benchmarks, not training data; the measurement idea behind a label-free test of 'hard' vs 'mislabeled' [verified].
+- `koh2017understanding`: Koh & Liang 2017, *Understanding Black-box Predictions via Influence Functions* (ICML 2017). Checking training labels in influence order finds mislabeled examples faster than random checking; a classical targeted-vs-random analogue.
 - `manning2011partofspeech`: Manning 2011, *Part-of-Speech Tagging from 97% to 100%: Is It Time for Some Linguistics?* (CICLing 2011). The last errors in POS tagging are often annotation errors or debatable cases.
 - `hambleton1993influence`: Hambleton et al. 1993, *Influence of Item Parameter Estimation Errors in Test Development* (Journal of Educational Measurement 1993). Psychometrics: selecting items on estimated parameters capitalizes on estimation error (selection on noise).
 - `vanderlinden2000capitalization`: van der Linden & Glas 2000, *Capitalization on Item Calibration Error in Adaptive Testing* (Applied Measurement in Education 2000). Capitalization on item calibration error in adaptive testing (selection on noise).
@@ -281,7 +284,7 @@ Noisy-label learning, data pruning, curricula, retrieval false negatives, recomm
 - `tirumala2022memorization`: Tirumala et al. 2022, *Memorization Without Overfitting: Analyzing the Training Dynamics of Large Language Models* (NeurIPS 2022). Memorization grows with model size, so label noise may act weakly at 0.6B; a caveat for a null at small scale.
 - `bai2025rectifying`: Bai et al. 2025, *Rectifying and Discriminating Hard Negatives for Biomedical Retrieval Question Answering* (IEEE Transactions on Computational Biology and Bioinformatics 2025). Rectifies rather than removes false negatives in biomedical retrieval.
 
-### Statistical methods (5)
+### Statistical methods (8)
 
 Methods used in the analysis plan.
 
@@ -290,6 +293,9 @@ Methods used in the analysis plan.
 - `brown2001interval`: Brown et al. 2001, *Interval Estimation for a Binomial Proportion* (Statistical Science 2001). Wilson intervals keep near-nominal coverage at small n and near 0 or 1; justifies the Wilson CIs in the analysis.
 - `newcombe1998interval`: Newcombe 1998, *Interval estimation for the difference between independent proportions: comparison of eleven methods* (Statistics in Medicine 1998). Interval for a difference of independent proportions; used for D = Reversed(H20) - Reversed(E20).
 - `rogan1978estimating`: Rogan & Gladen 1978, *Estimating Prevalence from the Results of a Screening Test* (American Journal of Epidemiology 1978). Corrects an observed prevalence for an imperfect test's sensitivity and specificity; the analogue of correcting reversal rates by panel precision.
+- `fieller1954problems`: Fieller 1954, *Some Problems in Interval Estimation* (Journal of the Royal Statistical Society B 1954). Fieller's interval for a ratio, used for the CI of the effect share F.
+- `holm1979simple`: Holm 1979, *A Simple Sequentially Rejective Multiple Test Procedure* (Scandinavian Journal of Statistics 1979). Holm correction over the registered primary contrasts.
+- `krippendorff2004content`: Krippendorff 2004, *Content Analysis: An Introduction to Its Methodology* (Sage, 2nd ed.). Krippendorff's α for judge agreement (gate B5).
 
 ### Data, models, benchmarks and software (23)
 
