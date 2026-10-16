@@ -105,7 +105,8 @@ For each judge, the two orders combine into one code:
   only about 1.3–1.4 independent ones. Patterns like (R, R, S) are exploratory. The rule is never relaxed after
   seeing UF data.
 - **Wording.** "Labeller error" is allowed only if gate B2 (human near-ties) passes and the reversal survives
-  pointwise scoring for ≥ 2 judges. Otherwise say "panel-contested label".
+  pointwise scoring for ≥ 2 judges. Otherwise say "panel-contested label". Proposed: replace the pointwise condition
+  with the author audit's rules (`docs/protocol.md` §6; decision 17 in §12).
 
 ### 3.4 Judge-panel calibration (registered)
 
@@ -138,6 +139,9 @@ This run tests the instrument, not UF. Full rules are in `docs/protocol.md`.
 - **Before freezing.** Simulate the gates' joint operating characteristic. Freeze only if P(GO | adequate panel) ≥
   0.90 and P(GO | one inadequate judge) ≤ 0.10.
 - **K3, K4 and the H − E difference are forecasts only.** No UF outcome triggers a remediation.
+- **Author audit** (`docs/protocol.md` §6, draft v2): the three authors label, blind, 75 eligible H20 census pairs
+  (40 panel-reversed in two length strata, 10 confirmed hard, 10 easy anchors, 15 contested), about 4 hours each.
+  It measures how often humans side with the panel, including when the panel picks the shorter response.
 
 ### 3.5 Panel census and composition audit
 
@@ -163,21 +167,45 @@ This run tests the instrument, not UF. Full rules are in `docs/protocol.md`.
 - Within a seed, every label condition uses the same pairs, order and steps. Only labels change.
 - k = the number of panel-reversed pairs in the H sample. Experiment 1 suggests about 19% of all H20 pairs.
 
-| Role | Arm | Pairs and labels | Seeds |
-|---|---|---|---|
-| **Keep** | H-orig | H20 sample, UF labels | 8 |
-| **Fix** | H-panel | Same pairs; the k reversed pairs flipped | 8 |
-| **Discard** | open (decision 8) | Full-data version in the practice block, or a matched-N H20 arm | 8 if matched-N |
-| Placebo | H-randflip | Same pairs; k random flips | 8 |
-| Placebo | H-lenflip | Same pairs; k flips matching H-panel's shift in the chosen − rejected length gap | 8 |
-| Placebo | Anti-panel | Same pairs; k panel-confirmed pairs flipped | 4 |
-| Replication | E-orig | E20 sample, UF labels | 8 |
-| Replication | E-LM | Easiest 40%, matched to H20's length-gap ventiles | 8 |
-| Replication | H-flipall | Every H pair flipped (Selective DPO's test, on UF); a "small" effect is pre-registered | 4 |
-| Mechanism | E-noised | E20 flipped down to H-orig's panel agreement: amount vs location of error | 4 |
-| Mechanism | H-conf vs E-conf | Panel-confirmed pairs only, matched on N and judge margin | 4 + 4 |
-| Positive control | R-orig, R-flip30 | A random 10,000-pair set; the same set with 30% random flips | 3, 4 |
-| Practice block | Full; Easy-50; Full with the H50 reversals fixed; Full with k random flips | Full data: keep vs Selective DPO's discard vs fix | 4 each |
+Every run starts from the same SFT model and does one round of DPO. Within a seed, the hard-pair runs use exactly
+the same pairs in the same order; only the labels change.
+
+**The main comparison: the hard pairs (H20 sample)**
+
+| Run | Pairs | Labels | Why | Seeds |
+|---|---|---|---|---|
+| H-orig ("keep") | hard | GPT-4's labels as given | the baseline | 8 |
+| H-panel ("fix") | same | the k pairs the judges reversed are flipped | does fixing the labels help? | 8 |
+| Discard (decision 8) | hard minus the reversed pairs | as given | is dropping as good as fixing? | 8 if run |
+| H-randflip | same | k random pairs flipped | is it *which* pairs we flip, or any k flips? | 8 |
+| H-lenflip | same | k pairs flipped, chosen to favour longer answers as much as the fix does | is the "fix" just "longer wins"? | 8 |
+| Anti-panel | same | k pairs the judges *agreed with* are flipped | sanity check: breaking good labels should hurt | 4 |
+| H-flipall | same | every label flipped | repeats Selective DPO's own test, on UF; a "small" effect is pre-registered | 4 |
+
+**The easy pairs (what "good" looks like)**
+
+| Run | Pairs | Labels | Why | Seeds |
+|---|---|---|---|---|
+| E-orig | easiest 20% | as given | the size of the easy-vs-hard gap | 8 |
+| E-LM | easiest 40%, picked to match the hard set's length differences | as given | same gap, with length taken out | 8 |
+| E-noised | easy | some labels flipped, until they agree with the judges as rarely as the hard pairs do | is it how many labels are wrong, or where they sit? | 4 |
+
+**Narrower checks**
+
+| Run | Pairs | Labels | Why | Seeds |
+|---|---|---|---|---|
+| H-conf vs E-conf | only pairs all judges agreed with, hard vs easy | as given | do hard pairs still hurt once the labels are confirmed right? | 4 + 4 |
+| R-orig | 10,000 random pairs | as given | a normal training run, for reference | 3 |
+| R-flip30 | same random pairs | 30% flipped at random | can our scoring even detect broken labels? | 4 |
+
+**Whole-dataset version (what a practitioner would actually do)**
+
+| Run | Pairs | Labels | Why | Seeds |
+|---|---|---|---|---|
+| Full | all pairs | as given | train on everything | 4 |
+| Easy-50 | the easier half | as given | Selective DPO's recipe | 4 |
+| Full, fixed | all pairs | reversed pairs in the discarded half flipped | fix instead of discard | 4 |
+| Full, random | all pairs | the same number flipped at random | control for the line above | 4 |
 
 - **Headline: fix vs keep vs discard**, each net of the placebos.
   - Panel flips beating random flips is nearly predictable whenever panel precision exceeds the base error rate.
@@ -199,6 +227,27 @@ This run tests the instrument, not UF. Full rules are in `docs/protocol.md`.
   - Learning rate and epochs are tuned once on R-orig, then frozen. Each run saves 4 checkpoints.
   - At 1.7B: fp32 master weights or 8-bit Adam.
 - **Hardware:** all training runs on a cloud A100-40GB host (decision 16).
+- **What the CS224R course reports tell us** (2026-10-15; 51 Stanford CS224R final-project reports read in full;
+  student work, not peer-reviewed, so these numbers are [agent-reported] and are not cited as evidence):
+  - The 2025 default project used almost our setup: Qwen2.5-0.5B, SFT on smol-smoltalk, DPO on UF-binarized,
+    scored by the Nemotron-70B reward model.
+  - **DPO's gain over SFT at 0.5B was small and fragile.** Head-to-head win rates over SFT ranged from about 52%
+    to 76%, mostly on 100–500 prompts with one seed. Many teams saw no gain, or a loss, and some runs' loss barely
+    left its starting value (ln 2). This is why K6 (§10) is a live risk: run the warm-up early and keep the switch
+    to 1.7B ready.
+  - **What worked:** β about 0.1, learning rate 1e-6 to 5e-6, one epoch, effective batch 32–64, full fine-tune,
+    sequences of 1,024 tokens or more.
+  - **What failed:** truncating to 256 or 512 tokens; a learning rate of 3e-5 (repetition loops); tiny batches;
+    training at one length and generating at another.
+  - **Length:** the reward-model judge favoured wordier answers, and one team's score more than halved when the
+    generation length went from 512 to 1,024 tokens. This supports the length-controlled win rate, the judge-free
+    co-primary, and logging output length for every run.
+  - **"Hard" means different things across projects:** high loss against the label (Selective DPO), a near-zero
+    margin (a curriculum project, which puts Selective DPO's hardest pairs in its *easy* bin), a small GPT-4 score
+    gap, or the loss at the start of training (identical for every pair, so meaningless). An easy-first curriculum
+    by score gap did worse than plain DPO at 0.5B.
+  - **No overlap:** none relabels or flips UF pairs with judges, compares fixing with dropping, or uses random or
+    length-matched controls.
 
 ## 6. Evaluation
 
@@ -316,7 +365,7 @@ If the budget gets tight, cut in this order:
 | K3 few reversals | Census: < 8% of all H20 reversed (non-tie rate < 0.1028) | Use the hardest 10%; report an upper bound on label error | Forecast pass: 24.6% |
 | K4 panel = length detector | Census: Jaccard(panel flips, length flips) > 0.7, or > 75% of reversals have the longer UF-rejected answer | Report the effect as length-mediated | **Live risk:** 81.6% [68.6, 90.0] |
 | K5 evaluation blind | Warm-up: R-flip30 not worse than R-orig by δ | Switch the evaluator or add prompts; nulls count as uninformative | Untested |
-| K6 floor | Warm-up: R-orig − SFT < 6 LC points, or evaluator position consistency < 80% | Make 1.7B primary | Untested |
+| K6 floor | Warm-up: R-orig − SFT < 6 LC points, or evaluator position consistency < 80% | Make 1.7B primary | Untested; CS224R reports suggest a real risk (§5) |
 
 **Other risks**
 - **J2 retirement:** the earliest possible date is about Dec 2. Finish every J2 call by about Nov 25 and archive raw
@@ -389,3 +438,5 @@ The first five block the calibration.
 14. **Circularity gradient** (J1-only vs J2-only reversals): course paper, or workshop only.
 15. **B5:** demote to descriptive. Under unanimity, disagreement shrinks k but adds no errors.
 16. **GPU host** for Experiment 2, needed by Oct 16: GCP is preferred, with RunPod, Lambda or Vast as fallbacks.
+17. **Author audit.** Approve the design in `docs/protocol.md` §6 (draft v2), and ask the course staff about IRB
+    review before any labelling.

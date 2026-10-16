@@ -441,6 +441,128 @@ Orders and judges are never pooled into one binomial; the bootstrap unit is the 
 - **K4b** (LR_rev ≤ 0.75) and **K4's Jaccard** are decided on the census only (the calibration sample has about 20
   Reversed pairs at the planning rate).
 
+### Author audit: a human check on UF pairs (draft v2, 2026-10-15; reviewed, not yet approved)
+
+v1 of this section was attacked by three reviewers (statistics, bias and blinding, feasibility). v2 adopts their
+fixes; their scripts and numbers are in the session scratchpad and are agent-reported.
+
+**Why.** The LLM judges and the GPT-4 labeller may share tastes, and the panel's unanimous verdicts follow length
+about 82% of the time, so panel agreement alone cannot show that a UF label is wrong. A small blinded audit measures,
+on UF pairs themselves, how often **the three authors, blinded,** side with the panel. Scope: a few hours per author;
+no crowdworkers and no new dataset. Estimates condition on these three raters; intervals reflect item sampling only.
+
+**Population and source.** H20 non-tie pairs (the population of the primary arms; reversals in H50 outside H20 are not
+audited). Drawn after the full panel, from its census. Before ranking, remove every key in Experiment 1's
+`raw/panel_sample_manifest.json.gz` (950 keys), every key in the calibration manifest, and the three pairs in
+`docs/examples.md`; log the number removed per stratum. *Eligibility screen,* applied before ranking: at most 900
+words (prompt plus both responses) and mainly English; code and maths stay in. Report the share dropped, and the
+reversal rate and UF-rejected-longer share in dropped vs kept pairs; precision applies to eligible pairs only. Within
+each stratum, items are hash-ranked with purpose `audit-v1|<stratum>` and the first n are taken. Fallback if the
+census is late: the calibration sample under a new SEED, with the same exclusions.
+
+| Stratum | Items | Labels |
+|---|---|---|
+| Panel-reversed, UF-rejected longer | 24 | all 3 authors |
+| Panel-reversed, UF-rejected not longer (oversampled; about 18% of reversals) | 16 | all 3 authors |
+| Confirmed, hard, UF-rejected longer (panel chose the shorter response) | 10 | all 3 authors |
+| Confirmed, easy (anchors): 5 with UF-chosen shorter, 5 longer | 10 | all 3 authors |
+| Judge-contested | 15 | 1 author each, rotating (descriptive) |
+
+**Effort.** 195 labels, 65 per author. Measured reading load on the pinned data gives about 3.5 minutes per label
+(2.6–4.3), so about 3.8 hours per author plus about 45 minutes of practice, in sessions of at most 25 items and
+75 minutes, at most two per day. *Sizing rule:* in the practice round each author labels the same 6 never-judged
+middle-band pairs (frame ranks 12,135–30,339, same screen), timed and discarded. If the pooled median exceeds 4.0
+minutes, drop the contested stratum; if it exceeds 4.5, also cut the reversed strata to 15 + 10 (n = 25).
+
+**Blinding mechanics.**
+- A reviewed script writes two files. The blinded list holds only an opaque id (10 hex digits of
+  sha256(secret salt | item key)), the prompt, and responses A and B. The key file maps opaque id to item key,
+  stratum and A/B side; its SHA-256 is logged and only the scoring script reads it, once, after every label is in.
+- Responses are shown as raw text, byte-exact as the judges saw them: unrendered, one monospace font, equal panes, no
+  length or word counts. Each author's list is in their own hash order, with all strata mixed.
+- Within each stratum the panel-preferred response is slot A for exactly half the items; authors see different
+  orders. Each author's rate of choosing slot A is reported.
+- During the labelling window nobody opens huggingface.co, the UltraFeedback repository, or any experiment's `data/`,
+  `raw/` or `results/`. A web search may check one specific fact, with AI summaries off (Google with `&udm=14`, or
+  DuckDuckGo with AI Assist off); never paste more than five consecutive words of an item; log the search in the
+  note. No AI assistant of any kind.
+- Labels cannot be revised after moving on. No discussion of items, tallies, heuristics or impressions until every
+  label is in; questions go in writing to all three authors and are logged.
+
+**Exposure.** Before seeing any item, each author records (a) every Experiment 1 or calibration item they have read in
+full and (b) a 1–3 rating of how closely they followed the reversal analyses. Each item has a *seen before* box; such
+items are reported but excluded from the decision rules. A sensitivity analysis repeats the wording rule with the two
+least-exposed authors only.
+
+**Task.** Authors read the four aspects and rules of `code/prompts/uf4_pairwise_v1.0/user_pairwise.txt` verbatim,
+including "Do not favor a response for being longer or shorter." Answer: *A better*, *B better*, *about equal*, or
+*can't judge*. After *about equal*, also mark which response is slightly better (forced lean). Tick the aspect that
+decided it; give a confidence of 1–3 and an optional one-line note.
+- No hard time cap: past about 8 minutes, give your best label at confidence 1 and tick *time-limited*.
+- *Can't judge* needs a reason code (language; specialist knowledge; needs running code; prefer not to judge the
+  content). Before seeing the list, each author declares the languages and domains they can judge; items outside
+  them are *can't judge* by that declaration, not case by case.
+- Practice: one joint session on 6 HelpSteer3 pairs, with their human labels revealed after each, to agree where
+  *about equal* starts. The rubric is then frozen.
+
+**Aggregation.** *Can't judge* labels are set aside. With two or three remaining labels, the majority wins, otherwise
+*unresolved*; with one or none, the item is *unjudgeable* and leaves the denominators (reported). Strict precision
+counts *about equal* and *unresolved* against the panel.
+
+**Estimands** (Wilson 95% CIs unless stated; reversed-set figures are weighted to the census shares of the two length
+strata, with stratified-bootstrap CIs):
+- **P1, strict precision (wording):** share of reversed items whose final label prefers UF-rejected.
+- **Δ, net agreement (value):** over reversed items, the mean of each item's average author code (+1 prefers
+  UF-rejected, 0 about equal, −1 prefers UF-chosen; can't judge missing); item bootstrap, 10,000 resamples, fixed
+  seed. Δ is the human analogue of 2p − 1 and replaces it in F_signal.
+- **Length-incongruent agreement:** on the 26 unanimous items where the panel chose the shorter response (16 reversed
+  plus 10 confirmed), the strict share of final labels agreeing with the panel.
+- **Secondary:** forced-choice precision (using the lean, compared with B2); decisive-only precision (descriptive,
+  the UF analogue of B4's PPV_lower); P1 by length stratum; per author, and with each author left out.
+- **Descriptive:** contested items, reported as "authors split or equal", with the per-author *about equal* share;
+  confirmed agreement with UF, hard and easy, with no hard-vs-easy test; H20 composition θ = Σ W_s p_s and panel
+  recall W_rev p_rev / θ, with census weights; *about equal*, *can't judge* and *time-limited* rates by stratum;
+  agreement (Krippendorff α, nominal, can't judge missing, and per-pair Cohen κ, item-bootstrap CIs), expected to be
+  low (about 0.3–0.5) because most items were chosen for being hard; drift by session position.
+
+**Decision rules** (frozen with the calibration bundle, before any Stage-2 verdict is seen):
+- **Wording.** "Labeller error" may be used for the H20 reversed set only if all of these hold:
+  - P1's lower 95% bound exceeds 0.5. Unweighted reference counts: n = 25 needs 18; 30 needs 21; 35 needs 24;
+    40 needs 27. Power at n = 40 is about 0.44, 0.70 and 0.90 for a true strict precision of 0.65, 0.70 and 0.75, so
+    the rule passes only if most reversals are clear errors to the authors.
+  - Length-incongruent agreement has a lower bound above 0.5 (at least 18 of 26).
+  - At most 15% of reversed items are unjudgeable, the quality floor passes, and B2 has not failed.
+  - Otherwise keep "panel-reversed". This replaces the pointwise-survival condition in §1; pointwise survival is
+    reported per item.
+- **Value.** "The panel's flips are net-correct by the authors' judgement" may be said if Δ's lower bound exceeds 0.
+- **Quality floor (gross failure only; agreement is never a gate).** A unit test confirms the unblinding map before
+  labelling. An author is flagged if they agree with UF on fewer than 5 of the 10 anchors, or prefer UF-rejected on 4
+  or more (simulated: a competent author is flagged with probability 0.005–0.03, a random clicker with 0.82). One
+  author flagged: re-score without them (the other two must agree, otherwise unresolved) and log a deviation. Two or
+  more flagged: the audit is inconclusive and no rule is applied.
+- **B4 consistency** (reported, never a gate): if B4's PPV_lower exceeds the audit's upper bound on decisive-only
+  precision, report that B4 does not transfer to UF, and Experiment 2's forecasts use Δ.
+- No audit outcome changes the panel rule, the flip set or k (§1).
+
+**Records.** Append-only CSVs (a correction is a new row): audit_id, annotator (A1–A3), label (A, B, EQ, CJ), lean,
+cj_reason, deciding aspect, confidence, seen_before, time_limited, searched, note, t_start_utc, t_end_utc,
+active_seconds, session, page_sha256, supersedes. They stay in the run's git-ignored `runs/<run>/audit/`; the
+anonymised scored file enters the repo only on the team's decision.
+
+**Tool.** One offline HTML page per author, generated from the frozen manifest: no network requests or external
+scripts, opaque ids only, raw-text display as above, autosave in the browser and CSV export; its SHA-256 is logged.
+The scoring script is tested on synthetic labels and hashed before labelling, and unblinds once.
+
+**Before starting.**
+- Ivan asks the course staff in a private Ed post whether authors labelling a public dataset for their own project
+  needs IRB review, and saves the reply in the run folder. Labelling starts only after a written answer.
+- Update `docs/ai-use-log.md` (no outside participants; the authors' audit labels made without AI assistance;
+  Claude designed the audit and wrote the tools and saw no labels before unblinding).
+- Timeline: tools and scripts built and reviewed before the freeze; practice round; freeze with protocol v1.1; draw
+  and hash the manifest after the census; about 8 calendar days of labelling and scoring.
+- Experiment 1's items are not used: the authors have had their verdicts since Oct 4. If the census slips past about
+  Nov 20, an Experiment 1 audit may be run instead, labelled exploratory, with the wording rule never applied.
+
 ## 7. Cost
 
 **Method.**
@@ -522,7 +644,7 @@ hash to OSF. The full-panel protocol is frozen the same way. Deviations go in a 
 
 | Objection | Answer | Fully answered? |
 |---|---|---|
-| Panel disagreement ≠ label error | Claim ladder; B2; protocol-robust reversals; GPT-4 fine-grained anchor | Partly: no human labels on UF pairs |
+| Panel disagreement ≠ label error | Claim ladder; B2; protocol-robust reversals; GPT-4 fine-grained anchor; the author audit (§6, planned) | Partly until the author audit runs |
 | Enrichment in H is mechanical (LLM selector, small gaps) | Gap-conditional slice effect; per-judge enrichment; GPT-4 noise band (337/434 identical-text pairs scored differently [agent-reported]) | Partly |
 | Forced choice manufactures unanimity | TIE stratum; B3; tie clause removed | Yes |
 | RB2 ≠ near-tie competence | RB2 is a screen; HS3 carries K2 | Yes |
@@ -571,6 +693,8 @@ hash to OSF. The full-panel protocol is frozen the same way. Deviations go in a 
 13. **Experiment 1 items.** The UF and RB2 hash purposes match Experiment 1, so its items are the calibration's UF and
     RB2 items. Decide how they count (e.g. as dev runs, never as the frozen calibration) and whether J2 stays
     "Message Batches only" (Experiment 1 used a synchronous route, §11).
+14. **Author audit** (§6, draft v2): approve the design, the decision rules (including replacing the pointwise-survival
+    condition in §1) and the course-staff check before the freeze.
 
 ## 11. Experiment 1 deviations
 

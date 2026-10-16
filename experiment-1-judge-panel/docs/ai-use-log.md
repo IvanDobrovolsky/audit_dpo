@@ -137,6 +137,14 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   every number), a code review (no error changing any number) and a skeptic review, whose objections narrowed the
   wording (the loss tracks unreliable labels; it is not shown to ignore genuine difficulty).
 
+**2026-10-15 – 10-16**
+- Claude Code agents read 51 Stanford CS224R final-project reports for overlap and usable baselines (no overlap found).
+- Claude Code drafted the author-audit protocol (`docs/protocol.md` §6), which three reviewer agents attacked before
+  a revised draft.
+- At the team's request, Claude Code agents judged 100 Experiment 1 pairs blind (UF label, scores and panel verdict
+  hidden; A/B balanced; 20 re-judged with the order swapped). This is one more LLM judgment, from the same family as
+  J2, not a human check. Item-level results are kept in the git-ignored `runs/` folder.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2
