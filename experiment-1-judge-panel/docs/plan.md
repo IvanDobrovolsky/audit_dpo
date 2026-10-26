@@ -21,6 +21,17 @@ means not yet re-checked, so re-check it before it goes in the paper. An unlabel
   - **keep:** train on the UF labels as they are;
   - **discard:** drop the pairs.
 - **Controls.** The same number of random flips and of length-matched flips. Every effect is reported net of them.
+- **Second question: length** (proposed 2026-10-25; decision 18).
+  - Selective DPO's difficulty score adds up over every token, so long pairs land at both ends of the ranking and
+    short pairs fill the discarded middle.
+  - On chat prompts the kept pairs mostly have the longer answer chosen; on task prompts it is the shorter one
+    (`docs/research-brief.md` §3.4, §3.7).
+  - The paper calls its length trend "not statistically significant" and lists a preference for longer responses as
+    a limitation. A reviewer asked whether its selection is length-biased.
+  - We test whether part of Selective DPO's gain is length: the length runs in §4 and the workstream in §3.6.
+- **Fig. 2:**
+  - hardness percentile against pair length for each of the four released orderings;
+  - for each whole-dataset run, raw minus LC win rate against mean output length.
 - **Fig. 1, left:** composition of the hard set by Selective DPO difficulty decile: reversed, confirmed,
   judge-contested and missing, with score ties hatched.
 - **Fig. 1, right:** LC win rate vs SFT for each arm. Seed dots, mean ± 95% CI; hollow markers show the judge-free
@@ -160,6 +171,22 @@ This run tests the instrument, not UF. Full rules are in `docs/protocol.md`.
   - which UF-binarized revision `learning_order` was built on;
   - the circularity gradient: J1-only vs J2-only reversals.
 
+### 3.6 Workstreams (team of three; proposed)
+
+| Workstream | Owner | Scope |
+|---|---|---|
+| Labels | TBD | Judge-panel calibration, census, composition audit, author audit (§3.4–3.5) |
+| Training | TBD | SFT, the Experiment 2 grid, evaluation (§4–6) |
+| Length | TBD | The free length analyses, the length runs in §4, output length and raw-vs-LC win rate for every run, and the HelpSteer3 human-label check |
+
+- Training and Length share one training codebase and one run configuration. Agree on it before the warm-up.
+- **Free length analyses** (CPU only, from released files):
+  - the U-shape and the chat/task flip for all four orderings (`code/length_vs_hardness.py`);
+  - the split of the discarded half into ties, quiet, loud-against and loud-agree pairs
+    (`runs/length-rescue-2026-10-22/`, to be moved into `code/` once adopted);
+  - length against human preference strength in HelpSteer3, by domain.
+- More datasets (SHP, OpenAssistant, WebGPT, Chatbot Arena) need downloads, so they wait for a go-ahead (decision 19).
+
 ## 4. Experiment 2 (label-swap training)
 
 **Rules**
@@ -207,12 +234,31 @@ the same pairs in the same order; only the labels change.
 | Full, fixed | all pairs | reversed pairs in the discarded half flipped | fix instead of discard | 4 |
 | Full, random | all pairs | the same number flipped at random | control for the line above | 4 |
 
+**Length runs (second question; proposed, decision 18)**
+
+| Run | Pairs | Labels | Why | Seeds |
+|---|---|---|---|---|
+| Rand-50 | a random half | as given | how much does halving the data matter on its own? | 4 |
+| Len-50 | a random half matched to Easy-50 on length (total-length decile × which answer is longer × chat/task) | as given | is Selective DPO's gain the length profile of what it keeps? | 4 |
+| Easy-50-LN | the easier half by a length-corrected score (difficulty rank within total-length decile) | as given | does the gain survive once length is taken out of the score? | 4 |
+
+- **Reading:**
+  - Easy-50 ≈ Len-50 > Rand-50: the gain is mostly length.
+  - Easy-50 > Len-50 ≈ Rand-50: difficulty matters beyond length.
+  - Easy-50-LN ≈ Easy-50: the length part of the score is harmless.
+- **Caution:** earlier length-normalised selection rules did equally well or worse downstream (`yang2024preference`;
+  Qi et al., arXiv 2508.04149; see `runs/hardness-length-2026-10-20/synthesis.md`). So Easy-50-LN is a test, not a
+  proposed fix.
+- **Logged for every run:** mean output length, raw and LC win rate.
+
 - **Headline: fix vs keep vs discard**, each net of the placebos.
   - Panel flips beating random flips is nearly predictable whenever panel precision exceeds the base error rate.
   - Random switches alone cut harm from 7.63 to 4.96 in Probe-Based Attribution (arXiv 2602.11079) [verified].
   - The anti-panel control keeps the test sharp when random flips are near-null.
-- **Run count at 0.6B:** 91 runs. That is 87 base-grid runs plus 4 anti-panel runs, and 8 more if
-  discard is a matched-N H20 arm.
+- **Run count at 0.6B:**
+  - 91 runs: 87 base-grid runs plus 4 anti-panel runs.
+  - 8 more if discard is a matched-N H20 arm.
+  - 12 more if the length runs are adopted.
 - **Workshop at 1.7B:** E-orig, H-orig, H-panel, H-randflip and H-lenflip, 4 seeds each (20 runs). 4B is optional
   stretch work only.
 
@@ -289,6 +335,9 @@ the same pairs in the same order; only the labels change.
 | C2b | H-panel − H-lenflip > 0 | Net of length-matched flips |
 | Anti | H-orig − anti-panel > 0 | Label direction matters on confirmed pairs |
 | C3 | E-LM − H-panel | Gap left after fixing |
+| L1 | Easy-50 − Len-50 | Second question: gain beyond the length profile |
+| L2 | Easy-50 − Rand-50 | Second question: gain beyond halving the data |
+| L3 | Easy-50-LN − Easy-50 | Second question: effect of taking length out of the score |
 
 - **Tests.** One-sided, Holm-corrected over the registered primary family (decision 9), and reported in points. A
   label claim needs C2a and C2b on both co-primaries.
@@ -347,6 +396,7 @@ pricing ($3.67/h) the budget breaks. Every paid stage needs an approval recorded
 | Experiment 2 warm-up | 11 A100-h, ≈ $30 |
 | Experiment 2 confirmatory (0.6B) | ≈ 73 A100-h plus the evaluator (≈ $40–55 [agent-reported]), ≈ $200 |
 | Workshop (1.7B) | 50 A100-h, ≈ $115 |
+| Length runs, if adopted (12 runs on half of UF each) | ≈ 25–30 A100-h, ≈ $60–70 [estimate scaled from the per-run average above; re-price] |
 | **Total** | **≈ $475 (Novita) to ≈ $575 (CoreWeave)**, plus ≈ $73 if J2 runs through OpenRouter |
 
 If the budget gets tight, cut in this order:
@@ -440,3 +490,7 @@ The first five block the calibration.
 16. **GPU host** for Experiment 2, needed by Oct 16: GCP is preferred, with RunPod, Lambda or Vast as fallbacks.
 17. **Author audit.** Approve the design in `docs/protocol.md` §6 (draft v2), and ask the course staff about IRB
     review before any labelling.
+18. **Length as a second question.** Adopt the length workstream (§3.6) and the 12 length runs (§4, contrasts L1–L3
+    in §7), and name an owner. The runs add about $60–70 of GPU [estimate].
+19. **More datasets for the length charts.** Download SHP, OpenAssistant, WebGPT and Chatbot Arena (public, pinned,
+    CPU only), or stay with UltraFeedback and HelpSteer3.

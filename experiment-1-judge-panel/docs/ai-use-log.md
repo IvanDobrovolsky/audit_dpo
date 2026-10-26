@@ -42,6 +42,9 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
 **Errors the checks caught** (useful for the plagiarism, bias and inaccuracy statement):
 - An agent note said Selective DPO's label-flip test used UltraFeedback. The paper's Fig. 4a caption shows
   Argilla-dpo-mix-7k on Mistral-7B.
+- That correction was itself incomplete. On 2026-10-19 a review agent found, and Claude checked in the paper's text,
+  that Selective DPO's Table 1 (on UltraFeedback-binarized) also has a label-flipping baseline (Wang et al. 2024a)
+  with marginal gains. The notes had said its only flip test was not on UltraFeedback.
 - Gemini misread "20% UF ties". The published figure is 12.1% (Guo et al., *TODO: Enhancing LLM Alignment with
   Ternary Preferences*, ICLR 2025, Table 6). It also misquoted two numbers from
   Hossain et al. (2609.22512) and returned four irrelevant keyword matches.
@@ -144,6 +147,25 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
 - At the team's request, Claude Code agents judged 100 Experiment 1 pairs blind (UF label, scores and panel verdict
   hidden; A/B balanced; 20 re-judged with the order swapped). This is one more LLM judgment, from the same family as
   J2, not a human check. Item-level results are kept in the git-ignored `runs/` folder.
+
+**2026-10-21**
+- Claude Code wrote `code/length_vs_hardness.py`, which counts length against three notions of difficulty from
+  released files (Selective DPO's losses, GPT-4's score gap and HelpSteer3's preference strength). It involves no
+  training and no API calls, and its charts were published to a private dashboard for the team.
+- Claude Code pulled Selective DPO's public ICML 2025 reviews from OpenReview. It quoted them in
+  `docs/research-brief.md` §3.7 after a machine check of every quote against the API text and the arXiv HTML. It
+  also recomputed the paper's Appendix E.1 length comparison from the released orderings; the recompute disagrees
+  with the appendix.
+
+**2026-10-24 – 10-25**
+- Claude Code agents gathered sources on the cost of human preference data and on rescuing hard pairs, and ran a free
+  local analysis that splits Selective DPO's discarded half into ties, quiet, loud-against and loud-agree pairs. A
+  verifier agent re-fetched every quote, and a skeptic agent recomputed the analysis with its own code; Claude
+  recomputed the four-way split. Outputs are in the git-ignored `runs/length-rescue-2026-10-22/`.
+- At Ivan's request, Claude Code drafted a revised abstract that addresses the lecture and course-staff feedback.
+  The team edits and submits it.
+- At Ivan's request, Claude Code added length as a proposed second research question to `docs/plan.md` (§1, §3.6,
+  §4 length runs, §7 contrasts L1–L3, §9 budget line, decisions 18–19). The team decides whether to adopt it.
 
 ## 5. Facts for the impact statement
 

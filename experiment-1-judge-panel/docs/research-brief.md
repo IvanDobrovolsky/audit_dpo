@@ -20,8 +20,11 @@ Experiment 1 numbers come straight from `results/`.
 DPO trains a model on pairs of answers labelled "this one is better." Selective DPO (Gao et al. 2025) ranks
 UltraFeedback (UF) pairs by how hard a reference model finds them and discards the hardest half, because training
 on them hurts. Its main text says "label noise is not the primary cause". Its appendix says "The most difficult
-examples are likely mislabeled" [verified]. Its only label-flip test used Argilla-dpo-mix-7k on Mistral-7B, not UF
-[verified, Fig. 4a].
+examples are likely mislabeled" [verified]. Its test that flips the hardest examples themselves used
+Argilla-dpo-mix-7k on Mistral-7B (Fig. 4a). On UF it ran only a label-flipping baseline (Wang et al. 2024a) on
+samples "identified as difficult and potentially mislabeled": AlpacaEval 2 LC moved from 15.1 to 15.4 (Mistral) and
+from 18.2 to 19.1 (Llama), and the paper calls the gains "only marginal" (Table 1) [verified 2026-10-19]. Neither test
+used independent judges or random and length-matched controls.
 
 So which is it? If the discarded pairs are mostly wrong labels, they should be fixed, not thrown away. If they are
 mostly hard, then discarding them (or keeping them) is the right call.
@@ -211,6 +214,59 @@ From `results/loss_vs_panel.md` [verified: blind re-implementation matched every
   is mostly position bias. In the review's joint model with the UF gap and style covariates, the Qwen binary
   reversal effect loses significance (OR 1.30 [0.91, 1.87]; overfit-prone, about 6 events per covariate), while
   the graded panel score stays significant [agent-reported].
+
+### 3.7 What Selective DPO's own peer review said (ICML 2025, read 2026-10-21)
+
+Source: the paper's OpenReview forum (https://openreview.net/forum?id=qut63YypaD), pulled through the public
+`notes/search` API. We have the 4 reviews, the decision and 2 reviewer–author exchanges. The authors' main rebuttals
+were not reachable by script. The raw notes are in the git-ignored `runs/selective-dpo-openreview-2026-10-21/`.
+Quotes below are copied by machine from the API text and from arXiv HTML v2 [verified].
+
+- **Outcome.** Accept (poster). Overall recommendations were 3, 4, 2 and 3 on ICML's 1–5 scale.
+- **Reach (2026-10-21).**
+  - Semantic Scholar: 46 citations, 9 of them marked "influential".
+  - OpenAlex shows 1 citation, and Google Scholar's main record could not be retrieved, so these are rough.
+  - The code repo has 48 GitHub stars.
+  - Several 2025–26 data-selection papers use it as a baseline, among them AlignDiff, PLC-DPO and "Small-Margin
+    Preferences Still Matter".
+- **A reviewer made our argument.** Reviewer TgH4 on the flip test (Fig. 4a): "Label flipping (Figure 4) cannot
+  fully support the claim on data error. It is possible that the "difficult" problem contains more mislabeled data,
+  let's say 30%, and flipping causes the mislabeled data to be 70%. Therefore, the performance drop after flipping
+  will be expected." This is Prop. 2 in plain words. Experiment 1's 24.6% H20 reversal rate is a measured value for
+  his "30%". The final version keeps Fig. 4a as it was ("flipping the last 40% examples with higher validation
+  loss") and adds a separate label-flipping baseline to Table 1 (the 15.1 → 15.4 row).
+- **The acceptance leaned on the claim we test.** The decision: "The notion of difficulty here is related to the
+  model capacity, rather than noise or other causes." Reviewer Utw6 counted it as a strength that the authors "make
+  an effort to rule out issues like labeling errors as alternative causes for why removing difficult examples helps".
+- **Length was asked about.** TgH4 asked: "The DPO validation loss may have length bias. Does the data selection
+  strategy based on validation loss has a length bias too?" The paper's Appendix E.1 (unchanged from v1 to v2) says
+  response length and reward margin "exhibit no significant variation across these levels" (easy, medium and hard
+  thirds by validation loss), "indicating their limited effectiveness as proxies for difficulty".
+- **Our recompute disagrees.** It uses the released orderings, cut into the same three equal thirds. Median length
+  of the chosen answer, in characters [verified, computed 2026-10-21]:
+
+  | Third | Qwen2.5-7B ordering | Mistral ordering |
+  |---|---|---|
+  | Easy | 1,940 | 1,567 |
+  | Medium | 414 | 623 |
+  | Hard | 842 | 955 |
+
+  Median chosen-minus-rejected length (Qwen ordering) is 380, −1 and 9 characters. The relation is U-shaped
+  (§3.4), so a test of "longer means harder" misses it.
+- **Caveats.**
+  - The appendix text is more hedged than its caption. It says "Difficult examples tend to have longer responses
+    and larger negative reward margins. However, these trends are not statistically significant, as evidenced by
+    substantial overlaps in the distributions".
+  - Fig. 10 does not say which dataset or reference model it uses. Their case studies (App. F) use
+    Argilla-dpo-mix-7k with Mistral-7B.
+  - Match that setup before claiming a contradiction.
+- **Other reviewer points we can use:**
+  - Utw6 asked for ground-truth benchmarks such as MMLU instead of LLM-judged win rates, the same point as the
+    lecture's "vague success test".
+  - La1n and TgH4 asked for simple selection baselines (completion length, perplexity gap, reward margin). The
+    authors added CHES, a GPT-4 reward-margin filter and a perplexity filter, and Selective DPO beat all three.
+  - 4NoX asked whether a pair's "learned" status flips across epochs and pointed to Dataset Cartography
+    (Swayamdipta et al. 2020): an adjacent training-dynamics literature to cite.
 
 ## 4. Theory (the team proves both; cite the antecedents)
 
