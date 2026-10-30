@@ -27,13 +27,26 @@ length rather than difficulty.
 
 ## Getting started
 
-Requires [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/). Run everything from the repo root.
 
 ```bash
-cd experiment-1-judge-panel
-uv sync
-make data        # download the pinned public datasets
-make reproduce   # recompute the Experiment 1 results from the archived logs (no API calls)
+uv sync          # create .venv with the pinned packages from uv.lock
+make data        # download the pinned public inputs into data/ (about 0.4 GB) and check their SHA-256
+make check       # lint and unit tests (about 10 s)
+make reproduce   # recompute Experiment 1 from its archived raw logs and compare with results/ (about 10 s, no API calls)
+make length      # recount Experiment 3 from released files (about 10 s, no training, no API calls)
 ```
 
-Results: [`experiment-1-judge-panel/report.md`](experiment-1-judge-panel/report.md).
+No step needs an API key or a GPU. Paid API calls and training never run from `make`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `dpoaudit/` | Shared code: data frame, sampling, rendering, parsing, statistics. `dpoaudit/constants.yaml` pins every dataset revision, checksum, seed and model version |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel): scripts, prompts, archived raw logs (`raw/`), results and [`report.md`](experiment_01_judge_panel/report.md) |
+| `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned, see [`docs/plan.md`](docs/plan.md) §4 |
+| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness): length vs difficulty, counted from released files |
+| `tests/` | Unit tests (`make test`) |
+| `docs/` | Research brief, plan, protocol, references, AI-use log, [code guidelines](docs/code-guidelines.md) |
+| `data/`, `runs/` | Downloaded inputs and run outputs; not tracked by git |
