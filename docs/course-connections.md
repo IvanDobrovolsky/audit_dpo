@@ -120,3 +120,81 @@ team's call.
 | 6 | §2.20.3–2.20.4 | The ADPO probability; the bound "matches the minimax optimal rate" | The probability drops π_ref, and "minimax optimal" misstates Kveton's bound | Cite Kveton et al. 2025 directly |
 | 7 | Ch. 4 and Ch. 5 bibliographies | Citations for the inversion problem, Jury Learning and Conitzer et al. | The inversion problem is credited to the wrong Kleinberg paper; Jury Learning has the wrong authors; Conitzer et al. has the wrong arXiv ID | Kleinberg, Ludwig, Mullainathan & Raghavan (PPS); Jury Learning is arXiv 2202.02950; Conitzer et al. is 2404.10271, not 2404.16412 |
 | 8 | Prose cross-references | "Chapter 3", "Chapter 6", "Chapter 7" | Stale numbering: the elicitation sections are printed as §2.16–2.25 but called "Chapter 3" elsewhere, and there is no Chapter 7 | Cite rendered section numbers only |
+
+## 7. Lecture 8 notes, Lecture 9 slides, learning outcomes and interview bank (added 2026-10-29)
+
+Ivan added four course files to `data/` (git-ignored):
+- the Lecture 8 notes, "Alignment in Practice: Where Human Preferences Enter Modern AI Systems", dated
+  October 20, 2026;
+- the Lecture 9 slides, "Pluralistic alignment using personalized reward modeling", a guest lecture by Alex Nam
+  dated Monday, October 19;
+- the Intended Learning Outcomes (ILOs) for Oct 8–25;
+- the AI interview bank.
+
+Quotes below were machine-matched against text extracted from these files [verified].
+
+**Check before citing:** the §3 anchor table, from the 2026-10-03 syllabus, has Lecture 8 on Oct 19 (RLHF) and
+Lecture 9 on Oct 21 (DPO). These files carry different titles and dates, so check the numbering against the current
+syllabus and cite by title and date.
+
+### 7.1 Notation to use (Lecture 8 notes §2.1.2, eqs. 1–4; ILOs 8–9 of Oct 22–25)
+
+| Object | Course symbol | Our use |
+|---|---|---|
+| Prompt, response | x, y | as is |
+| Preferred and rejected response | y_w ("winner"), y_l ("loser") | UF's chosen and rejected answers |
+| Policy, reference | π_θ(y \| x); π_ref = "the policy before RL, frozen" | the SFT model is π_ref |
+| Bradley–Terry | P(y_w ≻ y_l \| x) = σ(r(x, y_w) − r(x, y_l)) (eq. 1) | |
+| DPO loss | L_DPO(θ) = −E log σ(β log π_θ(y_w\|x)/π_ref(y_w\|x) − β log π_θ(y_l\|x)/π_ref(y_l\|x)) (eq. 4) | Experiment 2 (label-swap training) |
+| Implicit reward | r̂_θ = β log π_θ/π_ref, "plus a per-prompt constant β log Z(x)" (ILO 9) | |
+| Implicit reward margin | m_θ = r̂_θ(x, y_w) − r̂_θ(x, y_l) (ILO 9: "compute implicit rewards and implicit reward margins on small instances") | Selective DPO's score is VL = −log σ(m_θ̂), with θ̂ trained on the other half of the data |
+
+**Name clash.** Selective DPO calls its held-out-trained models "reference models". In the course, the reference is
+π_ref, the frozen pre-RL policy. In our text, call Selective DPO's models "held-out DPO policies" or "scoring
+policies", and keep "reference" for π_ref.
+
+### 7.2 Our terms mapped to course terms
+
+| Our term so far | Course term | Source |
+|---|---|---|
+| hard pair / high validation loss | negative held-out implicit reward margin (VL = −log σ(m)) | ILO 9; Lecture 8 eq. 4 |
+| LLM judges, judge panel | AI judges; an "LLM judge used as a surrogate for human raters"; a jury ("Juries: reward as a committee.") | Lecture 8 §2.3 and §3.1; ILO 7 |
+| unanimity rule | the gated form of a jury (no amount of one juror outweighs a failed check) | Lecture 8 eq. 5 |
+| GPT-4 labels in UltraFeedback | RLAIF: "Prompted AI graders replace human raters in RLHF training." The rubric is c | Lecture 8 §2 and §2.3 |
+| label depends on how GPT-4 was prompted (research brief §3.8) | rubric literalism; "judge bias propagates"; the labeling guideline | Lecture 8 §2.1.3 and §2.3 side effects; ILO 2 |
+| length bias of judges | verbosity bias (ILO 7); reward hacking, "often longer and more confident-sounding, not better" | ILO 7; Lecture 8 §2.1.5 |
+| AlpacaEval win rate | "a win rate measures the judge's taste" | Lecture 8 §3.1 |
+| validating the judges on RB2 and HS3 | validated "by agreement and calibration against human votes on the same pairs, where agreement alone does not rule out systematic bias" | ILO 7 |
+| hidden "Note:" instruction seen by the critique grader | hidden context; one pooled Bradley–Terry reward "cannot represent conflicting preferences" | Lecture 9; ILO 6; `siththaranjan2024distributional` |
+
+### 7.3 Where the course material lands in the paper
+
+- **Why hard pairs matter in training.** The interview bank (block 3, Q5): "BT (and DPO) weight each pair by how
+  wrongly it is currently ranked." A pair the policy ranks against its label gets the largest gradient. If that label
+  is wrong, DPO pushes hardest in the wrong direction. This is our argument from the course formula, not a measured
+  result. It explains why discarding such pairs can help, and why fixing them might help more.
+- **The rubric angle.**
+  - Lecture 8 lists two side effects of RLAIF: "Rubric literalism. The judge rewards the letter of c, and the policy
+    learns the letter of c." and "Judge bias propagates. Whatever the Gen-1 judge likes (length, hedging, a house
+    style) is baked into Gen 2 at scale."
+  - UltraFeedback is RLAIF data. Research brief §3.8 shows its label follows one grading procedure that saw a hidden
+    generation instruction, while GPT-4's own aspect ratings disagree on 37.6% of hard pairs.
+  - The notes also say "the guideline, not the labeler, is where most of the preference lives".
+- **Personalization (Lecture 9).**
+  - The lecture evaluates on UltraFeedback-P, which "Covers helpfulness, honesty, truthfulness, and
+    instruction-following". VPL built it from UltraFeedback's aspect ratings: "we use the fine-grained scores over
+    different attributes available in the UltraFeedback (UF) dataset to construct different users" (arXiv 2408.10075,
+    §7.1) [verified].
+  - ILO 6: "one Bradley–Terry reward fitted to pooled comparisons cannot represent conflicting preferences".
+  - Pairs where the aspects disagree with the overall label are pooled conflicting preferences, which is one reason a
+    pair can look "hard".
+  - Cite VPL (`poddar2024personalizing`), PLUS (`nam2025learning`) and DPL (`siththaranjan2024distributional`) as the
+    course's pointers. This belongs in the manuscript's discussion, not the headline.
+- **Our own evaluation.**
+  - Lecture 8: "a win rate measures the judge's taste". Interview bank (block 3, Q6): "Evaluate with an independent
+    judge (different family, independently written rubric)".
+  - Both support the plan's evaluator from a family used nowhere else, the judge-free co-primary, and the
+    rubric-free re-judge proposed in research brief §3.8.
+- **Separation vs overfitting (ILO 5).** It defines overfitting as "the training loss keeps falling while the
+  validation loss rises". Selective DPO's "validation loss" is a per-pair held-out loss, not this stopping criterion.
+  Say so once, to avoid confusion.

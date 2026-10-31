@@ -90,6 +90,7 @@ Lv, Yeh and Zhao/Li.
 | 12.1% of UF-binarized pairs are score ties | Guo et al., *TODO: Enhancing LLM Alignment with Ternary Preferences* (ICLR 2025), Table 6 [verified] |
 | Rewriting bad rows beats deleting them (SFT, not preference pairs) | Epifano 2026 [verified] |
 | Whole-dataset cleaning: removing beats flipping | PrefCleanBench [agent-reported] |
+| Sort disputed preference labels into mistakes, subjective pairs and both-bad pairs; flip the mistakes, remove the both-bad pairs (human-labelled HH, reward-model disputes, no difficulty selector, no placebo) | Yeh et al. 2024 v1 (ICLR 2025 submission, withdrawn) [verified 2026-10-30] |
 | Flag invalid items from many models' response patterns (a wrong answer key correlates negatively with ability), then expert review; evaluation benchmarks only | Truong et al. 2025, *Fantastic Bugs* (Koyejo's group) [verified] |
 
 **Predictable, so present these as replications or checks:**
@@ -303,6 +304,66 @@ asked to grade rather than overall quality. Raw files are in the git-ignored `ru
   discards exactly where the labeller's own two procedures disagree. It belongs in threats to validity now, and in
   the headline only if the rubric-free re-judge still reverses.
 
+### 3.9 Pluralism: error, conflict or genuinely hard? (2026-10-30, exploratory)
+
+UltraFeedback's four GPT-4 aspect ratings can be treated as four "users", as VPL does (`poddar2024personalizing`,
+§7.1). Each non-tie pair then falls into one of four groups (Qwen2.5-7B ordering; computed by Claude, not yet
+independently recomputed):
+
+| Non-tie pairs | E20 | H20 | Panel reversed, H20 sample |
+|---|---|---|---|
+| All aspect ratings agree with the label | 81.5% | 35.8% | 3/63 (5%) |
+| Aspect ratings split | 11.9% | 27.6% | 12/66 (18%) |
+| All aspect ratings go against the label | 3.3% | 28.5% | 31/56 (55%) |
+| All equal or missing | 3.3% | 8.1% | 3/14 |
+
+- **Reading.** Hard pairs mix likely errors (aspects against the label), conflicting preferences (aspects split) and
+  agreed pairs. This is the course's point that one pooled Bradley–Terry reward cannot represent conflicting
+  preferences (ILO 6; Lecture 9).
+- **Worked example** (prompt_id `145bb547…`, a FLAN task: "generate the corrected question"):
+  - Hardness: 89th–92nd percentile under all four orderings.
+  - UF-chosen (Falcon-40B, critique score 8.5) answers the question instead of correcting it.
+  - UF-rejected (Llama-2-7B-chat, 7.0) restates it.
+  - GPT-4's own aspect ratings favour the rejected response on helpfulness (1 vs 4), honesty (1 vs 5) and
+    instruction following (2 vs 4). All six panel verdicts reverse the label.
+  - The label came from one critique that called the chosen answer "accurate, well-structured, and adhered to the
+    instructions".
+- **Prior work (2026-10-30 search; `docs/related-work.md`).**
+  - Yeh et al. 2024 (`yeh2024reliable`) already sorted reward-model-disputed human labels into mistakes (64%),
+    subjective pairs and both-bad pairs, on HH.
+  - Diverging Preferences (`zhang2025diverging`) shows LLM judges stay decisive on contested pairs. A unanimous
+    panel reversal therefore needs a second, outside signal (aspect conflict, the rubric-free prompt) before it is
+    called an error.
+  - Not found anywhere: the three-way split applied to a difficulty selector's discarded set.
+- **Correction.** Self-Curation's flip of its flagged UF pairs "does not show any significant performance
+  improvement". Our notes had said it helped [verified 2026-10-30].
+
+### 3.10 What the closest papers' reviewers said (2026-10-31)
+
+Sources: the public OpenReview data saved in the git-ignored `runs/peer-reviews-2026-10-31/`. Quotes and ratings were
+machine-checked against the saved data [verified].
+
+| Paper | Where published | Public reviews |
+|---|---|---|
+| Yeh et al. v1, "How Reliable Is Human Feedback…" (`yeh2024reliable`) | ICLR 2025 submission, withdrawn by the authors after reviews | 4 reviews, rated 5, 5, 3, 3 out of 10 |
+| Yeh et al. v2, position version (`yeh2025position`) | ICML 2025 Position Track, Accept (poster); PMLR 267 | Decision only; the flipping experiments were dropped from this version |
+| PrefCleanBench (`yeh2025clean`) | NeurIPS 2025 Datasets & Benchmarks, Accept (poster) | 4 reviews, rated 4, 5, 4, 5 out of 6 |
+| Secrets of RLHF II (`wang2024secrets`) | arXiv only [agent-reported] | none found |
+| Self-Curation (`lee2025preference`) | NAACL 2025 | ACL reviews are not public |
+
+**Objections we must answer:**
+- **The label source.** ICLR reviewer of Yeh v1: "they are not selecting for when human feedback is unreliable (i.e.
+  disagreement between humans) but for when human feedback disagrees with GPT-4."
+  - UF's labels are GPT-4's, so a panel reversal could mean "disagrees with a GPT-4-like judge."
+  - Answer with judges whose training is independent of GPT-4 and UF where possible, the rubric-free re-judge,
+    agreement statistics, and the author audit.
+- **Judge-only evaluation.** Same review: "Models trained on the cleaned version are only evaluated using GPT-4o."
+  Our plan's judge-free co-primary (HelpSteer3 human pairs) answers this.
+- **No definition.** PrefCleanBench reviewer: "the task lacks a concrete definition of what constitutes an
+  inconsistent preference". So pre-register what "reversed", "contested" and "mislabelled" mean.
+- **No human check.** PrefCleanBench reviewer: "The paper lacks human evaluation to establish ground truth for data
+  cleaning". The author audit answers this; pre-register it, with agreement statistics.
+
 ## 4. Theory (the team proves both; cite the antecedents)
 
 - **Prop. 1:** with flip rate ε in a margin bin and s = σ(u)(1−σ(u)), the information about the latent margin u is
@@ -321,7 +382,7 @@ asked to grade rather than overall quality. Raw files are in the git-ignored `ru
 3. Panel flips vs length-matched flips. There is no classification analogue, and H20's median length gap is only
    +18 characters. Experiment 1's 82% length share makes this the sharpest question.
 4. Whether labels drive the penalty at all. The priors point both ways: the 10 hardest SQuAD items were all
-   correctly labelled (Rodriguez et al. 2021), and Self-Curation's flip helped on UF but hurt on HH.
+   correctly labelled (Rodriguez et al. 2021), and Self-Curation's flip gave no significant gain on UF and hurt on HH.
 
 **A better filter (proposal, after the course-staff feedback).** Measure separately what the loss mixes: whether
 independent judges agree with the label (reversed → flip, confirmed → keep) and whether the pair is hard without

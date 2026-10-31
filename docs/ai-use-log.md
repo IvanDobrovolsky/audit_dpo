@@ -181,6 +181,19 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   Checks: all 161 tests pass, and `make reproduce` and the length counts match the archived results byte for byte,
   including from a clean copy with a fresh environment. The only regenerated file is
   `experiment_01_judge_panel/results/loss_vs_panel.md`, whose header names the script's new path.
+- Claude Code read the course files Ivan added to `data/`: the Lecture 8 notes, the Lecture 9 slides, the learning
+  outcomes and the interview bank. It mapped the project's terms and notation onto the course's
+  (`docs/course-connections.md` §7), with every quote machine-matched against the extracted text. It checked the DPO
+  paper link and added two personalization references after checking them on arXiv.
+- At Ivan's request, Claude Code drafted his pre-analysis-plan sections, Overview & Motivation and Methods §3.1
+  (`docs/pap-ivan-draft.md`), from the repo's checked numbers. Ivan edits and owns the final text.
+- Claude Code agents searched prior work on pluralism in human feedback, on separating label errors from
+  disagreement, and on wrong preference labels. Checker agents re-fetched the sources
+  (`runs/pluralism-literature-2026-10-30/`). Claude verified the closest paper (Yeh et al. 2024, v1) itself. That
+  check corrected our record of Self-Curation's flip result: no significant gain on UF, not "helped on UF".
+- Claude Code agents found where the four closest papers were published and collected their public reviews
+  (`runs/peer-reviews-2026-10-31/`). Claude machine-checked the key quotes and ratings itself and added the findings to
+  `docs/research-brief.md` §3.10 and to the bib.
 
 ## 5. Facts for the impact statement
 

@@ -31,7 +31,11 @@
   booktitle    = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
   volume       = {38},
   year         = {2025},
-  url          = {https://openreview.net/forum?id=Qa4ADWDTIY}
+  url          = {https://openreview.net/forum?id=Qa4ADWDTIY},
+  doi          = {10.52202/085713-4149},
+  eprint       = {2509.23564},
+  archivePrefix= {arXiv},
+  note         = {Accept (poster); reviewer ratings 4, 5, 4, 5 out of 6 (checked in OpenReview data, 2026-10-31). DOI [agent-reported]}
 }
 
 @inproceedings{lv2026labelers,
@@ -2372,4 +2376,197 @@
   year         = {2023},
   doi          = {10.1177/17456916231212138},
   url          = {https://doi.org/10.1177/17456916231212138}
+}
+
+@misc{poddar2024personalizing,
+  author       = {Sriyash Poddar and Yanming Wan and Hamish Ivison and Abhishek Gupta and Natasha Jaques},
+  title        = {Personalizing Reinforcement Learning from Human Feedback with Variational Preference Learning},
+  year         = {2024},
+  eprint       = {2408.10075},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2408.10075},
+  note         = {VPL; NeurIPS 2024 [agent-reported]. A course pointer in CS329H Lecture 9 (personalization); UF-P, users built from UltraFeedback's aspect scores, is in §7.1. Title, authors and date checked on arXiv, 2026-10-29}
+}
+
+@misc{nam2025learning,
+  author       = {Hyunji Nam and Yanming Wan and Mickel Liu and Peter Ahnn and Jianxun Lian and Natasha Jaques},
+  title        = {Learning to Summarize User Information for Personalized Reinforcement Learning from Human Feedback},
+  year         = {2025},
+  eprint       = {2507.13579},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2507.13579},
+  note         = {PLUS; presented in CS329H Lecture 9 (personalization). Title and authors checked on arXiv search, 2026-10-29; venue not checked}
+}
+
+@inproceedings{dubois2023alpacafarm,
+  author       = {Yann Dubois and Xuechen Li and Rohan Taori and Tianyi Zhang and Ishaan Gulrajani and Jimmy Ba and Carlos Guestrin and Percy Liang and Tatsunori B. Hashimoto},
+  title        = {{AlpacaFarm}: A Simulation Framework for Methods that Learn from Human Feedback},
+  booktitle    = {Advances in Neural Information Processing Systems},
+  year         = {2023},
+  eprint       = {2305.14387},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2305.14387},
+  note         = {Cost anchor: \$3,000 for 10k pairwise human preferences (about \$0.30 a pair). Title and authors checked on arXiv, 2026-10-30; quote checked in runs/length-rescue-2026-10-22}
+}
+
+@misc{gao2025openreview,
+  author       = {{ICML 2025 reviewers and authors}},
+  title        = {Reviews and Discussion of ``Principled Data Selection for Alignment: The Hidden Risks of Difficult Examples''},
+  year         = {2025},
+  howpublished = {OpenReview},
+  url          = {https://openreview.net/forum?id=qut63YypaD},
+  note         = {Reviewer TgH4 on the flip test; see docs/research-brief.md \S3.7}
+}
+
+@misc{yeh2024reliable,
+  author       = {Min-Hsuan Yeh and Leitian Tao and Jeffrey Wang and Xuefeng Du and Yixuan Li},
+  title        = {How Reliable Is Human Feedback For Aligning Large Language Models?},
+  year         = {2024},
+  eprint       = {2410.01957v1},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2410.01957v1},
+  note         = {arXiv v1. HH-RLHF: where gold reward models dispute the label, 64\% of sampled pairs are human mis-labeling; flips those, removes both-bad pairs. Submitted to ICLR 2025 (OpenReview I8LdqKbvqX): ratings 5, 5, 3, 3 out of 10, withdrawn by the authors 2024-11-27. Later versions became the ICML 2025 position paper yeh2025position. 64\% and the method checked in the v1 HTML; ratings checked in OpenReview data, 2026-10-31}
+}
+
+@inproceedings{yeh2025position,
+  author       = {Min-Hsuan Yeh and Jeffrey Wang and Xuefeng Du and Seongheon Park and Leitian Tao and Shawn Im and Yixuan Li},
+  title        = {Position: Challenges and Future Directions of Data-Centric {AI} Alignment},
+  booktitle    = {Proceedings of the 42nd International Conference on Machine Learning (ICML), Position Paper Track},
+  series       = {PMLR},
+  volume       = {267},
+  pages        = {82409--82425},
+  year         = {2025},
+  eprint       = {2410.01957},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2410.01957},
+  note         = {Accept (poster), ICML 2025 Position Paper Track (OpenReview bXfF6Dqe9s). Title checked on proceedings.mlr.press/v267/yeh25b, 2026-10-31. The empirical flipping work of v1 is not in this version}
+}
+
+% Added 2026-10-31 from the pluralism / label-error literature search (runs/pluralism-literature-2026-10-30/);
+% titles and authors checked on arXiv or the ACL Anthology PDF.
+
+@inproceedings{plank2022problem,
+  author       = {Barbara Plank},
+  title        = {The `Problem' of Human Label Variation: On Ground Truth in Data, Modeling and Evaluation},
+  booktitle    = {Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  year         = {2022},
+  eprint       = {2211.02570},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2211.02570},
+  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{sorensen2024roadmap,
+  author       = {Taylor Sorensen and Jared Moore and Jillian Fisher and Mitchell Gordon and Niloofar Mireshghallah and Christopher Michael Rytting and Andre Ye and Liwei Jiang and Ximing Lu and Nouha Dziri and Tim Althoff and Yejin Choi},
+  title        = {A Roadmap to Pluralistic Alignment},
+  booktitle    = {International Conference on Machine Learning (ICML)},
+  year         = {2024},
+  eprint       = {2402.05070},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2402.05070},
+  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{hosking2024human,
+  author       = {Tom Hosking and Phil Blunsom and Max Bartolo},
+  title        = {Human Feedback is not Gold Standard},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2024},
+  eprint       = {2309.16349},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2309.16349},
+  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{yao2024gdpo,
+  author       = {Binwei Yao and Zefan Cai and Yun-Shiuan Chuang and Shanglin Yang and Ming Jiang and Diyi Yang and Junjie Hu},
+  title        = {No Preference Left Behind: Group Distributional Preference Optimization},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2025},
+  eprint       = {2412.20299},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2412.20299},
+  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{ramesh2024group,
+  author       = {Shyam Sundhar Ramesh and Yifan Hu and Iason Chaimalas and Viraj Mehta and Pier Giuseppe Sessa and Haitham Bou Ammar and Ilija Bogunovic},
+  title        = {Group Robust Preference Optimization in Reward-free RLHF},
+  booktitle    = {Advances in Neural Information Processing Systems},
+  year         = {2024},
+  eprint       = {2405.20304},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2405.20304},
+  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{kirk2024prism,
+  author       = {Hannah Rose Kirk and Alexander Whitefield and Paul Röttger and Andrew Bean and Katerina Margatina and Juan Ciro and Rafael Mosquera and Max Bartolo and Adina Williams and He He and Bertie Vidgen and Scott A. Hale},
+  title        = {The PRISM Alignment Dataset: What Participatory, Representative and Individualised Human Feedback Reveals About the Subjective and Multicultural Alignment of Large Language Models},
+  booktitle    = {Advances in Neural Information Processing Systems, Datasets and Benchmarks Track},
+  year         = {2024},
+  eprint       = {2404.16019},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2404.16019},
+  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{aroyo2023dices,
+  author       = {Lora Aroyo and Alex S. Taylor and Mark Diaz and Christopher M. Homan and Alicia Parrish and Greg Serapio-Garcia and Vinodkumar Prabhakaran and Ding Wang},
+  title        = {DICES Dataset: Diversity in Conversational AI Evaluation for Safety},
+  booktitle    = {Advances in Neural Information Processing Systems, Datasets and Benchmarks Track},
+  year         = {2023},
+  eprint       = {2306.11247},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2306.11247},
+  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+}
+
+@misc{chew2026ground,
+  author       = {Robert Chew and Stephanie Eckman and Christoph Kern and Frauke Kreuter},
+  title        = {From Ground Truth to Measurement: A Statistical Framework for Human Labeling},
+  year         = {2026},
+  eprint       = {2604.07591},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2604.07591},
+  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+}
+
+@misc{ali2025operationalizing,
+  author       = {Dalia Ali and Dora Zhao and Allison Koenecke and Orestis Papakyriakopoulos},
+  title        = {Operationalizing Pluralistic Values in Large Language Model Alignment Reveals Trade-offs in Safety, Inclusivity, and Model Behavior},
+  year         = {2025},
+  eprint       = {2511.14476},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2511.14476},
+  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+}
+
+@misc{zuo2025evade,
+  author       = {Longfei Zuo and Barbara Plank and Siyao Peng},
+  title        = {EVADE: LLM-Based Explanation Generation and Validation for Error Detection in NLI},
+  year         = {2025},
+  eprint       = {2511.08949},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2511.08949},
+  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+}
+
+@misc{padmakumar2024beyond,
+  author       = {Vishakh Padmakumar and Chuanyang Jin and Hannah Rose Kirk and He He},
+  title        = {Beyond the Binary: Capturing Diverse Preferences With Reward Regularization},
+  year         = {2024},
+  eprint       = {2412.03822},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2412.03822},
+  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+}
+
+@inproceedings{sandri2023why,
+  author       = {Marta Sandri and Elisa Leonardelli and Sara Tonelli and Elisabetta Jezek},
+  title        = {Why Don't You Do It Right? Analysing Annotators' Disagreement in Subjective Tasks},
+  booktitle    = {Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics (EACL)},
+  year         = {2023},
+  url          = {https://aclanthology.org/2023.eacl-main.178},
+  note         = {Title and authors checked in the ACL Anthology PDF, 2026-10-31}
 }
