@@ -21,3 +21,15 @@ runs/
 .env*
 *.key
 secrets/
+
+# LaTeX build files (paper/)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+paper/*.pdf
