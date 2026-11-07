@@ -195,6 +195,20 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   (`runs/peer-reviews-2026-10-31/`). Claude machine-checked the key quotes and ratings itself and added the findings to
   `docs/research-brief.md` §3.10 and to the bib.
 
+**2026-11-02 – 11-04**
+- At Ivan's request, Claude Code reviewed the team's pre-analysis-plan draft. It aligned the methods with the overview
+  (judge panel, unanimity rule, training arms with placebo controls, 0.6B scale, compute estimate), drafted a
+  related-work paragraph on wrong labels, and compiled the result (`paper/neurips_2026.tex`). The team edits and owns
+  the final text.
+- On 2026-11-04 Claude Code reviewed the plan's PDF in several rounds and suggested paste-ready LaTeX fixes, which
+  Ivan rewrote and pasted. It drafted sentences of the abstract, the pluralism sentence in §3.3 and the lecture
+  references, and checked the textbook section numbers against mlhp.stanford.edu. It checked every citation key
+  against the bib, fixed one entry (Chowdhury et al., now its ICML 2024 version) and priced the judge panel from
+  OpenRouter and xAI list prices. At Ivan's request it ran five Pangram AI-detection checks on abstract drafts:
+  sentences Claude had drafted were flagged as AI, and the versions Ivan rewrote scored mostly human. The team
+  submitted the plan on 2026-11-04 without the three AI-use disclosures; whether the plan needed them is open.
+  The LaTeX source lives in Overleaf, so `paper/` was removed from the repo on 2026-11-06.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2
