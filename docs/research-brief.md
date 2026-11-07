@@ -1,13 +1,15 @@
 # Research brief
 
 **Are Hard Examples Hard or Mislabeled? A Label-Swap Test of Discarded Pairs in Direct Preference Optimization**
-(working title; final wording is the authors')
+(working title; final wording is the authors'). The submitted pre-analysis plan is titled "Are Hard Examples Hard or
+Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization".
 
-- **Authors:** Ivan Dobrovolskyi and two collaborators (names TBD).
+- **Authors:** Ivan Dobrovolskyi, Keshav Shivam and Wen Han Mei.
 - **Deliverables:** Stanford CS329H pre-analysis plan (PAP) due 2026-11-04; paper and code due 2026-12-03; ICLR 2027
   workshop paper (deadline about 2027-02-01).
-- **Status (2026-10-05):** Experiment 1 (judge panel) is done. Judge-panel calibration and the full panel are next.
-  No training has run yet.
+- **Status (2026-11-06):** Experiment 1 (judge panel) is done (2026-10-04). The team submitted the pre-analysis plan
+  on 2026-11-04; it is the registration, and where this brief describes an older design the plan wins. Judge checks,
+  the full panel and training are next. No training has run yet.
 
 These are planning notes; the authors write the paper text. Labels: **[verified]** means recomputed from raw data or
 read in the source paper. **[agent-reported]** means not yet re-checked, so re-check it before it goes in the paper.
@@ -29,6 +31,13 @@ used independent judges or random and length-matched controls.
 So which is it? If the discarded pairs are mostly wrong labels, they should be fixed, not thrown away. If they are
 mostly hard, then discarding them (or keeping them) is the right call.
 
+**The research questions, as submitted on 2026-11-04:**
+- **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
+  many are actually hard?
+- **Q2:** Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them
+  (DPO)?
+- **Q3:** How much of the ranking, and of the gain, comes from response length?
+
 **Concept vs measure.** Selective DPO's concept of "too hard" is a pair "exceeding the model's capacity"; its measure
 is a high held-out DPO validation loss against the given label (top τ-quantile, Definition 3.1, Eq. 3) [verified].
 Because the loss is computed against the label, it also rises when the label is unreliable: a tie, a close call, or
@@ -36,10 +45,17 @@ a wrong label. The study asks how much of the measured difficulty is label unrel
 labels changes what DPO learns. Course-staff feedback (2026-10-12) asked for this point to be explicit and for a
 better way to filter hard pairs; §3.6 has the first evidence and §5 the proposal.
 
-**The test.** We keep the discarded pairs fixed and change only their labels. Flipping the pairs that an
-independent three-judge panel unanimously reverses (**fix**) is compared with leaving them as labelled (**keep**)
-and with dropping them (**discard**). Random flips and length-matched flips of the same number of pairs are the
-controls, and every effect is reported net of them.
+**The test (submitted plan).** A panel of three judges from different providers (Claude, Llama and Gemini) reads
+each pair with a rubric-free prompt that asks which response better answers the prompt. A label is flipped only
+when all three judges agree it is wrong; pairs the judges split on are "contested" and keep their label. Training
+on these fixed labels is **Audit DPO** (**fix**). It is compared with plain DPO (**keep**) and Selective DPO
+(**discard**). For Q3, three length controls are trained: Rand-50 (a random half), Len-50 (a random half matched to
+Selective DPO's kept half on length) and Easy-Len-50 (the easiest half inside each length decile). The authors
+label 100 pairs and report Fleiss' κ as a check on the panel.
+
+Before the plan, the design also had random and length-matched flips of the same number of pairs as placebo
+controls, with every effect reported net of them. The submitted plan does not include them; they are optional
+workshop arms, not commitments.
 
 ### Three real pairs from the discarded end
 
@@ -53,19 +69,26 @@ was in the Experiment 1 sample.
 | **Reversal** (waterfall) | NLI: does "A hiker walking near a waterfall" entail "The hiker is drinking from the waterfall"? | "No, it is not possible to conclude…" (mixes two options), then an unrelated follow-up question (8.0) | "Walking near a waterfall does not necessarily mean the hiker is drinking from it. The answer is it is not possible to tell." (7.0) | The rejected answer is correct and uses the requested format. This looks like a labeller error and is a candidate for a flip. |
 | **Close call** (boat) | Give a hypernym for "boat" | "Answer: vehicle / Confidence: 80%" plus filler (8.5) | "Hypernym: vessel" (7.0) | Both are valid hypernyms, so the pair is hard. Judges should split or confirm it, not reverse it. |
 
-The panel sorts every hard pair into one of these bins. Experiment 2 then trains DPO on the fixed, kept and
-discarded versions.
+The panel sorts every hard pair into one of these bins. Experiment 2 then trains DPO on the fixed (Audit DPO), kept
+(DPO) and discarded (Selective DPO) versions.
 
 ## 2. The gap
 
-PAP gap sentence (the authors set the final wording):
+How the submitted plan positions the work (§2 of the plan, verbatim): "Instead of dropping data or tweaking the loss
+function, we propose auditing the underlying dataset itself, as earlier label-cleaning work did [21, 22], but only
+for the pairs Selective DPO drops, using an LLM jury of models from diverse providers. This filters unanimous
+labeling errors from legitimately contested pairs [23]." On length it says "we propose an investigation on how
+controlling for completion length impacts DPO, which, to the authors' knowledge, no earlier DPO data-selection work
+attempts." References 21–23 are `yeh2024reliable`, `yeh2025clean` and `zhang2025diverging`.
+
+Earlier gap sentence, drafted before the plan; it assumes the placebo arms, which the submitted plan dropped:
 
 > "To our knowledge, no prior work holds a published difficulty-selected set of preference pairs fixed and changes
 > only the labels of the pairs an independent judge panel reverses, compares that targeted swap with the same
 > number of random and length-matched flips on the same pairs, and trains DPO on each version to estimate how much
 > of the easy-over-hard gap label errors explain."
 
-The sentence survived a blind arXiv search, Gemini Deep Research, Elicit, the NeurIPS 2026 workshop lists, the
+The earlier sentence survived a blind arXiv search, Gemini Deep Research, Elicit, the NeurIPS 2026 workshop lists, the
 EMNLP 2026 titles and about 110 papers citing Selective DPO. Those searches are [agent-reported]. Re-sweep before
 Nov 4 and again before Feb 1, covering ICLR 2027 submissions (out mid-November), unposted NeurIPS 2026 workshop
 papers, EMNLP 2026 full texts, Wibisono et al.'s camera-ready and Selective DPO's ICML reviews. Keep a weekly arXiv alert, and watch Wibisono, Gao,
@@ -118,7 +141,8 @@ Lv, Yeh and Zhao/Li.
 
 ## 3. Experiment 1 (judge panel), run 2026-10-04
 
-**Setup.**
+**Setup.** This was the Experiment 1 design. The submitted plan changed the production panel to Claude, Llama and
+Gemini judges and made the primary prompt rubric-free (see §1).
 - **Judges and orders:** three judges, each judging every pair in both orders: J1 Mistral-Small-3.2-24B, J2 Claude
   Haiku 4.5 and J3 Llama-3.3-70B (pins in `docs/plan.md` §3.2). Decoding was forced A/B at temperature 0 with at
   most 16 tokens.
@@ -195,11 +219,12 @@ backup, and all four may share the panel's length preference.
   - Forced choice may manufacture unanimity on true ties (the ties battery has not run).
   - Almost half of H20 is order-inconsistent.
   - The length lean is strong. **K4b (reversals with a longer UF-rejected answer ≤ 75%) fails on the point
-    estimate (81.6%), but its CI spans 0.75.** It is decided on the full panel, and the H-lenflip arm is the guard
-    in training.
+    estimate (81.6%), but its CI spans 0.75.** It is decided on the full panel. The H-lenflip arm was the guard in
+    training; the submitted plan has no placebo flip arms, so the length controls Rand-50, Len-50 and Easy-Len-50
+    now carry the length question.
 - **Overlap with the calibration sample:** Experiment 1's UF items are the calibration sample's UF items (same hash
-  purposes in `dpoaudit/constants.yaml`). UF outcomes have therefore been seen. The PAP must say so, and every
-  remediation decision must rest on calibration data only.
+  purposes in `dpoaudit/constants.yaml`). UF outcomes have therefore been seen. The paper must say so (the
+  submitted plan does not), and every remediation decision must rest on calibration data only.
 
 ### 3.6 Follow-up: what the difficulty score measures (2026-10-12, exploratory)
 
@@ -296,7 +321,10 @@ asked to grade rather than overall quality. Raw files are in the git-ignored `ru
   (`experiment_01_judge_panel/prompts/uf4_pairwise_v1.0/user_pairwise.txt`). Panel reversals may therefore be "the aspect rubric beats the
   overall score", not label errors; the current data cannot tell them apart. "Rubric literalism" as such is not
   shown. Argilla already re-binarized UF by the aspect mean, so that relabelling is prior art.
-- **Test (proposed; needs the team's go-ahead, about $1.30, hard cap $4):** re-judge the same 396 Experiment 1 items
+- **Submitted plan (2026-11-04):** the primary judge prompt is now rubric-free; the plan says it "simply asks which
+  response better answers the user prompt x". The rubric prompt may stay as a secondary comparison. The plan checks
+  the panel with an author audit of 100 pairs (Fleiss' κ). The aspect-mean relabel arm is not in the plan.
+- **Test (proposed before the plan; needs the team's go-ahead, about $1.30, hard cap $4):** re-judge the same 396 Experiment 1 items
   with a rubric-free prompt ("which response better serves the user?"). Optionally run a second arm that shows each
   response's generation instruction. Also make the author audit rubric-free, and add an aspect-mean relabel arm to
   Experiment 2 as a baseline.
@@ -358,11 +386,13 @@ machine-checked against the saved data [verified].
   - Answer with judges whose training is independent of GPT-4 and UF where possible, the rubric-free re-judge,
     agreement statistics, and the author audit.
 - **Judge-only evaluation.** Same review: "Models trained on the cleaned version are only evaluated using GPT-4o."
-  Our plan's judge-free co-primary (HelpSteer3 human pairs) answers this.
+  Our pre-plan design answered this with a judge-free co-primary (HelpSteer3 human pairs). The submitted plan
+  evaluates on AlpacaEval 2.0, Arena-Hard-Auto and MT-Bench, all LLM-judged, so this objection is still open.
 - **No definition.** PrefCleanBench reviewer: "the task lacks a concrete definition of what constitutes an
   inconsistent preference". So pre-register what "reversed", "contested" and "mislabelled" mean.
 - **No human check.** PrefCleanBench reviewer: "The paper lacks human evaluation to establish ground truth for data
-  cleaning". The author audit answers this; pre-register it, with agreement statistics.
+  cleaning". The author audit answers this. The submitted plan registers it: the three authors label 100 pairs, with
+  Fleiss' κ as the agreement statistic.
 
 ## 4. Theory (the team proves both; cite the antecedents)
 
@@ -376,13 +406,33 @@ machine-checked against the saved data [verified].
 
 ## 5. What is open
 
-**Scientific questions (these are the result):**
-1. How much of the easy-over-hard gap label errors explain, net of random and length placebos (F_rand, F_len).
-2. Whether fixing the discarded pairs beats keeping them or discarding them.
-3. Panel flips vs length-matched flips. There is no classification analogue, and H20's median length gap is only
-   +18 characters. Experiment 1's 82% length share makes this the sharpest question.
+**Scientific questions (these are the result; Q1–Q3 as submitted on 2026-11-04):**
+1. **Q1.** How many of the dropped pairs are mislabeled, how many are contested and how many are actually hard. The
+   plan counts reversed, confirmed and contested pairs in the dropped half and compares them with the easiest pairs.
+2. **Q2.** Whether fixing the mislabeled pairs (Audit DPO) beats dropping them (Selective DPO) or keeping them (DPO).
+   The submitted plan states no decision rule for Q2.
+3. **Q3.** How much of the ranking, and of the gain, comes from response length (Rand-50, Len-50, Easy-Len-50).
+   Experiment 1's 82% length share among reversals makes length the sharpest threat. The plan states no decision
+   rule for Q3; Keshav's earlier draft rule (an equivalence margin of 2 LC points) is the rule the team intends, but
+   it is not in the submitted PDF.
 4. Whether labels drive the penalty at all. The priors point both ways: the 10 hardest SQuAD items were all
    correctly labelled (Rodriguez et al. 2021), and Self-Curation's flip gave no significant gain on UF and hurt on HH.
+
+Before the plan, the list also had "how much of the easy-over-hard gap label errors explain, net of random and length
+placebos (F_rand, F_len)" and "panel flips vs length-matched flips". Both need the placebo flip arms, which the
+submitted plan does not include; they stay open for the workshop version.
+
+**Design as submitted (2026-11-04).**
+
+| Item | Submitted plan |
+|---|---|
+| Data and selector | UltraFeedback, 1 epoch; Selective DPO's released difficulty scores (Qwen2.5-7B ordering), τ = 50 |
+| Panel | Claude, Llama and Gemini judges, one per provider; rubric-free primary prompt; flip only when all three agree; disagreement = contested, label kept |
+| Author audit | 100 pairs labelled by the three authors; Fleiss' κ |
+| Policies | Qwen3 0.6B and 1.7B from SFT checkpoints, 3 seeds |
+| Arms | DPO, Selective DPO, Audit DPO, Rand-50, Len-50, Easy-Len-50 (no placebo flip arms) |
+| Evaluation | AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench; raw and LC win rate, response length, MT-Bench turn scores |
+| Compute | about 60 A100 GPU hours (about $200) plus about $80 for the judge API |
 
 **A better filter (proposal, after the course-staff feedback).** Measure separately what the loss mixes: whether
 independent judges agree with the label (reversed → flip, confirmed → keep) and whether the pair is hard without
@@ -390,11 +440,11 @@ reference to the label (ties and pairs the judges split on → treat as near-tie
 DPO's own concept borrows from Fantastic Bugs (`truong2025fantastic`): score each pair with models of increasing
 size (e.g. Qwen3 0.6B → 8B). Agreement with the label that rises with size means beyond capacity; agreement that
 falls with size means a wrong label (the "wrong answer key" signature); flat near ½ means ambiguous. This ladder
-check costs about $1–3 in API calls [estimate] and needs a protocol; a candidate for the PAP. Antecedents to cite,
+check costs about $1–3 in API calls [estimate] and needs a protocol. It is not in the submitted plan. Antecedents to cite,
 not claim: Dataset Cartography, AUM, Alignment Data Map, Land & Bikel 2026.
 
-The measurements the judge-panel calibration still owes are in `docs/plan.md` §3.4, and the decisions to make
-before the PAP are in `docs/plan.md` §12.
+The measurements the judge-panel calibration still owes are in `docs/plan.md` §3.4, and the decisions still
+open are in `docs/plan.md` §12.
 
 **Where the rest lives.** Experiment 2's design (frame, roles, panel rule, arms, evaluation, statistics) is in
 `docs/plan.md` §3–§7, the timeline in §8, the budget in §9, and kill criteria and risks in §10. Judge pins, exclusions
@@ -402,17 +452,22 @@ and lifetimes are in `docs/protocol.md` and `docs/providers.md`.
 
 ## 6. Course connections (CS329H, Autumn 2026)
 
-Lecture dates are [verified]; textbook sections are [agent-reported]. Cite only lectures held before Nov 4 in the
-PAP.
+Lecture numbers, titles and dates are from the current lecture plan; the TA confirmed on Ed (2026-11-04) that number
+and title are enough. Textbook §1.2 and §2.17 were re-checked on mlhp.stanford.edu on 2026-11-04; the other sections
+are [agent-reported]. The full list is in `docs/course-connections.md`.
 
 | Element | Textbook (Truong, Haupt & Koyejo) | Lecture | Use |
 |---|---|---|---|
-| DPO as Bradley–Terry MLE | §1.2; §3.7.5 | L8 Oct 19, L9 Oct 21 | Loss and signed difficulty |
-| Fisher information p(1−p): "close competitions reveal more than blowouts" | §2.4.2.2; §2.21 | L7 Oct 14 | Prop. 1 |
-| Random vs systematic noise | §2.9.1 | L6 Oct 12 | Random vs length placebos; Prop. 2 |
-| A selector picks pairs "it thinks are informative but are not" | §2.17 | L7 Oct 14 | Selective DPO's score depends on the label |
-| BALD: model-uncertain vs inherently noisy | §2.19 | L10 Oct 26 | Confirmed vs contested/tie vs reversed strata |
-| No ties in Bradley–Terry | §1.4 | L2 Sep 28 | Ties form their own stratum |
+| DPO as Bradley–Terry MLE | §1.2; §3.7.5 | Lecture 5 (Parameter Learning from Preferences); Lecture 8 (Alignment in Practice) | Loss and signed difficulty |
+| Fisher information p(1−p): "close competitions reveal more than blowouts" | §2.4.2.2; §2.21 | Lecture 7 (Efficient Preference Elicitation) | Prop. 1 |
+| Random vs systematic noise | §2.9.1 | Lecture 6 (Bayesian Estimation for Preference Models) | Random vs length placebos; Prop. 2 |
+| A selector picks pairs "it thinks are informative but are not" | §2.17 | Lecture 7 (Efficient Preference Elicitation) | Selective DPO's score depends on the label |
+| RLAIF side effects: rubric literalism, judge bias | none | Lecture 8 (Alignment in Practice) | Rubric-free judge prompt; author audit |
+| One BT model cannot represent conflicting preferences | none | Lecture 9 (Personalization) | Contested stratum; VPL |
+| BALD: model-uncertain vs inherently noisy | §2.19 | Lecture 10 (Active Learning in Robotics) | Confirmed vs contested/tie vs reversed strata |
+| No ties in Bradley–Terry | §1.4 | Lecture 2 (Choice and Counterfactuals) | Ties form their own stratum |
+
+The submitted plan cites §1.2, §2.17, Lecture 8 and Lecture 9 (with VPL, `poddar2024personalizing`).
 
 The course's Conclusion says "annotator disagreement is signal, not noise". UF has one labeller, so the panel's
 disagreement with it is labeller error or ambiguity, not variation between annotators.

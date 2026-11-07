@@ -1,82 +1,114 @@
 # Providers, determinism and hard limits
 
-Companion to [`docs/protocol.md`](protocol.md) (§3 judges, §5 determinism, §7 cost). Prices are per million tokens
-(input/output). Prices, endpoints and model status were checked on 2026-10-03 and 2026-10-04 from provider pages and
-APIs; re-check them at freeze. No key, key location or account detail belongs in this repository.
+Companion to [`docs/protocol.md`](protocol.md) (§3 judges, §5 determinism, §7 cost), updated 2026-11-06 for the
+panel in the pre-analysis plan (PAP) submitted on 2026-11-04: one Claude, one Gemini and one Llama judge. Prices are
+per million tokens (input/output). v1.2 prices are OpenRouter list prices on 2026-11-04, as used in the PAP; v1.1
+prices, endpoints and model status were checked on 2026-10-03 and 2026-10-04 from provider pages and APIs. Re-check
+everything at freeze. **[to verify]** marks anything not yet checked for the new panel. No key, key location or
+account detail belongs in this repository.
 
 ## 1. Roles, models and routes
+
+Exact model IDs, versions, routes and provider pins are **to pin before freezing** (`docs/protocol.md` §3.1, §10).
+
+| Role | Candidate model | Provider and endpoint | List price | Notes |
+|---|---|---|---|---|
+| Claude judge | Claude Haiku 5.5 | Anthropic API (Message Batches), or OpenRouter with `only:["anthropic"]` | $0.10/$0.50 | The Anthropic account had **no credit** on 2026-10-04, so Experiment 1 sent Claude through OpenRouter pinned to `anthropic`. Direct Anthropic needs prepaid credit first. Temperature, thinking default, retirement date: [to verify] |
+| Gemini judge | Gemini 3.1 Flash-Lite | OpenRouter (a Google AI Studio or Vertex endpoint, §6), or the Gemini API paid tier | $0.25/$1.50 | v1.1 notes: settable temperature (deprecated parameter), thinking only down to MINIMAL, shutdown 2027-05-07 [agent-reported; re-check for the pinned version] |
+| Llama judge, candidate a | Llama 3.3 70B Instruct | OpenRouter, one pinned 16-bit provider with seed and logprobs | $0.20/$0.52 | v1.1 pinned `novita/bf16` ($0.135/$0.40 then, 12,288-token context). Current provider and price: [to verify] |
+| Llama judge, candidate b | Llama 4 Scout | OpenRouter, one pinned provider | $0.10/$0.30 | Endpoints, precision, seed and logprob support: [to verify] |
+| Bracket (workshop; not a judge) | `gpt-4.1-2025-04-14` | OpenAI Batch | unchanged | The labeller's family, by design. Dated snapshot |
+| Evaluator of trained models | not chosen (`docs/protocol.md` §10) | | | Must not be a panel model, so not Gemini 3.1 Flash-Lite |
+| Literature citer sweep | Google Scholar | SerpAPI, free plan | $0 (§8) | |
+
+The Llama judge is chosen between the two candidates by the Stage 1 judge checks (`docs/protocol.md` §3.1); only the
+chosen one runs the census. Llama 3.3 needs the Meta licence accepted on Hugging Face for the pinned tokenizer and
+template; the same for Llama 4 Scout is [to verify].
+
+**v1.1 roles (history).** Experiment 1 ran J1–J3; GLM and the evaluator were deferred.
 
 | Role | Model, pin | Provider and endpoint | Why |
 |---|---|---|---|
 | J1 | Mistral-Small-3.2-24B-Instruct-2506@95a6d26c, BF16 | OpenRouter, `only:["parasail/bf16"]` | The only BF16 endpoint with seed and top-20 logprobs ($0.09/$0.30). Apache-2.0 |
-| J2 | `claude-haiku-4-5-20251001` | Anthropic Message Batches ($0.50/$2.50) | Strongest judge evidence among the candidates (RewardBench κ 0.873). Active, with ≥ 60 days' notice of retirement |
-| J3 | Llama-3.3-70B-Instruct@6f6073b4, BF16 | OpenRouter, `only:["novita/bf16"]`; `coreweave/fp16` for **all** calls only if S0 finds a request too long for Novita | The only 16-bit endpoints with seed and logprobs. Novita $0.135/$0.40, 12,288-token context; CoreWeave $0.71/$0.71, 128k |
+| J2 | `claude-haiku-4-5-20251001` | Planned: Anthropic Message Batches ($0.50/$2.50). Used: synchronously through OpenRouter, provider `anthropic`, $1/$5 | Strongest judge evidence among the v1.1 candidates (RewardBench κ 0.873) |
+| J3 | Llama-3.3-70B-Instruct@6f6073b4, BF16 | OpenRouter, `only:["novita/bf16"]`; `coreweave/fp16` for **all** calls only if S0 found a request too long for Novita | The only 16-bit endpoints with seed and logprobs. Novita $0.135/$0.40, 12,288-token context; CoreWeave $0.71/$0.71, 128k |
 | J3 alternate | GLM-4.5-Air@a24ceef6 | OpenRouter `novita/bf16`, reasoning off ($0.13/$0.85) | Calibration only; no logprobs |
-| Evaluator | `gemini-3.1-flash-lite` (version `3.1-flash-lite-05-2026`) | Gemini API, paid tier with Prepay, Batch ($0.125/$0.75); or OpenRouter (§6) | The only cheap Gemini with a settable temperature; shutdown 2027-05-07 |
-| Bracket (workshop) | `gpt-4.1-2025-04-14` | OpenAI Batch | The labeller's family, by design. Dated snapshot, no deprecation notice |
-| Literature citer sweep | Google Scholar | SerpAPI, free plan | $0 (§8) |
+| Evaluator | `gemini-3.1-flash-lite` (version `3.1-flash-lite-05-2026`) | Gemini API, paid tier with Prepay, Batch ($0.125/$0.75); or OpenRouter (§6) | The only cheap Gemini with a settable temperature |
 
-Experiment 1 routed J2 differently (synchronously through OpenRouter, provider `anthropic`, $1/$5); see
-[`experiment_01_judge_panel/report.md`](../report.md).
+See [`experiment_01_judge_panel/report.md`](../experiment_01_judge_panel/report.md).
 
 ## 2. Rejected options
 
 | Option | Why not |
 |---|---|
-| SambaNova (J3) | Precision undisclosed, speculative decoding, billed in arrears with no cap, ToS §1.5(g) bars publishing benchmarks, about 4× Novita's input price |
-| xAI Grok (J3, evaluator) | Closed weights. Logprobs "silently ignored". Retired slugs silently served by grok-4.3. Musk testified "Partly" to distilling OpenAI |
-| Other Gemini/Gemma (evaluator) | 2.5 Flash-Lite: Vertex retires it 2026-10-20. 3.5 Flash-Lite and Flash 3.6+: temperature is ignored. 3.5 Flash: 6× the price. Gemma-4-31B: strong first-position bias (`docs/protocol.md` §3). Vertex: same price as the Gemini API, no advantage |
+| SambaNova (Llama host) | Precision undisclosed, speculative decoding, billed in arrears with no cap, ToS §1.5(g) bars publishing benchmarks, about 4× Novita's input price |
+| xAI Grok (judge, evaluator) | Closed weights. Logprobs "silently ignored". Retired slugs silently served by grok-4.3. Musk testified "Partly" to distilling OpenAI |
+| Other Gemini/Gemma (Gemini judge; v1.1 evaluator) | 2.5 Flash-Lite: Vertex announced its retirement for 2026-10-20. 3.5 Flash-Lite and Flash 3.6+: temperature is ignored. 3.5 Flash: 6× the price. Gemma-4-31B: strong first-position bias (`docs/protocol.md` §3). Vertex: same price as the Gemini API, no advantage |
 | OpenAI on the panel | GPT-4 wrote the UF labels, so under 6/6 it would veto exactly the reversals the study is looking for |
 | gpt-4-0613 / GPT-6 Sol as bracket | gpt-4-0613 shuts down 2026-10-23; GPT-6 Sol has no dated snapshot |
 | Perplexity | Aliases only, no dated pins; Sonar rerouted to the Agent API |
-| Kimi, DeepSeek, GLM-5.x | Documented distillation from, or judging with, J2's or the labeller's family (`docs/protocol.md` §3) |
+| Kimi, DeepSeek, GLM-5.x | Documented distillation from, or judging with, the Claude family or the labeller's family (`docs/protocol.md` §3) |
+| Mistral-Small-3.2, GLM-4.5-Air | Experiment 1's J1 and v1.1's alternate; not in the PAP panel, so using either is a logged deviation |
 
 ## 3. Determinism and availability (to Feb 2027)
 
 | Role | Temperature | Seed | Logprobs | Precision | Availability risk |
 |---|---|---|---|---|---|
-| J1 | 0, always sent (OpenRouter default 0.3) | yes | top 20 | bf16, as the provider states | **High.** One endpoint, no end date. Run the census early; halt if the endpoint vanishes; self-host at the pin as backup |
-| J2 | 0.0 | none | none | undisclosed | **High.** Could retire by about **Dec 2, 2026** (Sonnet 4.5 got notice 2026-09-30 and retires 2026-11-30). Finish every J2 call by about Nov 25 |
-| J3 | 0 | yes | top 20 | bf16 (CoreWeave: fp16) | Medium. 95.7% uptime over one day (2026-10-03); no structured output |
-| GLM | 0, sent (default 0.75) | yes | none | bf16 | No fingerprint check is possible |
-| Evaluator | 0 (parameter deprecated) | best effort | none | undisclosed | Low. Thinking can't be fully off: use MINIMAL with **≥ 256 output tokens**; empty output = INVALID |
+| Claude judge (Haiku 5.5) | 0.0 [to verify] | none [to verify] | none [to verify] | undisclosed | Retirement date and notice period [to verify]. Haiku 4.5 had ≥ 60 days' notice |
+| Gemini judge (3.1 Flash-Lite) | 0 (parameter deprecated, still accepted in Oct 2026) | best effort | [to verify] | undisclosed | Low to medium. Shutdown 2027-05-07 [agent-reported]. Thinking can't be fully off: use MINIMAL with **≥ 256 output tokens**; empty output = INVALID |
+| Llama judge (3.3 70B) | 0, always sent (OpenRouter default 0.3; model config 0.6) | yes | top 20 | bf16 at the v1.1 endpoint | Medium. v1.1's `novita/bf16`: 95.7% uptime over one day (2026-10-03); no structured output. Current endpoints [to verify] |
+| Llama judge (4 Scout) | 0, always sent | [to verify] | [to verify] | [to verify] | [to verify] |
 | Bracket | 0 | beta | top 20 | undisclosed | Low. ≥ 6 months' notice |
 
-**Every OpenRouter call** pins its route and disables fallbacks: `only`, `allow_fallbacks:false`,
-`require_parameters:true`, `quantizations`, `max_price`, `zdr:true`, `data_collection:"deny"`, compression plugin
-off, the `X-OpenRouter-Metadata: enabled` header, and an explicit temperature. Frozen block for J1 (J3 uses
-`novita/bf16` and its own prices):
+Experiment 1's judges, for the record: J1 Mistral (high availability risk, one endpoint), J2 Haiku 4.5 (could retire
+by about Dec 2, 2026), J3 Llama 3.3 at `novita/bf16`, GLM without logprobs (`docs/protocol.md` §3.2).
 
+**Every OpenRouter call** pins its route and disables fallbacks: `only`, `allow_fallbacks:false`,
+`require_parameters:true`, `quantizations` (open-weight models), `max_price`, `zdr:true`, `data_collection:"deny"`,
+compression plugin off, the `X-OpenRouter-Metadata: enabled` header, and an explicit temperature. Form of the block
+for the Llama judge (provider and prices to pin):
+
+`{"only":["<provider>/bf16"],"allow_fallbacks":false,"require_parameters":true,"quantizations":["bf16"],"data_collection":"deny","zdr":true,"max_price":{"prompt":<pinned>,"completion":<pinned>}}`
+
+v1.1's frozen block for J1, for reference:
 `{"only":["parasail/bf16"],"allow_fallbacks":false,"require_parameters":true,"quantizations":["bf16"],"data_collection":"deny","zdr":true,"max_price":{"prompt":0.09,"completion":0.30}}`
 
-**Every J1/J3 call asserts:**
+**Every Llama call asserts:**
 - logprobs were returned and the first token is the top-1 (proof that decoding was greedy);
 - `X-OpenRouter-Metadata` shows one attempt at the pinned provider, with no pipeline stage;
 - `prompt_tokens` equals the local render.
 
-For GLM: drop `logprobs`/`top_logprobs`, send `reasoning` off, and accept that only outputs (not logprobs) can be
-compared. Seeds prove nothing about determinism; the R1 retest measures it.
+Claude and Gemini calls through OpenRouter assert the second item; Gemini calls also assert the echoed model version.
+Seeds prove nothing about determinism; the R1 retest measures it.
 
 ## 4. Hard limits
 
-Projected calibration spend: $4.42 point, $9.84 worst case (`docs/protocol.md` §7).
+**Projected spend for the v1.2 panel** (`docs/protocol.md` §7):
+- Calibration: not yet recomputed; re-run the ledger once the pins are set.
+- Census: about $75, or about $80 with OpenRouter's 5.5% fee [estimated, not measured; OpenRouter list prices on
+  2026-11-04]. Per judge: Claude Haiku 5.5 ≈ $14, Gemini 3.1 Flash-Lite ≈ $34, Llama 3.3 70B ≈ $27 (Llama 4 Scout
+  ≈ $13). Gemini thought tokens are not included.
 
 **Three layers.** The ledger trips first, the provider cap is the backstop, and a prepaid deposit with auto-reload
 off is the absolute stop.
 
+Caps per provider depend on the routes chosen (`docs/protocol.md` §10). If all three judges go through OpenRouter,
+one OpenRouter key limit is the single provider cap; otherwise each direct provider (Anthropic, Google) gets its own
+row. The amounts are to set from the new ledger projection and need the team's go-ahead.
+
 | Provider | Ledger cap | Provider cap | Deposit (prepaid, auto-reload off) |
 |---|---|---|---|
-| Anthropic | $3.20 | dedicated workspace, $4/month | prepaid credits |
-| OpenRouter | $2.00 | dedicated key, **$2.50 lifetime** | $5 |
-| Gemini | $0.80 | project cap $1 | Prepay $5 |
-| **Total** | **$6.00** | **$7.50** | |
+| OpenRouter (Llama; Claude and Gemini if routed here) | to set | dedicated key, lifetime limit | one top-up |
+| Anthropic (only if the Claude judge goes direct) | to set | dedicated workspace, monthly limit | prepaid credits |
+| Gemini API (only if the Gemini judge goes direct) | to set | project cap | Prepay |
+
+v1.1's calibration caps, for the old panel, for reference: Anthropic $3.20 ledger / $4 per month; OpenRouter $2.00 /
+$2.50 lifetime, $5 deposit; Gemini $0.80 / $1, Prepay $5; total $6.00 ledger, $7.50 provider caps. v1.1's projection
+was $4.42 point, $9.84 worst case.
 
 - OpenAI: $0, and its key is not loaded during the calibration. SerpAPI: capped at 35 searches on the free plan.
-- If S0 forces J3 onto CoreWeave, OpenRouter needs a $5.20 ledger cap and a $6 key limit ($9.20 calibration): stop
-  and ask the team first.
-- With the evaluator on OpenRouter (§6): OpenRouter ledger $2.80, key limit $3.50.
 - Anthropic and Gemini caps reset monthly, so only the ledger caps lifetime spend.
-- The full panel needs about $31 of OpenRouter credit on Novita, or about $110 on CoreWeave: a separate decision.
+- The census (about $80) is a separate approval from the calibration.
 
 **Ledger guard.** Experiment 1's runner (`experiment_01_judge_panel/run_panel.py`) implements the reservation
 ledger and kill file; the calibration dispatcher adds the rest.
@@ -144,26 +176,30 @@ provider that trains on them contaminates future models' scores.
 
 **Terms on outputs.**
 - **Anthropic Commercial Terms D.4:** "Customer may not and must not attempt to (a) access the Services to build a
-  competing product or service, including to train competing AI models…". J2's verdicts decide which training labels
-  get flipped, so no checkpoint is released until this is checked.
-- **Gemini** forbids using the service to "develop models that compete with the Services". The evaluator only
-  evaluates, so the risk is low.
-- **Llama 3.3** requires a "Llama" name prefix on any distributed model trained on its outputs.
-- **Mistral Small 3.2** is Apache-2.0, with no output restriction.
+  competing product or service, including to train competing AI models…". The Claude judge's verdicts decide which
+  training labels get flipped, so no checkpoint is released until this is checked.
+- **Gemini** forbids using the service to "develop models that compete with the Services". In v1.1 Gemini only
+  evaluated, so the risk was low. As a judge, its verdicts now decide which labels get flipped, so this needs the same
+  check as D.4 before any checkpoint is released.
+- **Llama 3.3** requires a "Llama" name prefix on any distributed model trained on its outputs. Llama 4 Scout's
+  licence terms on outputs: [to verify].
+- **Mistral Small 3.2** (Experiment 1's J1) is Apache-2.0, with no output restriction.
 
-## 6. Option: evaluator through OpenRouter
+## 6. Option: Gemini judge through OpenRouter
 
-OpenRouter's public listing shows `google/gemini-3.1-flash-lite` on Google AI Studio and Google Vertex endpoints,
-including **`google-ai-studio/flex` and `google-vertex/global/flex` at $0.125/$0.75**, the same as Google's direct
-batch price, plus a `google/gemini-3.1-flash-lite:batch` variant at the same price. Supported parameters:
-`temperature`, `seed`, `reasoning`.
+v1.1 wrote this section for the evaluator; it now applies to the Gemini judge. In October 2026 OpenRouter's public
+listing showed `google/gemini-3.1-flash-lite` on Google AI Studio and Google Vertex endpoints, including
+**`google-ai-studio/flex` and `google-vertex/global/flex` at $0.125/$0.75**, the same as Google's direct batch price,
+plus a `google/gemini-3.1-flash-lite:batch` variant at the same price. Supported parameters: `temperature`, `seed`,
+`reasoning`. Whether these endpoints and prices still hold: [to verify]. The PAP's estimate (§4) uses the
+$0.25/$1.50 list price; a flex or batch endpoint at half that price would roughly halve the Gemini line, if its
+latency suits the census.
 
-**Proposal.** Route the evaluator through OpenRouter with `only:["google-ai-studio/flex"]`, `allow_fallbacks:false`,
-`data_collection:"deny"` and `zdr:true`.
+**Proposal.** Route the Gemini judge through OpenRouter with one pinned Google endpoint in `only`,
+`allow_fallbacks:false`, `data_collection:"deny"` and `zdr:true`.
 - Drops the separate Google Prepay setup; one OpenRouter key limit becomes the single hard cap.
-- OpenRouter caps for the calibration: ledger $2.80 (judges $2.00 + evaluator $0.80), key limit **$3.50**. The
-  deposit stays at $5; the guard stops before any worst case.
 - Cost: about +5.5% (OpenRouter's credit fee) against direct Google.
+- v1.1's calibration caps for this option (old panel): OpenRouter ledger $2.80, key limit $3.50.
 
 **Conditions**, verified in the smoke test; otherwise use direct Google on the paid tier:
 1. The response metadata reports the exact Gemini model version on every call.
@@ -174,20 +210,25 @@ batch price, plus a `google/gemini-3.1-flash-lite:batch` variant at the same pri
 
 Each item needs sign-off from the team member who owns the account or approves the spend.
 
-- [ ] **Calibration cap.** Approve $6.00, or $9.20 if J3 needs CoreWeave.
+- [ ] **Calibration cap.** Approve the cap from the re-run ledger for the v1.2 panel (v1.1 asked for $6.00).
+- [ ] **Census cap.** Approve a cap for the census, about $80 [estimated], as a separate approval.
+- [ ] **Pins.** Exact model IDs, versions, routes and providers for the Claude, Gemini and Llama judges
+      (`docs/protocol.md` §3.1).
 - [ ] **OpenRouter.** One top-up, auto top-up off. Card purchases carry a 5.5% fee with a $0.80 minimum (a $5 top-up
       costs $5.80; the fee reaches 5.5% at $14.55), the fee is never refunded, and credits may expire after a year.
-      Create a dedicated study key with a $2.50 lifetime limit ($3.50 if the evaluator goes through OpenRouter) and
-      an expiry date; lower the limits on any other keys; disallow providers that train on data.
-- [ ] **Anthropic.** A non-default workspace with a $4/month limit and its own key; prepaid credit in place so
-      Message Batches work; auto-reload off.
-- [ ] **Google** (direct evaluator route only). Paid tier with **Prepay** (Postpay has no hard stop); $5 prepaid; a
-      $1 project cap; key restricted to the Gemini API; approve the under-$0.05 smoke test of temperature 0.
-- [ ] **Hugging Face.** Accept the Llama 3.3 licence (needed for the pinned tokenizer and template); use a read-only
-      token.
+      Create a dedicated study key with a lifetime limit equal to the approved cap and an expiry date; lower the
+      limits on any other keys; disallow providers that train on data. As of 2026-10-04 OpenRouter had $10 of credit
+      with $3.90 used, so the census needs a new top-up.
+- [ ] **Anthropic** (direct Claude route only). The account had no credit on 2026-10-04. A non-default workspace with
+      a monthly limit and its own key; prepaid credit in place so Message Batches work; auto-reload off. Otherwise the
+      Claude judge goes through OpenRouter pinned to `anthropic`, as in Experiment 1.
+- [ ] **Google** (direct Gemini route only). Paid tier with **Prepay** (Postpay has no hard stop); a prepaid deposit;
+      a project cap; key restricted to the Gemini API; approve the smoke test of temperature 0 and thinking MINIMAL.
+- [ ] **Hugging Face.** Accept the licence of the chosen Llama (Llama 3.3; Llama 4 Scout [to verify]) for the pinned
+      tokenizer and template; use a read-only token.
 - [ ] **Keys.** Set up per §5; `.gitignore` already covers `runs/`, `.env*`, `*.key`, `secrets/`.
-- [ ] **Optional, outside the cap.** gpt-4-0613 on the 500 UF calibration pairs in both orders, about $24, submitted
-      by about Oct 20; GPT-4.1's lean toward UF labels, about $3.
+- [ ] **Optional, outside the cap.** GPT-4.1's lean toward UF labels, about $3. (v1.1's gpt-4-0613 check lapsed with
+      that model's 2026-10-23 shutdown.)
 - [ ] **Literature sweep.** Approve up to 35 SerpAPI searches (§8).
 
 ## 8. Literature citer sweep (SerpAPI, Google Scholar)
@@ -210,6 +251,7 @@ Judge-accuracy papers and distillation reports are listed in `docs/protocol.md` 
 | Claude model status and retirements | https://platform.claude.com/docs/en/about-claude/model-deprecations |
 | OpenAI deprecations, GPT-4.1, spend limits | https://developers.openai.com/api/docs/deprecations.md; https://developers.openai.com/api/docs/models/gpt-4.1.md; https://developers.openai.com/api/docs/guides/spend-limits.md |
 | OpenRouter endpoints, prices, parameters | https://openrouter.ai/api/v1/models; https://openrouter.ai/docs/guides/routing/provider-selection.md |
+| v1.2 list prices (2026-11-04) | The submitted pre-analysis plan, §3.3 and §3.5.2, priced on OpenRouter [agent-reported; re-check at freeze] |
 | Gemini models, deprecations, pricing, terms | https://ai.google.dev/gemini-api/docs; https://ai.google.dev/gemini-api/terms |
 | Mistral API retirements | https://docs.mistral.ai/getting-started/models |
 | SambaNova models and pricing | https://docs.sambanova.ai/docs/en/models/sambacloud-models; https://cloud.sambanova.ai/plans/pricing |

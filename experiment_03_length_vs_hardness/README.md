@@ -22,4 +22,4 @@ make length   # from the repo root, about 10 s; writes results/length_vs_hardnes
   The discarded middle is short.
 
 **Planned part (training).** Three runs compare Selective DPO's kept half with a random half, a length-matched random
-half and a length-corrected ranking (`docs/plan.md` §4, length runs).
+half and a length-corrected ranking (`docs/plan.md` §3.5, length runs).

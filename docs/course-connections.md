@@ -5,12 +5,18 @@ textbook passages not to copy. The short version is in `docs/research-brief.md` 
 
 - **Textbook:** Truong, Haupt & Koyejo, *Machine Learning from Human Preferences* (MLHP), web edition "Updated
   September 23, 2026" (PDF, 362 pp.), mlhp.stanford.edu.
-- **Lectures:** numbers and dates are from the course syllabus of 2026-10-03 [verified].
+- **Lectures:** numbers, titles and dates are from the current lecture plan on the course syllabus page
+  [verified 2026-11-04]. Earlier versions of this file used the syllabus of 2026-10-03, which gave Lectures 8 and 9
+  other titles (see §7).
 - **Quotes** below are verbatim from the book text. All quotes in the source course map were machine-checked, and
   the ones used here were re-checked on 2026-10-05 [verified].
 - **Section numbers and PDF pages** are [agent-reported]: 11 of 12 spot-checked pages matched, and the twelfth was
-  a line-break miss. The online book is still being revised, so re-check every section number against the live
-  book just before Nov 4.
+  a line-break miss. The online book is still being revised.
+- **Re-check of 2026-11-04.** The two textbook sections the submitted plan cites were re-checked against
+  mlhp.stanford.edu on 2026-11-04: §1.2 (DPO as Bradley–Terry over the implicit reward) and §2.17 (close
+  comparisons carry the most information, and the "it thinks are informative but are not" passage). An older
+  downloaded PDF of the book numbers the §2.17 material §3.2 ("Measurement of User Preference Vector"), so cite
+  the live site's numbers. Other section numbers in this file were not re-checked.
 
 ## 1. How to cite course material
 
@@ -20,8 +26,9 @@ textbook passages not to copy. The short version is in `docs/research-brief.md` 
 - **Section format.** Cite the rendered section number plus the PDF page, e.g. "Truong, Haupt & Koyejo, MLHP,
   §2.20, pp. 134–138". Never cite a chapter number taken from the book's prose or from slide titles, because they
   use an older numbering (see slip 8 in §6).
-- **Lecture format.** Cite lectures as "Lecture N (date)". The titles differ between the syllabus, the course site
-  and the slide decks.
+- **Lecture format.** Cite lectures by number and title, e.g. "Lecture 8 (Alignment in Practice)". A TA answered on
+  Ed on 2026-11-04: "Number & title is enough for the pre-analysis plan". Take both from the current lecture plan,
+  because slide files and older syllabus versions carry other titles and dates.
 - **Timing.** The PAP cites only lectures held before it is due. Lecture 13 falls on Nov 4 itself, so cite the
   book for that material. Lecture 14 (Nov 9, style control) and later go in the manuscript only.
 - **No results in the PAP.** The PAP "includes everything except experiments". Any Experiment 2 (label-swap
@@ -51,19 +58,53 @@ textbook passages not to copy. The short version is in `docs/research-brief.md` 
 
 ## 3. Anchor table
 
+Lecture numbers and titles below are from the current lecture plan [verified 2026-11-04]. Lectures cited by the
+course map:
+
+| Lecture | Title (current lecture plan) | Date |
+|---|---|---|
+| 2 | Choice and Counterfactuals | Mon Sep 28 |
+| 4 | Factor Models and Neural Reward Models | Mon Oct 5 |
+| 5 | Parameter Learning from Preferences | Wed Oct 7 |
+| 6 | Bayesian Estimation for Preference Models | Mon Oct 12 |
+| 7 | Efficient Preference Elicitation | Wed Oct 14 |
+| 8 | Alignment in Practice | Mon Oct 19 |
+| 9 | Personalization (guest lecture by Alex Nam; slides titled "Pluralistic alignment using personalized reward modeling") | Wed Oct 21 |
+| 10 | Active Learning in Robotics (slides titled "Inverse Reinforcement Learning") | Mon Oct 26 |
+| 14 | Style control, surrogates | Mon Nov 9 |
+
+The table's lecture column was first drafted from the 2026-10-03 syllabus and has been renamed to these titles. The
+mapping of material to Lecture 5 is by the lecture's title only; its slides were not read.
+
 | Paper element | Textbook (section, PDF page) | Lecture | Use in the paper |
 |---|---|---|---|
-| DPO as Bradley–Terry MLE on β·log π/π_ref; the RLHF KL objective | §1.2 Eqs 1.2–1.3 (pp. 14–15); §1.12; Ex. 1.17.7; §3.7.5 Eq 3.73 (p. 206) | Lecture 8 (Oct 19, RLHF); Lecture 9 (Oct 21, DPO) | The loss; signed difficulty; a flipped pair's loss −log(1 − e^(−L)) |
-| Item-wise ratings turned into pairs | §1.6.2; §1.10 | Lecture 4 (Oct 5, factor models) | How UF's binarized scores produce labels and score ties |
-| No ties in BT | §1.4 footnote (p. 18); Cattelan 2012 in §1.16 Further Reading | Lecture 2 (Sep 28, "no ties" assumption) | Score ties are their own stratum |
-| Noise interpretations; random vs systematic noise | §1.7.1; §2.9.1 box (p. 94); Ex. 5.17.7 (fatigue vs indifference) | Lecture 6 (Oct 12) | Random-flip vs length-matched placebos; Prop. 2 |
-| Fisher information p(1−p) | §2.4.2.2 (pp. 78–79); §2.17; §2.21 (p. 138) | Lecture 7 (Oct 14) | The course's prediction; Prop. 1 |
-| Selector error under mis-estimated parameters | §2.17 (p. 113); §2.17.1 | Lecture 7 (Oct 14) | Selective DPO's score depends on the label |
-| BALD: model-uncertain vs inherently noisy | §2.19.1–2 (pp. 130–131) | Lecture 10 (Oct 26) | Panel strata |
-| Active DPO and its failure box | §2.20 (pp. 134–138); box p. 136 | Lecture 10 (Oct 26) | The course's selection rule; small-model caveat |
+| DPO as Bradley–Terry MLE on β·log π/π_ref; the RLHF KL objective | §1.2 Eqs 1.2–1.3 (pp. 14–15); §1.12; Ex. 1.17.7; §3.7.5 Eq 3.73 (p. 206) | Lecture 5 (Parameter Learning from Preferences); Lecture 8 (Alignment in Practice; notes eq. 4 is the DPO loss) | The loss; signed difficulty; a flipped pair's loss −log(1 − e^(−L)) |
+| Item-wise ratings turned into pairs | §1.6.2; §1.10 | Lecture 4 (Factor Models and Neural Reward Models) | How UF's binarized scores produce labels and score ties |
+| No ties in BT | §1.4 footnote (p. 18); Cattelan 2012 in §1.16 Further Reading | Lecture 2 (Choice and Counterfactuals; "no ties" assumption) | Score ties are their own stratum |
+| Noise interpretations; random vs systematic noise | §1.7.1; §2.9.1 box (p. 94); Ex. 5.17.7 (fatigue vs indifference) | Lecture 6 (Bayesian Estimation for Preference Models) | Random-flip vs length-matched placebos; Prop. 2 |
+| Fisher information p(1−p) | §2.4.2.2 (pp. 78–79); §2.17; §2.21 (p. 138) | Lecture 7 (Efficient Preference Elicitation) | The course's prediction; Prop. 1 |
+| Selector error under mis-estimated parameters | §2.17 (p. 113); §2.17.1 | Lecture 7 (Efficient Preference Elicitation) | Selective DPO's score depends on the label |
+| BALD: model-uncertain vs inherently noisy | §2.19.1–2 (pp. 130–131) | Lecture 10 (Active Learning in Robotics) | Panel strata |
+| Active DPO and its failure box | §2.20 (pp. 134–138); box p. 136 | Lecture 10 (Active Learning in Robotics) | The course's selection rule; small-model caveat |
 | Labels are behaviour, not preference | §5.7; §4.3.1.1 | after the PAP | Manuscript only: UF and judge labels are model behaviour |
 | DPO as aggregation: Borda vs Copeland | §5.3.2 (p. 301) | after the PAP | Manuscript only: hard and soft labels differ exactly on near-ties |
-| Style and length control | No section in the book (see §5) | Lecture 14 (Nov 9, style control, surrogates) | Manuscript only for the lecture; take the method from primary papers |
+| RLAIF side effects: rubric literalism, judge bias | none | Lecture 8 (Alignment in Practice) | Rubric-free primary judge prompt; author audit |
+| Raters disagree; one BT model cannot represent conflicting preferences | none | Lecture 9 (Personalization) | Contested pairs keep their label; cite VPL (`poddar2024personalizing`) |
+| Style and length control | No section in the book (see §5) | Lecture 14 (Style control, surrogates; Nov 9) | Manuscript only for the lecture; take the method from primary papers |
+
+### 3.1 What the submitted plan cites from the course (2026-11-04)
+
+The plan's "Connection to the course" paragraph and its literature review cite only these:
+
+| Course item | What the plan uses it for |
+|---|---|
+| MLHP §1.2 | DPO applies a Bradley–Terry model to the implicit reward; its gradient grows with how wrongly the model ranks a pair, so a wrong label on a hard pair gets the biggest update in the wrong direction |
+| MLHP §2.17 | Comparisons close to 50/50 carry the most information, and a selector with bad parameter estimates picks the wrong items |
+| Lecture 8 (Alignment in Practice) | UltraFeedback is RLAIF data; the plan checks for rubric literalism and judge bias with a rubric-free judge prompt and an author audit |
+| Lecture 9 (Personalization) | Raters can disagree, and one Bradley–Terry model cannot represent conflicting preferences (cites VPL, `poddar2024personalizing`), so some hard pairs may be contested rather than wrong |
+
+The plan cites the textbook as Truong, Haupt & Koyejo 2025 and does not cite Lectures 5 or 7, the Fisher-information
+passages, BALD or Active DPO. Those stay in the table above for the manuscript.
 
 ## 4. Literature the course points to
 
@@ -126,16 +167,18 @@ team's call.
 Ivan added four course files to `data/` (git-ignored):
 - the Lecture 8 notes, "Alignment in Practice: Where Human Preferences Enter Modern AI Systems", dated
   October 20, 2026;
-- the Lecture 9 slides, "Pluralistic alignment using personalized reward modeling", a guest lecture by Alex Nam
-  dated Monday, October 19;
+- the Lecture 9 slides, "Pluralistic alignment using personalized reward modeling", a guest lecture by Alex Nam;
+  the file is dated Monday, October 19, while the lecture plan has Lecture 9 on Wed Oct 21;
 - the Intended Learning Outcomes (ILOs) for Oct 8–25;
 - the AI interview bank.
 
 Quotes below were machine-matched against text extracted from these files [verified].
 
-**Check before citing:** the §3 anchor table, from the 2026-10-03 syllabus, has Lecture 8 on Oct 19 (RLHF) and
-Lecture 9 on Oct 21 (DPO). These files carry different titles and dates, so check the numbering against the current
-syllabus and cite by title and date.
+**Numbering (resolved 2026-11-04).** The 2026-10-03 syllabus had Lecture 8 on Oct 19 as "RLHF" and Lecture 9 on
+Oct 21 as "DPO", and the files above carry other dates. The current lecture plan has Lecture 8 (Alignment in
+Practice, Mon Oct 19) and Lecture 9 (Personalization, Wed Oct 21). A TA said on Ed on 2026-11-04 that number and
+title are enough for the pre-analysis plan, so cite "Lecture 8 (Alignment in Practice)" and "Lecture 9
+(Personalization)" and leave out the file dates.
 
 ### 7.1 Notation to use (Lecture 8 notes §2.1.2, eqs. 1–4; ILOs 8–9 of Oct 22–25)
 
