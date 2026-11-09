@@ -61,6 +61,44 @@ inputs:
     file: preference/train.jsonl.gz
     sha256: 32b52e1d378f8dab1e4c9ae549da49a5d6fc0875aeafe3f9139e6053beb906bb
     local: data/hf/datasets/nvidia/HelpSteer3/f6d145777bcbde96137596340fab89793acd1031/preference/train.jsonl.gz
+  # Raw UltraFeedback source files (same revision as each other). They give each prompt's source, which splits
+  # prompts into "task" (flan, false_qa) and "chat" (the rest) for Experiment 3 (length vs hardness).
+  uf_raw_evol_instruct:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: evol_instruct.jsonl
+    sha256: 1845a636816a6e713ca8f508372d4386cb82c8864b047da89c57ed9d1e3fa76a
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/evol_instruct.jsonl
+  uf_raw_false_qa:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: false_qa.jsonl
+    sha256: b6ad211ac4ddef226de715d5e5a7fa4f518dc6498acca75ab810cf9565180901
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/false_qa.jsonl
+  uf_raw_flan:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: flan.jsonl
+    sha256: 6b9208c7f7af7270046814c7a91a65e5bd9eb6b085096712d4d6a0ee8255e490
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/flan.jsonl
+  uf_raw_sharegpt:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: sharegpt.jsonl
+    sha256: f0b7ef2bf54d100acb056646c2993c5f66429ee6d621e2e19105041aa271ef4c
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/sharegpt.jsonl
+  uf_raw_truthful_qa:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: truthful_qa.jsonl
+    sha256: e3f3281de0cfe9061d178819ffc4d4cbd0104fcf817d73b6ee7331fd56fff3de
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/truthful_qa.jsonl
+  uf_raw_ultrachat:
+    repo: openbmb/UltraFeedback
+    revision: 40b436560ca83a8dba36114c22ab3c66e43f6d5e
+    file: ultrachat.jsonl
+    sha256: 1955e9268ae30eeb414068c2fe482def21a76cbfa6b0a63f4319a8ab19f900ff
+    local: data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/ultrachat.jsonl
 
 # Tokenizer files used for local token counts (no weights).
 tokenizers:

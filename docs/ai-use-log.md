@@ -209,6 +209,19 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   submitted the plan on 2026-11-04 without the three AI-use disclosures; whether the plan needed them is open.
   The LaTeX source lives in Overleaf, so `paper/` was removed from the repo on 2026-11-06.
 
+**2026-11-07 – 11-09**
+- At Wen's request, Claude Code fixed a silent gap in Experiment 3's task/chat split. The six raw
+  `openbmb/UltraFeedback` files that give each prompt's source were neither pinned nor downloaded. On a fresh clone,
+  `length_vs_hardness.py` therefore labelled every pair "chat" (0 task pairs instead of 22,154) without an error.
+- Claude Code pinned the six files in `dpoaudit/constants.yaml`, with checksums matched against Hugging Face's own
+  file hashes. It moved the lookup into `dpoaudit/uf_source.py`, which stops with an error when a file or a prompt is
+  missing, and added `tests/test_uf_source.py`.
+- Checks: all 171 tests pass; the recomputed `results/length_vs_hardness.json` is unchanged; `make reproduce` still
+  matches. Review agents checked the code and the tests and found no error that changes any number; their notes led
+  to comment fixes and one stricter check.
+  - A mutation check broke the code in 24 small ways: the tests caught 23, and the one survivor is unreachable code.
+  - Wen approved each step.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2

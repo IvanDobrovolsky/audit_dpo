@@ -8,7 +8,8 @@ Three notions of "hard":
 - Human-based (HelpSteer3 train): annotators' preference strength |overall_preference| (0 = tie, 3 = much better).
 
 Lengths are character counts of the final answers. "Task" prompts are UltraFeedback's FLAN and FalseQA sources
-(short, objective answers); "chat" prompts are Evol-Instruct, UltraChat and ShareGPT.
+(short, objective answers); "chat" prompts are Evol-Instruct, UltraChat and ShareGPT (`dpoaudit/uf_source.py`;
+TruthfulQA would also count as chat, but UF-binarized has no TruthfulQA prompts).
 
 Usage (from the repo root):  nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py
 Writes experiment_03_length_vs_hardness/results/length_vs_hardness.json.
@@ -26,7 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from dpoaudit import constants, frame
+from dpoaudit import constants, frame, uf_source
 
 HERE = Path(__file__).resolve().parent  # experiment_03_length_vs_hardness/
 ROOT = constants.REPO_ROOT  # data/ lives at the repo root
@@ -37,8 +38,6 @@ ORDERINGS = {
     "Llama": "selector_llama",
     "Mistral": "selector_mistral",
 }
-RAW_UF = "data/hf/datasets/openbmb/UltraFeedback/40b436560ca83a8dba36114c22ab3c66e43f6d5e/*.jsonl"
-TASK_SOURCES = {"flan", "false_qa"}
 
 
 def r(x, nd=4):
@@ -55,14 +54,8 @@ def load_uf() -> pd.DataFrame:
         frame.load_uf(constants.repo_path(c["uf_binarized"]["local"])),
         frame.load_selector(constants.repo_path(c["selector"]["local"])),
     ).frame
-    src = {}
-    for f in sorted(glob.glob(str(ROOT / RAW_UF))):
-        name = Path(f).stem
-        with open(f) as fh:
-            for line in fh:
-                src.setdefault(json.loads(line)["instruction"], name)
-    fr["source"] = fr.instruction.map(src)
-    fr["regime"] = np.where(fr.source.isin(TASK_SOURCES), "task", "chat")
+    fr["source"] = uf_source.sources(fr.instruction)  # stops if the raw UF files are missing
+    fr["regime"] = uf_source.regime(fr.source)
     fr["total"] = fr.lc + fr.lr
     fr["chosen_longer"] = np.where(fr.lc == fr.lr, np.nan, (fr.lc > fr.lr).astype(float))
     for name, key in ORDERINGS.items():
