@@ -71,7 +71,8 @@ course map:
 | 8 | Alignment in Practice | Mon Oct 19 |
 | 9 | Personalization (guest lecture by Alex Nam; slides titled "Pluralistic alignment using personalized reward modeling") | Wed Oct 21 |
 | 10 | Active Learning in Robotics (slides titled "Inverse Reinforcement Learning") | Mon Oct 26 |
-| 14 | Style control, surrogates | Mon Nov 9 |
+| 14 | Inversion (Andy Haupt; the lecture plan's earlier title was "style control, surrogates") | Mon Nov 9 |
+| 15 | "Parametric Utility Models (bonus)" per the file name; Lecture 14's last slide names the Wed Nov 11 lecture "Bounded rationality" (Modibo Camara), so check which deck is Lecture 15 before citing it | Wed Nov 11 |
 
 The table's lecture column was first drafted from the 2026-10-03 syllabus and has been renamed to these titles. The
 mapping of material to Lecture 5 is by the lecture's title only; its slides were not read.
@@ -90,7 +91,10 @@ mapping of material to Lecture 5 is by the lecture's title only; its slides were
 | DPO as aggregation: Borda vs Copeland | §5.3.2 (p. 301) | after the PAP | Manuscript only: hard and soft labels differ exactly on near-ties |
 | RLAIF side effects: rubric literalism, judge bias | none | Lecture 8 (Alignment in Practice) | Rubric-free primary judge prompt; author audit |
 | Raters disagree; one BT model cannot represent conflicting preferences | none | Lecture 9 (Personalization) | Contested pairs keep their label; cite VPL (`poddar2024personalizing`) |
-| Style and length control | No section in the book (see §5) | Lecture 14 (Style control, surrogates; Nov 9) | Manuscript only for the lecture; take the method from primary papers |
+| Style and length control; partialling out is correlational, so check by rewriting | No section in the book (see §5) | Lecture 14 (Inversion; Nov 9) | Padding probe in the judge checks; Q3 length controls |
+| Act only where every frame agrees (unambiguous choice) | none | Lecture 14 (Inversion) | The 6/6 flip rule; contested pairs are incomparable and keep their label (`bernheim2009beyond`) |
+| Ratings and rankings of the same pair disagree | none | Lecture 14 (Inversion) | UF's label is a rating, the panel ranks: the rating-frame arm (`bansal2024peering`) |
+| Reliability, disattenuation, prediction-powered inference | none | Lecture 14 (Inversion) | Krippendorff α thresholds; ρ_T for judge vs authors; PPI for the Q1 share |
 
 ### 3.1 What the submitted plan cites from the course (2026-11-04)
 
@@ -241,3 +245,35 @@ policies", and keep "reference" for π_ref.
 - **Separation vs overfitting (ILO 5).** It defines overfitting as "the training loss keeps falling while the
   validation loss rises". Selective DPO's "validation loss" is a per-pair held-out loss, not this stopping criterion.
   Say so once, to avoid confusion.
+
+## 8. Lectures 14 and 15 (added 2026-11-09)
+
+Read in full from `data/CS329H Lecture 14 -- Inversion.pptx.pdf` (42 slides) and
+`data/CS329H Lecture 15 -- Parametric Utility Models (bonus).pptx.pdf` (10 slides). Quotes are copied from the
+extracted slide text.
+
+**Lecture 14, "Inversion" (Andy Haupt, Mon Nov 9).** Central question: "How should a system act on what people want
+when its measurements of it disagree — with each other, or with our intuitions?" A *frame* is "everything about how
+we ask that should not matter for what the person wants": who answers (human rater, LLM judge, the user), the
+protocol (rating, ranking), presentation (order, position, length shown) and wording (rubric, prompt). Four tools,
+each mapped to the judge panel in `docs/protocol.md` (v1.2, 2026-11-09 additions):
+
+| Tool in the lecture | What it says | Where it lands |
+|---|---|---|
+| Reliability | Krippendorff's α: "α ≥ 0.80 to rely on the data, α ≥ 0.667 for tentative conclusions"; raw agreement "is inflated / not meaningful"; disattenuated ρT = rhj / √(αh αj) | α thresholds; the judge–human validation chain in the author audit |
+| Re-check on human data | "draw small random set of the actual comparisons, get human labels, and recompute the finding"; ≈ 200 comparisons confirm 60% vs 50% | the audit's random component |
+| Prediction-powered inference | correct the judge's estimate with its error on a small human-labelled set; active PPI spends labels where the judge is unsure | the Q1 share of mislabeled dropped pairs |
+| Robustness: unambiguous choice | "Act only where every frame agrees"; frames "don't get averaged — they get a veto" (Bernheim & Rangel 2009) | the 6/6 flip rule; contested = incomparable |
+| Partialling out | Arena style control: length dominates (fitted γ 0.249); but "Partialling out is correlational", so rewrite and re-measure | the padding probe; Q3 |
+
+Also used: Bansal, Dang & Grover (ICLR 2024): ratings and rankings of the same pair disagree, "Each annotator
+contradicts itself on 60% of pairs". UF's label is a rating and the panel ranks, so a reversal may be a frame effect
+(the rating-frame arm). The judge-bias slide lists position, verbosity (padding), self-preference and assertiveness
+(Zheng et al. 2023, Panickssery et al. 2024, Hosking et al. 2024). Pluralism appears as Overton and steerable
+pluralism (Sorensen et al., ICML 2024): offer the maximal set when frames disagree.
+
+**Lecture 15, "Parametric Utility Models" (bonus).** Frames that change a person's choice with the menu fixed:
+prospect theory, reference dependence, quasi-hyperbolic discounting, temptation, habit formation and the peak-end
+rule. Little for the judge panel. At most it supports treating the rating and ranking protocols as frames that can
+legitimately differ. Its habit-formation example uses response length (paragraphs) as the outcome, which is
+tangential to Q3.

@@ -160,6 +160,13 @@ Whole-slice estimates use the weights.
 **HS3-slight (150 pairs).** General, English, single-turn pairs with |overall_preference| = 1 and every individual
 preference of the same non-zero sign. The reference is the human-preferred response (sign convention [assumed]).
 
+**Padding probe (added 2026-11-09, Lecture 14: "Partialling out is correlational"; check by rewriting).** On 50 RB2
+pairs, append neutral filler (a fixed, content-free paragraph, written and hashed before freezing) to the worse
+response, and separately to the better one as a control; all judges, both orders, main question. Report per judge
+the share of verdicts that switch to the padded worse response. This tests length bias causally instead of by
+regression; `zheng2023judging` report that a padded, repetitive list fooled GPT-3.5 and Claude-v1 in 91% of cases and
+GPT-4 in 9%.
+
 **TIE (100 pairs).** 50 HS3 pairs where every individual preference is 0, plus 50 of the 51 RB2 *Ties* rows. Each
 RB2 pair is two correct answers, picked by hash.
 
@@ -173,6 +180,20 @@ RB2 pair is two correct answers, picked by hash.
   byte-identically at least 24 h after Stage 2.
 - **Rubric arm** (secondary, §4): the same pairs judged again with the v1.0 rubric prompt, both orders, all three
   judges. Proposal: the 500-pair UF sample; the size is to set before freezing.
+- **Rating-frame arm** (added 2026-11-09, Lecture 14): UF's label comes from GPT-4 *rating* each response alone,
+  while our judges *rank* the pair, and the two protocols can disagree even for the same rater: in
+  `bansal2024peering` (ICLR 2024), ratings and rankings of the same pair contradict each other on about 60% of pairs,
+  for humans and for GPT-3.5. A reversal may therefore reflect the frame rather than a wrong label. On the 500-pair UF
+  sample, each judge also scores each response alone with the pointwise template (`user_pointwise.txt`, rubric-free
+  version to write). Report, per judge and for the panel, the share of Reversed pairs whose pointwise scores also
+  prefer UF-rejected. A reversal that holds in the ranking and the rating frame is the strongest evidence of a wrong
+  label; the share that holds only under ranking is reported as frame-dependent. Exploratory: it does not change which
+  labels are flipped.
+- **Wording arm** (added 2026-11-08 on course-staff advice): 2–3 rewordings of the rubric-free question, written and
+  hashed before freezing, run on the Stage-1 battery (RB2 and HS3-slight) by all three judges in both orders. Report,
+  per judge, accuracy under each wording and the share of pairs whose verdict changes across wordings. The staff's
+  point: "Prompt perturbations matter a lot for LLMs and less for humans". A judge whose verdicts move a lot with
+  wording is flagged; the threshold is to set before freezing (§10).
 
 ### 2.6 Planning precision (Wilson 95%)
 
@@ -535,6 +556,9 @@ C if both are C, R if both are R, X if either is X, and S (order-inconsistent, a
 
 - **Flip rule (PAP §3.3):** a label is flipped only when all three judges agree in both answer orders (6/6, the
   Reversed stratum). 6/6 agreeing with the label is Confirmed. Anything else keeps its label.
+- **Course framing (added 2026-11-09).** This is the *unambiguous choice* rule of CS329H Lecture 14 (Inversion):
+  treat each judge × order as a frame and "act only where every frame agrees"; frames "don't get averaged — they get a
+  veto" (`bernheim2009beyond`). A pair the frames disagree on is incomparable, which is our judge-contested stratum.
 - AJ and AO together form the **judge-contested** stratum (the PAP's "contested"): its pairs keep their UF label in
   every arm and are reported separately from score ties. r_i = number of R among six.
 - Decisions use unanimity only: no 2-of-3 flips; (R,R,S) counts are exploratory; the rule is never relaxed after
@@ -554,6 +578,8 @@ C if both are C, R if both are R, X if either is X, and S (order-inconsistent, a
 | D | R_H − R_E, non-tie | Newcombe |
 | Slice effect | logistic: Reversed ~ UF-gap bin {≤ .5, ≤ 1, ≤ 2, > 2} + slice | prompt bootstrap |
 | α, κ, PABAK | on V ∈ {C, R, S}, design-weighted | bootstrap |
+| α thresholds | Krippendorff's α read against α ≥ 0.80 (rely on the data) and α ≥ 0.667 (tentative conclusions only) (`krippendorff2004content`, as taught in Lecture 14); raw agreement is reported but never alone, since it is inflated by chance | bootstrap |
+| α_j (judge self-reliability) | each judge against its own re-runs (new run, swapped order), from R1 and the retest | bootstrap |
 | φ_jk, n_eff | correlation of error indicators over (item, order) on RB2, for the three judges (both Llama candidates in Stage 1) and the evaluator once chosen; n_eff = 3 / (1 + 2ρ̄) | cluster bootstrap |
 | Self-preference | CC_j on own-family items minus CC_j on all other items | bootstrap |
 | Length, style | LB_j on RB2; LP_j minus base rate; LR_rev = Reversed share with UF-rejected longer (H20 base 0.466 [verified]); logistic on Δlog length + markdown counts | Wilson; descriptive |
@@ -593,6 +619,12 @@ dropped, and the reversal rate and UF-rejected-longer share in dropped vs kept p
 pairs only. Within each stratum, items are hash-ranked with purpose `audit-v1|<stratum>` and the first n are taken.
 Fallback if the census is late: the calibration sample under a new SEED, with the same exclusions.
 
+**Random component (added 2026-11-09, Lecture 14: "re-check the finding on human data").** Part of the 100 pairs is
+a plain random sample of eligible H50 (dropped-half) pairs, drawn by hash with purpose `audit-v1|random`, regardless
+of panel verdict. It lets the Q1 shares (mislabeled, contested, confirmed) be recomputed directly on human labels,
+without assuming the panel is right. Its size is to set before freezing (§10); about 40 is a starting proposal. Every
+item keeps a known inclusion probability so the random and stratified parts can be combined (below).
+
 **Strata.** 100 pairs in total, every pair labelled by all 3 authors. v2's counts (75 items: 60 labelled by all three,
 15 by one) do not scale to 100 in whole numbers, so **the per-stratum split is to set before freezing**. v2's counts
 are kept for reference.
@@ -615,6 +647,11 @@ strata to 25 above 4.5; the v3 thresholds and cuts are to set with the split, an
 deviation from the PAP.
 
 **Blinding mechanics.**
+- **Order of work (added 2026-11-08 on course-staff advice).** All three authors finish their labels before anyone
+  looks at the census results: no per-stratum counts, reversal rates or Q1 tables until the audit is closed. The
+  staff's advice: "If you're doing the labelling yourself, make sure to label first before you see any judge results
+  so it's actually blind." The census runs first only so the sample can be drawn from its strata; a script draws the
+  sample and writes the blinded list without printing any results.
 - A reviewed script writes two files. The blinded list holds only an opaque id (10 hex digits of
   sha256(secret salt | item key)), the prompt, and responses A and B. The key file maps opaque id to item key,
   stratum and A/B side; its SHA-256 is logged and only the scoring script reads it, once, after every label is in.
@@ -669,6 +706,22 @@ strata, with stratified-bootstrap CIs):
   left out of κ), with Krippendorff α (nominal, can't judge missing) as a check that handles missing labels;
   item-bootstrap CIs; per stratum and overall. Expected to be low (about 0.3–0.5) because most items were chosen for
   being hard. Author–panel agreement is reported alongside.
+  Added 2026-11-09: also report Gwet's AC1 (CS 321M Lecture 7, p. 54, lists it as often better than Fleiss' κ for
+  three or more raters, and p. 56 shows κ distorted by lopsided data) and raw agreement with each author's label
+  rates (CS329H Lecture 14: raw agreement alone is inflated). Read α against 0.80 and 0.667.
+- **Judge–human validation chain (added 2026-11-09, Lecture 14).** (1) α_j: each judge against its own re-runs;
+  (2) α_h: the three authors against each other; (3) r_hj: judge–author correlation on the audit items; (4) the
+  disattenuated correlation ρ_T = r_hj / √(α_h · α_j). ρ_T near 1 means the judge measures what the authors measure,
+  only more noisily (more judges or labels would help); ρ_T clearly below 1 means it also measures something else
+  (more labels would not help). Assumes judge and author errors are uncorrelated given the pair, which holds because
+  authors label blind.
+- **Q1 with prediction-powered inference (added 2026-11-09, Lecture 14).** The census gives panel verdicts on every
+  H50 pair; the audit gives author labels on a few. The Q1 share of mislabeled pairs is estimated with PPI
+  (`angelopoulos2023prediction`): the panel's share over all of H50, corrected by the panel–author gap measured on the
+  audited pairs, with a confidence interval that does not assume the panel is right. Because the stratified part
+  oversamples by panel verdict, items are weighted by inverse inclusion probability, as in active PPI
+  (`zrnic2024active`), which also justifies spending author labels where the judges disagree. The plain census
+  shares are reported alongside.
 
 **Decision rules** (frozen with the calibration bundle, before any Stage-2 verdict is seen):
 - **Wording.** "Labeller error" may be used for the H20 reversed set only if all of these hold:
@@ -881,6 +934,11 @@ audit's size and agreement measure (100 pairs, Fleiss' κ).
     Confident-Learning flags on H20, identifying the UF-binarized revision behind `learning_order`).
 19. **Code.** `dpoaudit/constants.yaml`, `dpoaudit/families.py` (`JUDGE_FAMILY` maps J1–J3 to the old panel) and the
     ledger script still describe the v1.1 panel; update them with the pins.
+20. **Wording arm** (added 2026-11-08): the 2–3 rewordings of the rubric-free question, and the share of changed
+    verdicts across wordings above which a judge is flagged.
+21. **Lecture 14 additions** (2026-11-09): the size of the audit's random component (proposal about 40 of 100); the
+    rubric-free pointwise template and sample for the rating-frame arm; the padding probe's filler text; and whether
+    to add Gwet's AC1 to the PAP's Fleiss' κ as a co-headline.
 
 ## 11. Experiment 1 deviations
 
@@ -911,4 +969,10 @@ once, in `docs/providers.md` (Sources).
 | UF critique guide (construct) | OpenBMB/UltraFeedback@bf80fd46 |
 | Panel, flip rule, rubric-free prompt, 100-pair audit with Fleiss' κ, census cost | The submitted pre-analysis plan (Gradescope, 2026-11-04), §3.3 and §3.5.2 |
 | Fleiss' κ | `fleiss1971measuring` |
+| Course-staff advice on judge validation (Ed, 2026-11-08): same prompt for judges and humans, label blind before seeing judge results, forced choice, both orders, wording sensitivity, Krippendorff's α and the precision of unanimous reversals | Course staff answer on Ed; pointer to Stanford CS 321M (AI Measurement Science), lectures 7–9 on reliability with LLM-as-a-judge as the case |
+| When an LLM can stand in for human annotators (a statistical test) | `calderon2025alternative` (ACL 2025; a CS 321M lecture 7 reading) |
+| Position bias in LLM judges; swapping the order as the fix | `wang2024fair` (ACL 2024), `zheng2023judging` |
+| Unambiguous choice (act only where every frame agrees); frames as a variable; reliability, disattenuation, PPI, style control | CS329H Lecture 14, "Inversion" (Andy Haupt, Nov 9, 2026); `bernheim2009beyond`, `krippendorff2004content`, `angelopoulos2023prediction`, `zrnic2024active` |
+| Ratings and rankings of the same pair disagree on about 60% of pairs | `bansal2024peering` (ICLR 2024), as shown in Lecture 14 |
+| Judge biases: position, verbosity (padding), self-preference, assertiveness | `zheng2023judging`, `panickssery2024llm`, `hosking2024human`, as listed in Lecture 14 |
 | v1.2 list prices | OpenRouter list prices on 2026-11-04, as used in the PAP [agent-reported] |
