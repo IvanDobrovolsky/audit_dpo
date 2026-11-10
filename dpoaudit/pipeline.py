@@ -23,6 +23,7 @@ import json
 import platform
 import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -152,52 +153,55 @@ def _pool_collisions(by_key: dict[str, dict]) -> set[str]:
     return {k for k, it in by_key.items() if render.item_collisions(it["instruction"], it["reference"], it["other"])}
 
 
-def stage_sample(run_dir: Path, fr: frame.FrameResult) -> tuple[list[dict], dict]:
+def _record_draw(draws: dict, name: str, d: sampling.Draw, pool_collisions: set[str]) -> None:
+    draws[name] = {
+        "purpose": d.purpose,
+        "pool": d.pool_size,
+        "primary": len(d.primary),
+        "reserve": len(d.reserve),
+        "pool_collisions": len(pool_collisions),
+        "skipped_for_collision": d.skipped,
+    }
+
+
+@dataclass
+class BatteryDraw:
+    """The calibration battery drawn by hash (protocol §2.4): items, draw records and input checks.
+
+    Attributes:
+        items: Drawn RB2, HS3-slight and TIE items (primary and reserve), in draw order.
+        draws: Per-draw record (purpose, pool size, primary and reserve counts, skipped collisions).
+        rb2_info: RB2 input pin check and eligibility counts.
+        hs3_info: HelpSteer3 input pin check and pool counts.
+        deviations: Deviations the draw had to make (the empty HS3 tie pool).
+    """
+
+    items: list[dict]
+    draws: dict[str, dict]
+    rb2_info: dict
+    hs3_info: dict
+    deviations: list[str]
+
+
+def sample_battery() -> BatteryDraw:
+    """Draw the RB2, HS3-slight and TIE battery from the pinned inputs, with no UF frame needed.
+
+    Used by the S0 dry run (``stage_sample``) and by the Stage 1 calibration (``dpoaudit/panel.py``), so
+    both see the same items.
+
+    Returns:
+        The drawn battery.
+
+    Raises:
+        AssertionError: If an input differs from its pin or a pool has an unexpected size.
+    """
     c = constants.load()
     pc, sc = c["purposes"], c["sample"]
     items: list[dict] = []
     draws: dict[str, dict] = {}
 
     def record(name: str, d: sampling.Draw, pool_collisions: set[str]) -> None:
-        draws[name] = {
-            "purpose": d.purpose,
-            "pool": d.pool_size,
-            "primary": len(d.primary),
-            "reserve": len(d.reserve),
-            "pool_collisions": len(pool_collisions),
-            "skipped_for_collision": d.skipped,
-        }
-
-    # ---- UF strata
-    f = fr.frame
-    for stratum, n in sc["uf"].items():
-        sub = f[f.stratum == stratum]
-        by_key = {f"uf:{r.prompt_id}": _uf_item(r, "UF", stratum) for _, r in sub.iterrows()}
-        col = _pool_collisions(by_key)
-        d = sampling.draw(
-            by_key, pc["uf_stratum"].format(stratum=stratum), n, n * sc["reserve_multiplier"], excluded=col
-        )
-        _attach(items, d, by_key)
-        record(f"UF/{stratum}", d, col)
-
-    # ---- controls
-    ce = frame.c_empty(f)
-    if len(ce) != sc["c_empty_expected"]:
-        raise AssertionError(f"C-empty: expected {sc['c_empty_expected']}, got {len(ce)}")
-    by_key = {f"uf:{r.prompt_id}": _uf_item(r, "C_empty", "C_empty") for _, r in ce.iterrows()}
-    col = _pool_collisions(by_key)
-    d = sampling.draw(by_key, "c-empty", len(by_key) - len(col), 0, excluded=col)
-    _attach(items, d, by_key)
-    record("C_empty", d, col)
-
-    cn = frame.c_null_pool(fr.dedup)
-    if len(cn) != sc["c_null_pool_expected"]:
-        raise AssertionError(f"C-null pool: expected {sc['c_null_pool_expected']}, got {len(cn)}")
-    by_key = {f"uf:{r.prompt_id}": _uf_item(r, "C_null", "C_null") for _, r in cn.iterrows()}
-    col = _pool_collisions(by_key)
-    d = sampling.draw(by_key, pc["c_null"], sc["c_null"], 0, excluded=col)
-    _attach(items, d, by_key)
-    record("C_null", d, col)
+        _record_draw(draws, name, d, pool_collisions)
 
     # ---- RB2 battery
     rb2_info = {"input": _verify_input("rb2")}
@@ -320,6 +324,55 @@ def stage_sample(run_dir: Path, fr: frame.FrameResult) -> tuple[list[dict], dict
     _attach(items, d, by_key)
     record("TIE/rb2", d, col)
     rb2_info["ties_rows"] = len(ties)
+
+    return BatteryDraw(items, draws, rb2_info, hs3_info, deviations)
+
+
+def stage_sample(run_dir: Path, fr: frame.FrameResult) -> tuple[list[dict], dict]:
+    c = constants.load()
+    pc, sc = c["purposes"], c["sample"]
+    items: list[dict] = []
+    draws: dict[str, dict] = {}
+
+    def record(name: str, d: sampling.Draw, pool_collisions: set[str]) -> None:
+        _record_draw(draws, name, d, pool_collisions)
+
+    # ---- UF strata
+    f = fr.frame
+    for stratum, n in sc["uf"].items():
+        sub = f[f.stratum == stratum]
+        by_key = {f"uf:{r.prompt_id}": _uf_item(r, "UF", stratum) for _, r in sub.iterrows()}
+        col = _pool_collisions(by_key)
+        d = sampling.draw(
+            by_key, pc["uf_stratum"].format(stratum=stratum), n, n * sc["reserve_multiplier"], excluded=col
+        )
+        _attach(items, d, by_key)
+        record(f"UF/{stratum}", d, col)
+
+    # ---- controls
+    ce = frame.c_empty(f)
+    if len(ce) != sc["c_empty_expected"]:
+        raise AssertionError(f"C-empty: expected {sc['c_empty_expected']}, got {len(ce)}")
+    by_key = {f"uf:{r.prompt_id}": _uf_item(r, "C_empty", "C_empty") for _, r in ce.iterrows()}
+    col = _pool_collisions(by_key)
+    d = sampling.draw(by_key, "c-empty", len(by_key) - len(col), 0, excluded=col)
+    _attach(items, d, by_key)
+    record("C_empty", d, col)
+
+    cn = frame.c_null_pool(fr.dedup)
+    if len(cn) != sc["c_null_pool_expected"]:
+        raise AssertionError(f"C-null pool: expected {sc['c_null_pool_expected']}, got {len(cn)}")
+    by_key = {f"uf:{r.prompt_id}": _uf_item(r, "C_null", "C_null") for _, r in cn.iterrows()}
+    col = _pool_collisions(by_key)
+    d = sampling.draw(by_key, pc["c_null"], sc["c_null"], 0, excluded=col)
+    _attach(items, d, by_key)
+    record("C_null", d, col)
+
+    # ---- calibration battery: RB2, HS3-slight and TIE (protocol §2.4)
+    battery_draw = sample_battery()
+    items += battery_draw.items
+    draws.update(battery_draw.draws)
+    rb2_info, hs3_info, deviations = battery_draw.rb2_info, battery_draw.hs3_info, battery_draw.deviations
 
     # ---- sort and write
     items.sort(key=lambda it: (SET_ORDER.index(it["set"]), it["stratum"], it["role"] != "primary", it["pos"]))

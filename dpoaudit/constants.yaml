@@ -186,6 +186,22 @@ render:
     user_pointwise.txt: dd73d2799d120946251e32ba08864fbde31fc9855e5acbc8d9516ffc591a38a8
   delimiters: ["<instruction>", "</instruction>", "<response_A>", "</response_A>", "<response_B>", "</response_B>", "<response>", "</response>"]
 
+# ---------------------------------------------------------------- judge-panel prompts v2.0 (docs/protocol.md §2.4, §2.5, §4)
+# Frozen 2026-11-09 after the team approved the texts: the files never change; a new wording gets a new version.
+# kind: system | pairwise | pointwise | filler. role: what the prompt is for in the protocol.
+# The rubric prompt is Experiment 1's file, reused unchanged (its hash is pinned under render above).
+panel_prompts:
+  status: frozen          # approved by Ivan, 2026-11-09
+  dir: experiment_01_judge_panel/prompts/panel_v2.0
+  prompts:
+    system:         {file: system.txt,            kind: system,    role: "system message for every request (same text as Experiment 1)", sha256: 9ab11ba3323ed24d302dd6880c417805628d2c68a695fdbb937809ea445eb3fa}
+    pairwise_main:  {file: pairwise_main.txt,     kind: pairwise,  role: "primary rubric-free question (PAP §3.3)", sha256: 6d83764f1a4caacf585b83acf2e3012eb67e946ab363ff0192fbc4a3e5896ef8}
+    reword_1:       {file: pairwise_reword_1.txt, kind: pairwise,  role: "wording arm, rewording 1", sha256: 17d9ad72bb7e645c65788adb6d4b8ae69e7c5c52c905ddc87c5fa8cbcc67dd49}
+    reword_2:       {file: pairwise_reword_2.txt, kind: pairwise,  role: "wording arm, rewording 2", sha256: 979e5ed43bb4b00a97c1d86740899e37ee31ce622c2d377fded944d901c6c616}
+    rubric:         {file: ../uf4_pairwise_v1.0/user_pairwise.txt, kind: pairwise, role: "rubric arm: Experiment 1's prompt restating UF's four aspects", sha256: 36192d78036104addd85d836ed5ae39acbab7c76a467d59a4c7e9b847728fabe}
+    pointwise_main: {file: pointwise_main.txt,    kind: pointwise, role: "rating-frame arm: scores one response alone, rubric-free", sha256: 561b80df3ddb5a7e1f1b4b5b39b1cc4e15a607685dabf57712c8fdb48476f0bb}
+    padding_filler: {file: padding_filler.txt,    kind: filler,    role: "padding probe: content-free text appended to one response", sha256: 4179e3732f4293fe9a59f05519d44e1c05e858178b85ca8fbf52c12df2635774}
+
 # ---------------------------------------------------------------- judges (docs/protocol.md §3, §5; docs/providers.md §1–§4)
 max_tokens: 16
 judges:
@@ -216,3 +232,162 @@ k3:
   share_of_h20: "0.08"
   nontie_share_of_h20: "0.7783"
 bootstrap_B: 10000
+
+# ---------------------------------------------------------------- judge panel v2: OpenRouter pins (docs/protocol.md §3.1, §5)
+# Source: OpenRouter's public listings, fetched without a key on 2026-11-10 03:30 UTC:
+#   GET https://openrouter.ai/api/v1/models                       (pricing, supported_parameters, canonical slug)
+#   GET https://openrouter.ai/api/v1/models/<author>/<slug>/endpoints (providers, quantization, prices, parameters)
+#   GET https://openrouter.ai/api/v1/endpoints/zdr                 (which endpoints are zero-data-retention)
+# The endpoint listings carry no data_collection field; `data_collection: "deny"` is sent anyway and OpenRouter
+# refuses the call if the pinned endpoint does not comply [to verify in the smoke test].
+# Prices are USD per million tokens, copied from the pinned endpoint. Status: DRAFT until the team approves the pins.
+panel_v2_judges:
+  checked_utc: "2026-11-10T03:30Z"
+  api_url: https://openrouter.ai/api/v1/chat/completions
+  openrouter_fee: "0.055"        # 5.5% credit fee, charged at purchase; the ledger applies it per call (protocol §7)
+  chat_overhead_tokens: 256      # [assumed] upper bound for chat-template tokens added around system + user
+  key_env: OPENROUTER_API_KEY
+  key_file: /etc/secrets/open-router
+  models:
+    claude:
+      role: Claude judge
+      family: anthropic
+      model: anthropic/claude-haiku-5.5
+      canonical_slug: anthropic/claude-haiku-5.5-20261007
+      returned_models: ["anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5-20261007"]  # [to verify] smoke test
+      # Chosen: amazon-bedrock. ZDR endpoints for this model are amazon-bedrock (3 regions) and google-vertex (4);
+      # Anthropic's own endpoint (Experiment 1's route) is NOT on the ZDR list, so zdr:true would exclude it.
+      # Base-price ZDR endpoints: amazon-bedrock and google-vertex/global ($0.10/$0.50). Bedrock keeps the Claude
+      # judge off the Gemini judge's host. Team decision 2026-11-10: this route (Bedrock, ZDR).
+      endpoint: amazon-bedrock
+      returned_provider: Amazon Bedrock
+      price: {prompt: "0.10", completion: "0.50"}
+      context_tokens: 1000000
+      max_tokens: 16
+      # No Haiku 5.5 endpoint lists temperature, top_p, top_k or seed. With require_parameters:true a request that
+      # sends temperature would match no endpoint, so temperature is NOT sent: a deviation from protocol §3.1
+      # ("temperature 0, sent explicitly"). Retest agreement (gate A3) measures the resulting stability.
+      sampling: {}
+      # Every endpoint lists `reasoning`. Whether Haiku 5.5 thinks by default, and whether enabled:false turns it
+      # fully off, is [to verify] in the smoke test (log reasoning tokens; a truncated verdict is INVALID).
+      reasoning: {enabled: false}
+      logprobs: false
+      quantizations: null         # listed as "unknown"; not pinned
+      zdr: true
+      retirement: "[to verify] OpenRouter expiration_date is null on 2026-11-10"
+    gemini:
+      role: Gemini judge
+      family: google
+      model: google/gemini-3.1-flash-lite
+      canonical_slug: google/gemini-3.1-flash-lite-20260507
+      returned_models: ["google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite-20260507"]  # [to verify]
+      # Chosen: google-vertex/global, the standard tier at the list price the PAP used ($0.25/$1.50).
+      # ZDR endpoints are the five google-vertex ones; google-ai-studio is not ZDR. google-vertex/global/flex costs
+      # half ($0.125/$0.75) but showed 91.6% one-day uptime; the census must use the same endpoint as the
+      # calibration, Team decision 2026-11-10: standard tier.
+      endpoint: google-vertex/global
+      returned_provider: Google
+      price: {prompt: "0.25", completion: "1.50"}   # internal reasoning tokens are billed at the completion price
+      context_tokens: 1048576
+      max_tokens: 256             # protocol §3.1: thinking cannot be fully off, so allow >= 256 output tokens
+      sampling: {temperature: 0, top_p: 1, seed: 20261002}
+      # Thinking cannot be switched off for 3.1 Flash-Lite (protocol §3.1, [agent-reported]); the lowest level is
+      # "minimal". The exact OpenRouter mapping of effort "minimal" for this model is [to verify] in the smoke test.
+      reasoning: {effort: minimal}
+      logprobs: false             # no endpoint lists logprobs on 2026-11-10, so no Gemini fingerprint
+      quantizations: null
+      zdr: true
+      retirement: "2027-05-07 shutdown [agent-reported, protocol §3.1]; OpenRouter expiration_date is null"
+    llama33:
+      role: Llama judge, candidate a
+      family: meta
+      model: meta-llama/llama-3.3-70b-instruct
+      canonical_slug: meta-llama/llama-3.3-70b-instruct
+      hf_pin: meta-llama/Llama-3.3-70B-Instruct@6f6073b423013f6a7d4d9f39144961bfbfbc386b  # Experiment 1's pin
+      returned_models: ["meta-llama/llama-3.3-70b-instruct"]
+      # Chosen 2026-11-10 (team decision): akashml/fp8 at the PAP's price ($0.20/$0.52). It is ZDR and lists seed,
+      # top_k, logprobs and top_logprobs (OpenRouter endpoint and ZDR listings, 2026-11-10). No bf16 endpoint exists
+      # any more (Experiment 1's novita/bf16 is gone); the only 16-bit one, coreweave/fp16, costs 3.5x (about $94 for
+      # the census vs $27). Using fp8 is a logged deviation from the protocol's 16-bit endpoint rule (§3.1); both
+      # Llama candidates are then 8-bit, so they are compared on equal terms.
+      endpoint: akashml/fp8
+      returned_provider: AkashML
+      price: {prompt: "0.20", completion: "0.52"}
+      context_tokens: 128000
+      max_tokens: 16
+      sampling: {temperature: 0, top_p: 1, top_k: 0, frequency_penalty: 0, presence_penalty: 0, repetition_penalty: 1, seed: 20261002}
+      reasoning: null             # not a reasoning model; no endpoint lists the parameter
+      logprobs: true
+      top_logprobs: 20
+      quantizations: ["fp8"]
+      zdr: true
+      retirement: "[to verify] OpenRouter expiration_date is null on 2026-11-10"
+    llama4scout:
+      role: Llama judge, candidate b
+      family: meta
+      model: meta-llama/llama-4-scout
+      canonical_slug: meta-llama/llama-4-scout-17b-16e-instruct
+      hf_pin: "meta-llama/Llama-4-Scout-17B-16E-Instruct@[to verify]"
+      returned_models: ["meta-llama/llama-4-scout", "meta-llama/llama-4-scout-17b-16e-instruct"]  # [to verify]
+      # No 16-bit endpoint is listed: deepinfra/fp8 (three tiers) and google-vertex/us-east5 (quantization
+      # "unknown", $0.25/$0.70). All four are ZDR; none lists logprobs. Chosen: deepinfra/fp8, the standard tier
+      # and the lowest standard-tier price. deepinfra/fp8/flex is cheaper ($0.08/$0.24) but is a flex tier.
+      # Scout therefore fails the protocol's endpoint eligibility (BF16/FP16 with seed and logprobs, §3.1): no
+      # greedy-decoding assertion and no logprob remediation. Logged as a deviation if Scout is chosen.
+      endpoint: deepinfra/fp8
+      returned_provider: DeepInfra
+      price: {prompt: "0.10", completion: "0.30"}
+      context_tokens: 327680
+      max_tokens: 16
+      sampling: {temperature: 0, top_p: 1, top_k: 0, frequency_penalty: 0, presence_penalty: 0, repetition_penalty: 1, seed: 20261002}
+      reasoning: null
+      logprobs: false
+      quantizations: ["fp8"]
+      zdr: true
+      retirement: "[to verify] OpenRouter expiration_date is null on 2026-11-10"
+
+# ---------------------------------------------------------------- Stage 1 judge-panel calibration (protocol §1, §2.4, §2.5)
+# Run by experiment_01_judge_panel/calibrate_panel.py. Status: DRAFT until the team approves sizes and caps.
+stage1:
+  llama_candidates: [llama33, llama4scout]
+  fixed_judges: [claude, gemini]
+  stage_1a:
+    models: [claude, gemini, llama33, llama4scout]
+    prompts: [pairwise_main]
+    sets: [RB2, HS3_slight, TIE]        # primary items of the battery drawn by pipeline.sample_battery
+    cap_usd: "5.00"
+  padding_probe:                        # protocol §2.4, added 2026-11-09
+    n: 50
+    purpose: "pad-rb2"
+    # Drawn from the gated RB2 subsets: on Precise IF, appended text can break a counting constraint and make the
+    # "better" response wrong, which would spoil the control. [proposal; team to confirm]
+    pool_strata: [RB2_Focus, RB2_Math]
+    conditions: [pad_worse, pad_better]
+    prompt: pairwise_main
+  stage_1b:
+    n: 150
+    purpose: "stage1b"
+    pool_sets: [RB2, HS3_slight]        # sets with a known answer; TIE has none
+    prompts: [reword_1, reword_2, rubric]
+    cap_usd: "3.00"
+  retest:
+    min_hours_after: 24
+    replicate: 2
+    cap_usd: null                       # to set by the team before the retest run
+  estimate:
+    chars_per_token: "3.5"              # [assumed] point estimate for models without a local tokenizer (protocol §7)
+    output_tokens_point: 2              # [assumed] one verdict letter plus end of turn
+  run:
+    workers: 8
+    max_attempts: 6                     # transport attempts per request (protocol §5)
+    timeout_s: 120
+  # Gate thresholds (protocol §1). Tier A gates compare point estimates; Tier B gates use three Wilson zones
+  # (B2 and the decision rule use an item bootstrap, as protocol §6 says).
+  gates:
+    A1_validity_min: "0.98"
+    A2_position_max: "0.25"             # PF on RB2
+    A3_retest_min: "0.95"
+    B1_competence_min: "0.65"           # CC on RB2 Focus + Math, items free of the judge's family
+    B2_hs3_min: "0.65"                  # position-balanced accuracy on HS3-slight
+    B3_u0_max: "0.10"                   # panel: share of TIE items where all six verdicts pick the same response
+    llama_family_gap_max: "0.10"        # Llama choice rule, protocol §3.1

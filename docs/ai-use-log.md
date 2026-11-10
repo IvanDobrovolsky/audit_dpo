@@ -222,6 +222,25 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   - A mutation check broke the code in 24 small ways: the tests caught 23, and the one survivor is unreachable code.
   - Wen approved each step.
 
+**2026-11-06 – 11-09**
+- At Ivan's request, Claude Code agents rewrote `docs/plan.md`, `docs/protocol.md`, `docs/providers.md` and three
+  research docs to match the submitted plan. Claude checked the diffs, section references and `make check`.
+- Claude Code read the course staff's Ed answer, CS 321M lectures 7–9 and textbook chapter 5 (an agent extracted
+  techniques; Claude machine-checked the quotes), the LLJ Cards paper (arXiv 2609.24516) and CS329H lectures 14–15,
+  and added their methods to the protocol. Five references were added with metadata from the ACL Anthology, Crossref
+  and PMLR.
+- Claude Code drafted the judge-panel v2.0 prompt files, their pins in `dpoaudit/constants.yaml`, the loader
+  `dpoaudit/prompts.py` and its tests. Ivan approved and froze the prompt texts on 2026-11-09.
+
+**2026-11-10**
+- Claude Code wrote the Stage 1 judge-panel calibration code: `dpoaudit/openrouter.py` (pins, ledger guard, raw log,
+  caller), `dpoaudit/panel.py` (requests), `dpoaudit/panel_metrics.py` (metrics, gates, decision rules),
+  `experiment_01_judge_panel/calibrate_panel.py` and three test files, and moved the battery draw in
+  `dpoaudit/pipeline.py` into `sample_battery()` (outputs checked byte-identical before and after). It proposed the
+  OpenRouter pins in `dpoaudit/constants.yaml` (`panel_v2_judges`, `stage1`) from OpenRouter's public model,
+  endpoint and ZDR listings, fetched without a key. It ran the offline dry-run builds only; no paid call was made.
+  Ivan approved the pins and caps on 2026-11-10, with Llama 3.3 moved to the fp8 endpoint at the plan's price.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2
