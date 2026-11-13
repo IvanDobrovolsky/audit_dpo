@@ -6,7 +6,7 @@ RUFF := .venv/bin/ruff
 E1 := experiment_01_judge_panel
 E3 := experiment_03_length_vs_hardness
 
-.PHONY: data check lint format test dryrun ledger reproduce length
+.PHONY: data check lint format test dryrun ledger reproduce length subsets
 
 data:  ## download the pinned public datasets into data/ and check their SHA-256 (no keys)
 	$(PY) -m dpoaudit.fetch_data
@@ -37,3 +37,6 @@ reproduce:  ## Experiment 1 (judge panel): recompute metrics from the raw logs a
 
 length:  ## Experiment 3 (length vs hardness): recount length vs hardness from released files (no training, no API calls)
 	$(PY) -B $(E3)/length_vs_hardness.py
+
+subsets:  ## Experiment 3: build the training subsets for the length arms into runs/length-subsets-v1/ (no training, no API calls)
+	$(PY) -B $(E3)/build_subsets.py

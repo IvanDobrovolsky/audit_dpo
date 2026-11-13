@@ -391,3 +391,19 @@ stage1:
     B2_hs3_min: "0.65"                  # position-balanced accuracy on HS3-slight
     B3_u0_max: "0.10"                   # panel: share of TIE items where all six verdicts pick the same response
     llama_family_gap_max: "0.10"        # Llama choice rule, protocol §3.1
+
+# ---------------------------------------------------------------- length subsets (docs/plan.md §3.5; arms 2, 4, 5, 6)
+# Training subsets for the length arms, built by experiment_03_length_vs_hardness/build_subsets.py with the rules in
+# dpoaudit/subsets.py. Status: DRAFT until Keshav and Wen sign off (plan.md §3.5).
+length_subsets:
+  version: 1
+  # A separate copy of the global seed, so a new judge-panel seed cannot quietly redraw these subsets.
+  seed: "dpo-margin-audit|phase0|v1"
+  size: 30340                 # every arm has |Easy-50| = n_frame - h50 pairs
+  n_groups: 10                # equal-count total-length groups (deciles)
+  # Len-50 cells: any of [len_group, longer, regime]. [len_group] alone matches total length only.
+  len50_cells: [len_group, longer, regime]
+  draw: 0                     # 0 = one draw for every training seed; k >= 1 redraws with purpose "<base>-d<k>"
+  purposes:                   # hash purposes, keys uf:<prompt_id>
+    rand50: "rand50"
+    len50: "len50"

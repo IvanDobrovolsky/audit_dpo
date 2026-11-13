@@ -241,6 +241,17 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   endpoint and ZDR listings, fetched without a key. It ran the offline dry-run builds only; no paid call was made.
   Ivan approved the pins and caps on 2026-11-10, with Llama 3.3 moved to the fp8 endpoint at the plan's price.
 
+**2026-11-09 – 11-11**
+- At Wen's request, Claude Code wrote the training subsets for the length arms: `dpoaudit/subsets.py`,
+  `experiment_03_length_vs_hardness/build_subsets.py`, `tests/test_subsets.py` and a `length_subsets` block in
+  `dpoaudit/constants.yaml`. Where the plan is silent, it filled in defaults that the team still has to approve
+  (listed in the Experiment 3 README). No training, no API calls, $0.
+- Checks: 28 new tests (all 243 tests pass); a mutation check caught 29 of 29 deliberate breaks; a separate agent
+  rebuilt the four subsets from the written rules alone and matched them pair for pair. The tests also showed that
+  Easy-Len-50 has exactly 30,340 pairs only because one length group has an odd size; a test now confirms that the
+  build stops otherwise.
+- Wen approved each step.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2

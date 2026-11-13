@@ -21,13 +21,14 @@ Requires [uv](https://docs.astral.sh/uv/). Run everything from the repo root.
 ```bash
 uv sync          # create .venv with the pinned packages from uv.lock
 make data        # download the pinned public inputs into data/ (about 1.4 GB) and check their SHA-256
-make check       # lint and unit tests (about 10 s)
+make check       # lint and unit tests (about 30 s)
 make reproduce   # recompute Experiment 1 from its archived raw logs and compare with results/ (about 10 s, no API calls)
 make length      # recount Experiment 3 from released files (about 10 s, no training, no API calls)
+make subsets     # build Experiment 3's training subsets (about 15 s, no training, no API calls)
 ```
 
 No step needs an API key or a GPU. Paid API calls and training never run from `make`. Of the download, 0.9 GB is the
-six raw UltraFeedback files; only `make length` reads them, to tell task prompts from chat prompts.
+six raw UltraFeedback files; only `make length` and `make subsets` read them, to tell task prompts from chat prompts.
 
 ## Repository layout
 

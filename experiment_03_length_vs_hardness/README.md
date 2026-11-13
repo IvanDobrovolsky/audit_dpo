@@ -26,3 +26,23 @@ The split into task prompts (FLAN, FalseQA) and chat prompts comes from the six 
 
 **Planned part (training).** Three runs compare Selective DPO's kept half with a random half, a length-matched random
 half and a length-corrected ranking (`docs/plan.md` §3.5, length runs).
+
+**Training subsets (built; no training yet).** `build_subsets.py` builds the four training subsets for the length
+runs, 30,340 pairs each, with no training and no API calls (rules in `dpoaudit/subsets.py`, settings in
+`dpoaudit/constants.yaml`):
+- **Easy-50:** Selective DPO's kept half. **Rand-50:** a random half.
+- **Len-50:** a random half with Easy-50's length mix. **Easy-Len-50:** the easiest half of each of 10 length groups.
+
+```bash
+make subsets   # about 15 s; writes runs/length-subsets-v1/length_subsets.csv (git-ignored) and results/length_subsets.json
+```
+
+The table has one row per pair, sorted by prompt_id, with a 0/1 column per subset.
+
+**Open questions for the team** (default in brackets):
+1. Len-50 cells: length group × longer answer × chat/task, or length group only? [all three]
+2. One draw for all three seeds, or a new draw per seed? [one]
+3. Training order: shuffled or easy-to-hard? [same for every arm]
+4. Pairs over 1,024 tokens: truncate or drop? [truncate]
+5. Does full DPO use the same 60,679 pairs? [yes]
+6. Which file format does training need? [open]
