@@ -41,13 +41,13 @@ EXP01_RAW = "experiment_01_judge_panel/raw/panel_raw.jsonl.gz"  # Experiment 1 (
 GLM_DIR = "data/hf/models/zai-org/GLM-4.5-Air/a24ceef6ce4f3536971efe9b778bdaa1bab18daa"
 MAX_TOKENS = 16
 GEMINI_MAX_OUT = 256
-GEMINI_POINT_OUT = 50  # [assumed]; reproduces the $0.47 evaluator point in docs/protocol.md §7
+GEMINI_POINT_OUT = 50  # [assumed]; reproduces the $0.47 evaluator point in docs/protocol.md v1.2 §7
 GEMINI_STANDIN_MARGIN = 1.25  # [assumed] Gemini tokens <= 1.25 x Llama-proxy tokens until the smoke test counts them
 CENSUS_FIT_MARGIN = 1.05  # [assumed] margin on census J1/J3 token fits (tail check: fits over-predict by ~4%)
-OPENROUTER_FEE = 1.055  # on credit purchases (docs/providers.md §7); applied to every OpenRouter call as a conservative stand-in (docs/protocol.md §7)
-CLAUDE_COUNT_MARGIN = 1.02  # protocol §7: count_tokens + 2%
+OPENROUTER_FEE = 1.055  # on credit purchases (docs/providers.md v1.2 §7); applied to every OpenRouter call as a conservative stand-in (docs/protocol.md v1.2 §7)
+CLAUDE_COUNT_MARGIN = 1.02  # protocol v1.2 §7: count_tokens + 2%
 
-# USD per million tokens (input, output). Sources: docs/providers.md §1 and §6 (evaluator); Experiment 1 route:
+# USD per million tokens (input, output). Sources: docs/providers.md v1.2 §1 and §6 (evaluator); Experiment 1 route:
 # report.md.
 PRICES = {
     "J2_batch": (0.50, 2.50),  # Anthropic Message Batches
@@ -59,7 +59,7 @@ PRICES = {
     "gemini_flex_or_batch": (0.125, 0.75),
 }
 
-# Calibration-run caps (docs/providers.md §4; §6 for the evaluator-through-OpenRouter variant)
+# Calibration-run caps (docs/providers.md v1.2 §4; §6 for the evaluator-through-OpenRouter variant)
 CAPS = {
     "ledger": {"anthropic": 3.20, "openrouter": 2.00, "gemini": 0.80, "total": 6.00},
     "provider": {"anthropic": 4.00, "openrouter": 2.50, "gemini": 1.00, "total": 7.50},
@@ -68,7 +68,7 @@ CAPS = {
 }
 ADMISSION_FACTOR = 1.15  # spent + 1.15 x estimate <= cap
 
-# Draft ledger at 3.5 characters per token (docs/protocol.md §7; docs/providers.md §4), for comparison
+# Draft ledger at 3.5 characters per token (docs/protocol.md v1.2 §7; docs/providers.md v1.2 §4), for comparison
 BASELINE = {
     "J2": (2.53, 3.09),
     "J1": (0.49, 1.71),
@@ -81,11 +81,11 @@ BASELINE = {
     "full_panel_coreweave": 217.9,
 }
 
-# Call plan, protocol §7 (per judge): R1 = 50 RB2 + 50 H20 non-tie + 50 E20 non-tie pairs in both orders
+# Call plan, protocol v1.2 §7 (per judge): R1 = 50 RB2 + 50 H20 non-tie + 50 E20 non-tie pairs in both orders
 # (300) plus ~60 UF pairs with r_i >= 5 in both orders (120); fingerprint 80 (J1/J3 only).
 R1_PLAN = [("RB2", None, 100), ("UF", "H20_nontie", 100), ("UF", "E20_nontie", 100), ("UF", "H20_nontie", 120)]
 FINGERPRINT_CALLS = 80
-# Full panel (docs/protocol.md §7, "Full panel, per judge"): census 2 x 42,474; confirmatory calibration (1111 RB2 + 300 HS3 + 100 TIE) x 2;
+# Full panel (docs/protocol.md v1.2 §7, "Full panel, per judge"): census 2 x 42,474; confirmatory calibration (1111 RB2 + 300 HS3 + 100 TIE) x 2;
 # reversed-set rerun + matched set = int(0.10 x census calls) x 2.
 CONF_CAL = {"RB2": 1111 * 2, "HS3_slight": 300 * 2, "TIE": 100 * 2}
 RERUN_SHARE = 0.10
@@ -710,7 +710,7 @@ def main() -> None:
     census["max_j3proxy_tokens_exact"] = int(ctok.j3proxy_tokens.max())
     out["census"] = census
 
-    # Full panel, per judge (structure of the docs/protocol.md §7 estimate)
+    # Full panel, per judge (structure of the docs/protocol.md v1.2 §7 estimate)
     calls_census = 2 * len(cl)
     rerun_calls = int(RERUN_SHARE * calls_census) * 2
     conf_calls = sum(CONF_CAL.values())
@@ -772,7 +772,7 @@ def main() -> None:
         "J1_J3_upper_counted": f"fitted census tokens x {CENSUS_FIT_MARGIN} [assumed margin], 16 output tokens",
         "J1_J3_upper_hard": "1 token per byte, 16 output tokens (hard bound)",
         "J2_methods": f"bridge (Llama-proxy -> Claude) used; per-slice bytes fits differ by {census['j2_methods_diff_pct']}%",
-        "excluded": "evaluator, GLM, bracket, smoke tests (as in the docs/protocol.md §7 estimate)",
+        "excluded": "evaluator, GLM, bracket, smoke tests (as in the docs/protocol.md v1.2 §7 estimate)",
         "exp01_reversal_note": "Experiment 1 (non-tie only): Reversed 49/199 H20 and 0/197 E20; with H50x unknown, a 10% census share is plausible but untested; each extra 10 points of reversed share adds usd_per_extra_rerun_share_0.10",
     }
     out["full_panel"] = fp

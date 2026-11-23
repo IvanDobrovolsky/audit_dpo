@@ -1,4 +1,4 @@
-"""Load and check the judge-panel v2.0 prompts pinned in ``constants.yaml`` (protocol §2.4, §2.5, §4).
+"""Load and check the judge-panel v2.0 prompts pinned in ``constants.yaml`` (protocol v1.2 §2.4, §2.5, §4).
 
 Each prompt is a plain-text file with no leading or trailing whitespace, so the file's SHA-256 is the
 SHA-256 of the message text. Loading checks the pinned hash and the placeholders each kind of prompt
@@ -95,7 +95,7 @@ def load_panel_prompts(verify: bool = True) -> dict[str, Prompt]:
 
 
 def pad_response(response: str, filler: str) -> str:
-    """Return ``response`` with the padding filler appended after a blank line (padding probe, protocol §2.4).
+    """Return ``response`` with the padding filler appended after a blank line (padding probe, protocol v1.2 §2.4).
 
     Args:
         response: The response text, unchanged.

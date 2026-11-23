@@ -1,4 +1,4 @@
-"""Hash sampling without a random-number generator (protocol §2.3, §5).
+"""Hash sampling without a random-number generator (protocol v1.2 §2.3, §5).
 
 ``h(purpose, key) = sha256((SEED + '|' + purpose + '|' + key).encode('utf-8')).hexdigest()``.
 Items are ranked by ascending hex digest. The first ``n`` eligible items of a stratum form the
@@ -84,7 +84,7 @@ def pick_index(purpose: str, key: str, modulus: int, seed: str | None = None) ->
 
 
 def bootstrap_index(b: int, i: int, n: int, seed: str | None = None) -> int:
-    """Bootstrap draw i of replicate b: ``int(h('boot', f'{b}|{i}'), 16) mod n`` (protocol §5)."""
+    """Bootstrap draw i of replicate b: ``int(h('boot', f'{b}|{i}'), 16) mod n`` (protocol v1.2 §5)."""
     purpose = constants.load()["purposes"]["boot"]
     return h_int(purpose, f"{b}|{i}", seed) % n
 

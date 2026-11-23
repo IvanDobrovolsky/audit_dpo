@@ -1,4 +1,4 @@
-"""Calibration battery inputs (protocol §2.4): RewardBench 2 (RB2), HelpSteer3-slight and TIE.
+"""Calibration battery inputs (protocol v1.2 §2.4): RewardBench 2 (RB2), HelpSteer3-slight and TIE.
 
 RB2
 - Eligible: the Focus, Math, Precise IF and Factuality subsets (1 correct + 3 incorrect each), minus

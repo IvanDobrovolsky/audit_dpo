@@ -33,7 +33,7 @@ make reproduce
 
 Status: code written and dry-run built on 2026-11-10; **no paid call has been made**. Pins, sizes and caps are in
 `../dpoaudit/constants.yaml` (`panel_v2_judges`, `stage1`) and await the team's approval. Protocol:
-`../docs/protocol.md` §1, §2.4, §2.5, §3.1, §5.
+`../docs/protocol.md` §3, §4, §8.
 
 | Step | What runs | Requests | Estimate (point / worst case) | Cap |
 |---|---|---|---|---|
@@ -71,8 +71,8 @@ request and response bodies with hashes, provider and model returned, usage, tim
 headers except an allow-list), `ledger.jsonl`, `run_summary.json`. `score` writes `results/stage1_summary.md` and
 `results/stage1_summary.json`: per judge and prompt, accuracy (RB2 correct answer, HS3 human-preferred; both-order
 average), order consistency, slot-following (PF), length lean, padding switch rate, wording change rate, retest
-agreement and invalid-answer rate, with gates A1–A3 and B1–B3 and the Llama choice suggested by the protocol §3.1
-rule.
+agreement and invalid-answer rate, with gates A1–A3 and B1–B3 and the Llama choice
+(protocol §3).
 
 **Prompt decision rule** (fixed before any Stage 1 verdict): the main prompt (`pairwise_main`) stays unless a
 rewording is clearly more accurate, meaning the lower end of its accuracy interval (item bootstrap, pooled over the
@@ -81,4 +81,4 @@ order-consistent. Any switch is reported as a deviation from the plan.
 
 **Overlap with Experiment 1.** The calibration uses the current seed, and the RB2 hash purposes match Experiment 1's,
 so all 150 RB2 Focus and Math items of Stage 1a are Experiment 1's RB2 items (150 of 450 battery items; 63 of the 150
-Stage 1b pairs) [verified, `build` output]. How they count is open (protocol §10 item 17).
+Stage 1b pairs) [verified, `build` output]. How they count is a team decision.

@@ -1,4 +1,4 @@
-"""Judge-panel v2 requests for the Stage 1 calibration (protocol §2.4, §2.5, §4, §5, §7).
+"""Judge-panel v2 requests for the Stage 1 calibration (protocol v1.2 §2.4, §2.5, §4, §5, §7).
 
 Items come from ``pipeline.sample_battery`` (the same hash draw as the S0 dry run), so Stage 1 and the
 dry run see the same RB2, HS3-slight and TIE pairs. Each request renders one pinned prompt in one pass
@@ -35,7 +35,7 @@ def battery_primary(items: list[dict], sets: list[str]) -> list[dict]:
 
 
 def hash_pick(items: list[dict], purpose: str, n: int) -> list[str]:
-    """First ``n`` item keys by hash rank under ``purpose`` (protocol §2.3)."""
+    """First ``n`` item keys by hash rank under ``purpose`` (protocol v1.2 §2.3)."""
     keys = [it["item_key"] for it in items]
     if len(keys) < n:
         raise ValueError(f"{purpose}: only {len(keys)} items, need {n}")
@@ -76,7 +76,7 @@ def item_record(it: dict) -> dict:
 
 
 def experiment1_overlap(items: list[dict]) -> dict:
-    """How many items were also in Experiment 1's sample manifest (protocol §10 item 17).
+    """How many items were also in Experiment 1's sample manifest (protocol v1.2 §10 item 17).
 
     Returns:
         Counts per set of overlapping keys, and the total; None counts if the manifest is absent.
@@ -238,7 +238,7 @@ def count_table(requests: list[dict]) -> dict[str, int]:
 
 
 def estimate_cost(requests: list[dict], pins: dict[str, openrouter.JudgePin]) -> dict:
-    """Point and worst-case cost per model, with the OpenRouter fee (protocol §7).
+    """Point and worst-case cost per model, with the OpenRouter fee (protocol v1.2 §7).
 
     Point: Llama 3.3 prompt tokens from the local proxy tokenizer (Llama-3.1 files, ``tokcount``); other
     models bytes / ``chars_per_token`` [assumed]. Output: ``output_tokens_point`` tokens, except the Gemini

@@ -39,7 +39,7 @@ six raw UltraFeedback files; only `make length` and `make subsets` read them, to
 | `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned, six arms; see [`docs/plan.md`](docs/plan.md) §4 |
 | `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness): length vs difficulty, counted from released files |
 | `tests/` | Unit tests (`make test`) |
-| `docs/` | Research brief, plan, protocol, references, AI-use log, [code guidelines](docs/code-guidelines.md) |
+| `docs/` | [Plan](docs/plan.md), [judge-panel protocol](docs/protocol.md), one-page [research brief](docs/research-brief.md), references, AI-use log, [code guidelines](docs/code-guidelines.md) |
 | `data/`, `runs/` | Downloaded inputs and run outputs; not tracked by git |
 
 The paper's LaTeX source lives in Overleaf, not in this repo (`paper/` was removed on 2026-11-06).

@@ -1,6 +1,6 @@
 """Preparation (S0) dry run for the judge-panel calibration ($0, offline, CPU only).
 
-Pipeline steps 02 frame -> 03 sample -> 04 render (protocol §8); writes into runs/<run_id>/ (git-ignored).
+Pipeline steps 02 frame -> 03 sample -> 04 render (protocol v1.2 §8); writes into runs/<run_id>/ (git-ignored).
 
 Usage (from the repo root; run tests first so the junit file is hashed into the manifest), or ``make dryrun``:
     nice .venv/bin/python -m pytest -q --junitxml=runs/<run_id>/pytest_stage2.xml

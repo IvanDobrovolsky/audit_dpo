@@ -1,4 +1,4 @@
-"""UltraFeedback sampling frame and strata (protocol §2.2) and the UF controls (§2.5).
+"""UltraFeedback sampling frame and strata (protocol v1.2 §2.2) and the UF controls (§2.5).
 
 Steps:
 1. Load UF-binarized ``train_prefs`` (61,135 rows); assert every row is single-turn

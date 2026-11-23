@@ -1,6 +1,6 @@
 """``parse_v1``: from a judge's raw output to a verdict.
 
-Rules are in docs/protocol.md §4; halt codes are in docs/providers.md §4.
+Rules are in docs/protocol.md v1.2 §4; halt codes are in docs/providers.md v1.2 §4.
 
 Pairwise outputs (NFKC applied to the output only):
 - STRICT: the whole output is the verdict letter, optionally after ``Response``/``Answer``/

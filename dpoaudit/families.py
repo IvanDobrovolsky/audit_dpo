@@ -24,7 +24,7 @@ FAMILY_RULES: tuple[tuple[str, str], ...] = (
     (r"^human", "human"),
 )
 
-# The family of each judge (protocol §3): J1 Mistral, J2 Anthropic, J3 Meta.
+# The family of each judge (protocol v1.2 §3): J1 Mistral, J2 Anthropic, J3 Meta.
 JUDGE_FAMILY = {"J1": "mistral", "J2": "anthropic", "J3": "meta"}
 
 

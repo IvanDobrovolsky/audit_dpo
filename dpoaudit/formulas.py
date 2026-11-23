@@ -1,4 +1,4 @@
-"""Verdict coding, pair strata, intervals and gate arithmetic (protocol §1, §2.2, §5, §6).
+"""Verdict coding, pair strata, intervals and gate arithmetic (protocol v1.2 §1, §2.2, §5, §6).
 
 Gate decisions use exact rational arithmetic (``fractions.Fraction``) with
 z = 1.959963984540054 taken from its decimal string. Interval end points are reported as floats.

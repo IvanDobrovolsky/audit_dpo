@@ -318,4 +318,4 @@ and requires it to equal `results/crosscheck_plan.json`.
 
 Do not re-run `run_panel.py` or `run_crosscheck.py`. They make paid calls, and a re-run would not reproduce the
 archived verdicts exactly (provider-side nondeterminism, model retirements). The OpenRouter key is read from the
-environment, never from a file in the repository (see [`docs/providers.md`](../docs/providers.md)).
+environment, never from a file in the repository (see [`docs/protocol.md`](../docs/protocol.md) §9).

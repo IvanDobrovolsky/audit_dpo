@@ -144,7 +144,7 @@ def cmd_build(args: argparse.Namespace) -> int:
             "llama_special_string_fields": special,
         }
         info["models"] = models
-    # requests go out in hash order of their keys (protocol §5, time confound)
+    # requests go out in hash order of their keys (protocol v1.2 §5, time confound)
     order = {k: i for i, k in enumerate(sampling.submit_order([r["request_key"] for r in requests]))}
     requests.sort(key=lambda r: order[r["request_key"]])
     files = {
@@ -215,7 +215,7 @@ def check_approval(path: Path, manifest: dict, cap: float, requests_sha: str) ->
     """Refuse unless the team's approval file matches this stage, run, cap and requests, and is current.
 
     The file is JSON: ``{"stage", "run_id", "cap_usd", "requests_sha256", "approved_by", "expires_utc"}``;
-    ``expires_utc`` is at most 24 h ahead (docs/providers.md §4).
+    ``expires_utc`` is at most 24 h ahead (docs/providers.md v1.2 §4).
     """
     a = json.loads(path.read_text(encoding="utf-8"))
     problems = []
@@ -253,7 +253,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if prompt_hashes(prompts.load_panel_prompts()) != manifest["prompts_sha256"]:
         sys.exit("a prompt file changed since build")
     if git_state()["dirty"]:
-        sys.exit("tracked files differ from the commit: commit first (protocol §8)")
+        sys.exit("tracked files differ from the commit: commit first (protocol v1.2 §8)")
     stage_limit = stage_cap(manifest["stage"])
     if stage_limit is None:
         sys.exit(f"no cap set for stage {manifest['stage']} in constants.yaml")

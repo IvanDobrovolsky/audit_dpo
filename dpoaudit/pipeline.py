@@ -1,6 +1,6 @@
 """Preparation (S0) dry run for the judge-panel calibration, offline and at $0.
 
-Stages: 02 frame -> 03 sample -> 04 render (protocol §8).
+Stages: 02 frame -> 03 sample -> 04 render (protocol v1.2 §8).
 
 Writes into ``runs/<run_id>/`` (git-ignored):
 - ``frame_uf.csv``                      text-free frame (60,679 rows) with rank/slice/stratum/census flags
@@ -166,7 +166,7 @@ def _record_draw(draws: dict, name: str, d: sampling.Draw, pool_collisions: set[
 
 @dataclass
 class BatteryDraw:
-    """The calibration battery drawn by hash (protocol §2.4): items, draw records and input checks.
+    """The calibration battery drawn by hash (protocol v1.2 §2.4): items, draw records and input checks.
 
     Attributes:
         items: Drawn RB2, HS3-slight and TIE items (primary and reserve), in draw order.
@@ -368,7 +368,7 @@ def stage_sample(run_dir: Path, fr: frame.FrameResult) -> tuple[list[dict], dict
     _attach(items, d, by_key)
     record("C_null", d, col)
 
-    # ---- calibration battery: RB2, HS3-slight and TIE (protocol §2.4)
+    # ---- calibration battery: RB2, HS3-slight and TIE (protocol v1.2 §2.4)
     battery_draw = sample_battery()
     items += battery_draw.items
     draws.update(battery_draw.draws)

@@ -1,4 +1,4 @@
-"""Access to ``dpoaudit/constants.yaml``, the single home for pipeline constants (protocol §8).
+"""Access to ``dpoaudit/constants.yaml``, the single home for pipeline constants (protocol v1.2 §8).
 
 Code never hard-codes a pin, sample size, seed or threshold; it reads them from here so that the
 frozen bundle has one place to hash.

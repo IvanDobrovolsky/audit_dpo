@@ -252,6 +252,17 @@ Scholar through SerpAPI (free tier) for a cited-by sweep; Hugging Face for pinne
   build stops otherwise.
 - Wen approved each step.
 
+**2026-11-22**
+- At Ivan's request, Claude Code cut the docs back to the submitted plan. `docs/protocol.md` (978 → about 200
+  lines), `docs/plan.md` and `docs/research-brief.md` were rewritten; `docs/providers.md`, `docs/examples.md`,
+  `docs/course-connections.md` and `docs/course-project-guidance.md` were moved out of the repo. All originals are
+  kept in the git-ignored `runs/archive-docs-2026-11-22/`; links above to the moved files point there. The new
+  protocol keeps the agreement and aggregation methods from CS329H Lectures 14 and 16 (unanimity as unambiguous
+  choice, Krippendorff's α thresholds, the reliability chain, PPI, "DPO is Borda"), checked against the lecture PDFs.
+  Stage 1a numbers were re-read from `runs/stage1a-2026-11-10/` and `results/stage1_summary.md`. Code comments that
+  cite old section numbers now say "protocol v1.2 §N"; no code logic changed. Two references were added to
+  `docs/references.bib` (`gwet2008computing`, `shirali2025direct`), with metadata checked on Crossref and arXiv.
+
 ## 5. Facts for the impact statement
 
 - **Data.** Public datasets only, at pinned revisions with SHA-256 checks: UltraFeedback-binarized, RewardBench 2

@@ -11,7 +11,7 @@ Subsample: distinct payloads grouped by (set, stratum, kind); each group gets
 max(16, its proportional share of 400) (all of it if smaller), largest remainders fill the rest;
 inside a group the first n by h('count-tokens-j2', request_key) are taken (hash sampling, no RNG).
 
-Key rules (protocol, providers §4): the key is read only inside this process from the environment
+Key rules (protocol, docs/providers.md v1.2 §4): the key is read only inside this process from the environment
 variable ANTHROPIC_API_KEY, is sent only to api.anthropic.com, and is never printed, logged or written.
 Every written line is checked for the key value and the write aborts if it is found.
 

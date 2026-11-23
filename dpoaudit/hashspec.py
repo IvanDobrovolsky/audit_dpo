@@ -1,4 +1,4 @@
-"""Hash spec v1 (protocol §5): content hashes that do not depend on file encoding.
+"""Hash spec v1 (protocol v1.2 §5): content hashes that do not depend on file encoding.
 
 Rules implemented here:
 - Canonical JSON: ``json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)``,

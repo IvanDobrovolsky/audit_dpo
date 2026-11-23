@@ -1,4 +1,4 @@
-"""Stage 1 judge-panel calibration metrics, gates and decision rules (protocol §1, §3.1, §6).
+"""Stage 1 judge-panel calibration metrics, gates and decision rules (protocol v1.2 §1, §3.1, §6).
 
 Input is one row per sent request (``load_verdicts``): the judge, prompt, condition, item, answer order,
 replicate, the parsed letter, and the verdict coded against the reference (C prefers it, R prefers the
@@ -103,7 +103,7 @@ def bootstrap_matrix(n: int, n_boot: int) -> np.ndarray:
 
 
 def default_n_boot() -> int:
-    """Bootstrap resamples, from ``constants.yaml`` (protocol §5)."""
+    """Bootstrap resamples, from ``constants.yaml`` (protocol v1.2 §5)."""
     return int(constants.load()["bootstrap_B"])
 
 
@@ -268,7 +268,7 @@ def own_family(df: pd.DataFrame, family: str) -> pd.Series:
 
 
 def self_preference(df: pd.DataFrame, family: str) -> dict:
-    """CC on own-family items minus CC on all other items (protocol §6)."""
+    """CC on own-family items minus CC on all other items (protocol v1.2 §6)."""
     own = consistent_correct(df[own_family(df, family)])
     other = consistent_correct(df[~own_family(df, family)])
     gap = None if None in (own["p"], other["p"]) else own["p"] - other["p"]
@@ -291,7 +291,7 @@ def zone_from_interval(lo: float | None, hi: float | None, threshold: Fraction, 
 
 
 def judge_gates(m: dict, gates: dict) -> dict:
-    """Tier A and B gate results for one judge's main-prompt metrics (protocol §1)."""
+    """Tier A and B gate results for one judge's main-prompt metrics (protocol v1.2 §1)."""
     out = {}
     v = m["validity"]
     out["A1_validity"] = (
@@ -345,7 +345,7 @@ def llama_choice(gates_by_model: dict, gaps: dict, candidates: list[str], max_ga
     """
     a, b = candidates
     if a not in gates_by_model or b not in gates_by_model:
-        return {"suggestion": "incomplete: both Llama candidates need Stage 1a results", "rule": "protocol §3.1"}
+        return {"suggestion": "incomplete: both Llama candidates need Stage 1a results", "rule": "protocol v1.2 §3.1"}
     keys = ("A1_validity", "A2_position", "B1_competence", "B2_hs3")
     a_fails = [k for k in keys if gates_by_model[a][k] == FAIL]
     b_fails = [k for k in keys if gates_by_model[b][k] == FAIL]
@@ -362,7 +362,7 @@ def llama_choice(gates_by_model: dict, gaps: dict, candidates: list[str], max_ga
         "reasons": [
             r for r, on in (("a fails a gate b passes", switch_gates), ("family gap only for a", switch_gap)) if on
         ],
-        "rule": "keep the first candidate unless it fails A1, A2, B1 or B2 while the second passes them, or its own-family CC gap exceeds the limit while the second's does not (protocol §3.1)",
+        "rule": "keep the first candidate unless it fails A1, A2, B1 or B2 while the second passes them, or its own-family CC gap exceeds the limit while the second's does not (protocol v1.2 §3.1)",
     }
 
 
@@ -507,7 +507,7 @@ def to_markdown(summary: dict, inputs: list[str]) -> str:
     if not summary.get("per_model"):
         return "\n".join(lines + ["No verdicts found.", ""])
     lines += [
-        "## Gates (protocol §1)",
+        "## Gates (protocol v1.2 §1)",
         "",
         "| Judge | A1 validity | A2 position | A3 retest | B1 competence | B2 HS3 |",
         "|---|---|---|---|---|---|",
@@ -576,7 +576,7 @@ def to_markdown(summary: dict, inputs: list[str]) -> str:
     lc = summary.get("llama_choice", {})
     lines += [
         "",
-        "## Llama choice (proposed rule, protocol §3.1)",
+        "## Llama choice (proposed rule, protocol v1.2 §3.1)",
         "",
         f"**Suggestion:** {lc.get('suggestion')}. The team decides.",
         "",

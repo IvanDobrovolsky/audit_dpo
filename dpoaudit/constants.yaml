@@ -8,7 +8,9 @@ protocol:
   # results/freeze_record.json.
   id: judge-panel-protocol-v1
   file: docs/protocol.md
-  providers_file: docs/providers.md
+  providers_file: docs/providers.md   # removed 2026-11-22; pipeline.py records None when absent
+  # "protocol v1.2 §N" and "docs/providers.md v1.2 §N" in code comments mean the versions at commit 911433f
+  # (copies in the git-ignored runs/archive-docs-2026-11-22/). The current protocol is v2.0.
 
 seed: "dpo-margin-audit|phase0|v1"
 
@@ -186,7 +188,7 @@ render:
     user_pointwise.txt: dd73d2799d120946251e32ba08864fbde31fc9855e5acbc8d9516ffc591a38a8
   delimiters: ["<instruction>", "</instruction>", "<response_A>", "</response_A>", "<response_B>", "</response_B>", "<response>", "</response>"]
 
-# ---------------------------------------------------------------- judge-panel prompts v2.0 (docs/protocol.md §2.4, §2.5, §4)
+# ---------------------------------------------------------------- judge-panel prompts v2.0 (docs/protocol.md v1.2 §2.4, §2.5, §4)
 # Frozen 2026-11-09 after the team approved the texts: the files never change; a new wording gets a new version.
 # kind: system | pairwise | pointwise | filler. role: what the prompt is for in the protocol.
 # The rubric prompt is Experiment 1's file, reused unchanged (its hash is pinned under render above).
@@ -202,7 +204,7 @@ panel_prompts:
     pointwise_main: {file: pointwise_main.txt,    kind: pointwise, role: "rating-frame arm: scores one response alone, rubric-free", sha256: 561b80df3ddb5a7e1f1b4b5b39b1cc4e15a607685dabf57712c8fdb48476f0bb}
     padding_filler: {file: padding_filler.txt,    kind: filler,    role: "padding probe: content-free text appended to one response", sha256: 4179e3732f4293fe9a59f05519d44e1c05e858178b85ca8fbf52c12df2635774}
 
-# ---------------------------------------------------------------- judges (docs/protocol.md §3, §5; docs/providers.md §1–§4)
+# ---------------------------------------------------------------- judges (docs/protocol.md v1.2 §3, §5; docs/providers.md v1.2 §1–§4)
 max_tokens: 16
 judges:
   J1:
@@ -233,7 +235,7 @@ k3:
   nontie_share_of_h20: "0.7783"
 bootstrap_B: 10000
 
-# ---------------------------------------------------------------- judge panel v2: OpenRouter pins (docs/protocol.md §3.1, §5)
+# ---------------------------------------------------------------- judge panel v2: OpenRouter pins (docs/protocol.md v1.2 §3.1, §5)
 # Source: OpenRouter's public listings, fetched without a key on 2026-11-10 03:30 UTC:
 #   GET https://openrouter.ai/api/v1/models                       (pricing, supported_parameters, canonical slug)
 #   GET https://openrouter.ai/api/v1/models/<author>/<slug>/endpoints (providers, quantization, prices, parameters)
@@ -244,7 +246,7 @@ bootstrap_B: 10000
 panel_v2_judges:
   checked_utc: "2026-11-10T03:30Z"
   api_url: https://openrouter.ai/api/v1/chat/completions
-  openrouter_fee: "0.055"        # 5.5% credit fee, charged at purchase; the ledger applies it per call (protocol §7)
+  openrouter_fee: "0.055"        # 5.5% credit fee, charged at purchase; the ledger applies it per call (protocol v1.2 §7)
   chat_overhead_tokens: 256      # [assumed] upper bound for chat-template tokens added around system + user
   key_env: OPENROUTER_API_KEY
   key_file: /etc/secrets/open-router
@@ -265,7 +267,7 @@ panel_v2_judges:
       context_tokens: 1000000
       max_tokens: 16
       # No Haiku 5.5 endpoint lists temperature, top_p, top_k or seed. With require_parameters:true a request that
-      # sends temperature would match no endpoint, so temperature is NOT sent: a deviation from protocol §3.1
+      # sends temperature would match no endpoint, so temperature is NOT sent: a deviation from protocol v1.2 §3.1
       # ("temperature 0, sent explicitly"). Retest agreement (gate A3) measures the resulting stability.
       sampling: {}
       # Every endpoint lists `reasoning`. Whether Haiku 5.5 thinks by default, and whether enabled:false turns it
@@ -289,15 +291,15 @@ panel_v2_judges:
       returned_provider: Google
       price: {prompt: "0.25", completion: "1.50"}   # internal reasoning tokens are billed at the completion price
       context_tokens: 1048576
-      max_tokens: 256             # protocol §3.1: thinking cannot be fully off, so allow >= 256 output tokens
+      max_tokens: 256             # protocol v1.2 §3.1: thinking cannot be fully off, so allow >= 256 output tokens
       sampling: {temperature: 0, top_p: 1, seed: 20261002}
-      # Thinking cannot be switched off for 3.1 Flash-Lite (protocol §3.1, [agent-reported]); the lowest level is
+      # Thinking cannot be switched off for 3.1 Flash-Lite (protocol v1.2 §3.1, [agent-reported]); the lowest level is
       # "minimal". The exact OpenRouter mapping of effort "minimal" for this model is [to verify] in the smoke test.
       reasoning: {effort: minimal}
       logprobs: false             # no endpoint lists logprobs on 2026-11-10, so no Gemini fingerprint
       quantizations: null
       zdr: true
-      retirement: "2027-05-07 shutdown [agent-reported, protocol §3.1]; OpenRouter expiration_date is null"
+      retirement: "2027-05-07 shutdown [agent-reported, protocol v1.2 §3.1]; OpenRouter expiration_date is null"
     llama33:
       role: Llama judge, candidate a
       family: meta
@@ -346,7 +348,7 @@ panel_v2_judges:
       zdr: true
       retirement: "[to verify] OpenRouter expiration_date is null on 2026-11-10"
 
-# ---------------------------------------------------------------- Stage 1 judge-panel calibration (protocol §1, §2.4, §2.5)
+# ---------------------------------------------------------------- Stage 1 judge-panel calibration (protocol v1.2 §1, §2.4, §2.5)
 # Run by experiment_01_judge_panel/calibrate_panel.py. Status: DRAFT until the team approves sizes and caps.
 stage1:
   llama_candidates: [llama33, llama4scout]
@@ -356,7 +358,7 @@ stage1:
     prompts: [pairwise_main]
     sets: [RB2, HS3_slight, TIE]        # primary items of the battery drawn by pipeline.sample_battery
     cap_usd: "5.00"
-  padding_probe:                        # protocol §2.4, added 2026-11-09
+  padding_probe:                        # protocol v1.2 §2.4, added 2026-11-09
     n: 50
     purpose: "pad-rb2"
     # Drawn from the gated RB2 subsets: on Precise IF, appended text can break a counting constraint and make the
@@ -375,14 +377,14 @@ stage1:
     replicate: 2
     cap_usd: null                       # to set by the team before the retest run
   estimate:
-    chars_per_token: "3.5"              # [assumed] point estimate for models without a local tokenizer (protocol §7)
+    chars_per_token: "3.5"              # [assumed] point estimate for models without a local tokenizer (protocol v1.2 §7)
     output_tokens_point: 2              # [assumed] one verdict letter plus end of turn
   run:
     workers: 8
-    max_attempts: 6                     # transport attempts per request (protocol §5)
+    max_attempts: 6                     # transport attempts per request (protocol v1.2 §5)
     timeout_s: 120
-  # Gate thresholds (protocol §1). Tier A gates compare point estimates; Tier B gates use three Wilson zones
-  # (B2 and the decision rule use an item bootstrap, as protocol §6 says).
+  # Gate thresholds (protocol v1.2 §1). Tier A gates compare point estimates; Tier B gates use three Wilson zones
+  # (B2 and the decision rule use an item bootstrap, as protocol v1.2 §6 says).
   gates:
     A1_validity_min: "0.98"
     A2_position_max: "0.25"             # PF on RB2
@@ -390,11 +392,11 @@ stage1:
     B1_competence_min: "0.65"           # CC on RB2 Focus + Math, items free of the judge's family
     B2_hs3_min: "0.65"                  # position-balanced accuracy on HS3-slight
     B3_u0_max: "0.10"                   # panel: share of TIE items where all six verdicts pick the same response
-    llama_family_gap_max: "0.10"        # Llama choice rule, protocol §3.1
+    llama_family_gap_max: "0.10"        # Llama choice rule, protocol v1.2 §3.1
 
-# ---------------------------------------------------------------- length subsets (docs/plan.md §3.5; arms 2, 4, 5, 6)
+# ---------------------------------------------------------------- length subsets (docs/plan.md §4–§5; subsets 2, 4, 5, 6)
 # Training subsets for the length arms, built by experiment_03_length_vs_hardness/build_subsets.py with the rules in
-# dpoaudit/subsets.py. Status: DRAFT until Keshav and Wen sign off (plan.md §3.5).
+# dpoaudit/subsets.py. Status: DRAFT until Keshav and Wen sign off (plan.md §4).
 length_subsets:
   version: 1
   # A separate copy of the global seed, so a new judge-panel seed cannot quietly redraw these subsets.

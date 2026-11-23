@@ -350,7 +350,7 @@ What the study uses or directly depends on. Pinned revisions live in `dpoaudit/c
 
 ### Course readings, CS329H (7)
 
-Textbook and course readings the paper cites. Lecture mapping is in `docs/course-connections.md`.
+Textbook and course readings the paper cites. The lecture mapping is archived in `runs/archive-docs-2026-11-22/course-connections.md` (git-ignored).
 
 - `kveton2025active`: Kveton et al. 2025, *Active Learning for Direct Preference Optimization* (arXiv 2025). Source of the textbook's Active DPO (§2.20); cite it directly for the algorithm and bound.
 - `truong2025machine`: Truong et al. 2025, *Machine Learning from Human Preferences* (book, 2025). The course textbook: DPO as BT MLE (§1.2, §3.7.5), Fisher information p(1-p) (§2.4.2.2, §2.21), selector error (§2.17), BALD (§2.19), Active DPO (§2.20), no ties in BT (§1.4). §1.2 and §2.17, the two sections the submitted plan cites, were re-checked on mlhp.stanford.edu on 2026-11-04; the others were not.
@@ -382,4 +382,4 @@ Metadata for every other entry was fetched on 2026-10-06 from the arXiv API, ACL
 - `zhang2026quality`: title, author, venue and sample size now checked against the ICML 2026 workshop page (icml.cc/virtual/2026/poster/75658) on 2026-10-27; the OpenReview record still could not be fetched.
 - `openai2025introducing`: *Introducing GPT-4.1 in the API*. The page refuses scripted access; model id gpt-4.1-2025-04-14.
 
-Other caveats: entries marked "to appear" are accepted papers whose proceedings are not out yet (venue from the conference listing or the authors' arXiv comment). `chen2025compo` cites the NeurIPS 2025 paper; the 2026 extension is arXiv 2609.19144. The three arXiv ids in the textbook errata table of `docs/course-connections.md` (2202.02950, 2404.10271, 2404.16412) are corrections to the textbook, not citations, and are not in the bib.
+Other caveats: entries marked "to appear" are accepted papers whose proceedings are not out yet (venue from the conference listing or the authors' arXiv comment). `chen2025compo` cites the NeurIPS 2025 paper; the 2026 extension is arXiv 2609.19144. The three arXiv ids in the textbook errata table of the archived `course-connections.md` (2202.02950, 2404.10271, 2404.16412) are corrections to the textbook, not citations, and are not in the bib.

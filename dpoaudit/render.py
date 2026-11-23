@@ -1,4 +1,4 @@
-"""Frozen judge templates, request rendering and request identity (protocol §4, §5).
+"""Frozen judge templates, request rendering and request identity (protocol v1.2 §4, §5).
 
 Rendering rules (§4):
 - One regex pass fills each placeholder exactly once; no ``str.format`` and no Jinja, so content
@@ -158,7 +158,7 @@ def request_key(run_id: str, replicate: int, judge: str, payload_sha: str, item_
 
 # ------------------------------------------------------------------------------- request bodies
 def request_body(judge: str, system: str, user: str) -> dict:
-    """The exact API body for one call (no keys, no headers). Spec: protocol §5 + providers §7."""
+    """The exact API body for one call (no keys, no headers). Spec: protocol v1.2 §5 + docs/providers.md v1.2 §7."""
     c = constants.load()
     spec = c["judges"][judge]
     max_tokens = c["max_tokens"]

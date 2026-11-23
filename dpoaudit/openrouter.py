@@ -1,4 +1,4 @@
-"""Pinned OpenRouter calls with a spending ledger and a raw log (protocol §5; docs/providers.md §3–§5).
+"""Pinned OpenRouter calls with a spending ledger and a raw log (protocol v1.2 §5; docs/providers.md v1.2 §3–§5).
 
 This is the shared successor of the ``Ledger`` and ``Caller`` classes in Experiment 1's archived runner
 (``experiment_01_judge_panel/run_panel.py``, left unchanged). What it adds:
@@ -11,7 +11,7 @@ This is the shared successor of the ``Ledger`` and ``Caller`` classes in Experim
 - a response from any provider or model other than the pin halts the run (code HALT), as do spend-limit
   and authorisation errors;
 - resume by request key: a request with a final, content-coded record is never sent again (no content
-  retries, protocol §4).
+  retries, protocol v1.2 §4).
 
 Nothing here sends a request unless ``OpenRouterCaller`` is built with ``spend_ok=True``; the API key is
 read only inside that constructor and is never printed or written.
@@ -73,7 +73,7 @@ class JudgePin:
         endpoint: The single OpenRouter endpoint tag allowed in ``provider.only``.
         returned_provider: Provider name the response must report.
         returned_models: Model strings the response may report.
-        family: Model family, for self-preference tags (protocol §2.4).
+        family: Model family, for self-preference tags (protocol v1.2 §2.4).
         price_prompt: USD per million prompt tokens at the pinned endpoint.
         price_completion: USD per million completion tokens (also reasoning tokens) at the endpoint.
         max_tokens: Output-token limit sent with every request.
@@ -138,7 +138,7 @@ def load_pins(config: dict | None = None) -> dict[str, JudgePin]:
 
 
 def provider_block(pin: JudgePin) -> dict:
-    """OpenRouter ``provider`` object that allows exactly the pinned endpoint (protocol §5)."""
+    """OpenRouter ``provider`` object that allows exactly the pinned endpoint (protocol v1.2 §5)."""
     block: dict[str, Any] = {
         "only": [pin.endpoint],
         "allow_fallbacks": False,
@@ -187,7 +187,7 @@ def body_text_bytes(body: dict) -> int:
 
 
 def fee() -> float:
-    """OpenRouter's credit fee, applied per call as a conservative stand-in (protocol §7)."""
+    """OpenRouter's credit fee, applied per call as a conservative stand-in (protocol v1.2 §7)."""
     return float(constants.load()["panel_v2_judges"]["openrouter_fee"])
 
 
@@ -373,7 +373,7 @@ def check_served(pin: JudgePin, returned_provider: str | None, returned_model: s
 
 
 def first_token_logprobs(choice: dict) -> dict:
-    """Greedy check and A-vs-B margin from the first generated token's logprobs (protocol §3.1, §5).
+    """Greedy check and A-vs-B margin from the first generated token's logprobs (protocol v1.2 §3.1, §5).
 
     Returns:
         ``{"first_token", "greedy", "margin_ab"}``; values are None when no logprobs came back.
@@ -445,7 +445,7 @@ def interpret(pin: JudgePin, status: int | None, data: Any, transport_error: str
     api_error = out["error"] if (status != 200 or out["text"] is None) and not halt else None
     p = parse.parse_v1(out["text"], kind="pairwise", stop_reason=out["finish_reason"], api_error=api_error, halt=halt)
     if p.valid and out["finish_reason"] == "length":
-        # protocol §3.1: truncated output is INVALID even if a letter came first
+        # protocol v1.2 §3.1: truncated output is INVALID even if a letter came first
         p = parse.Parsed(parse.INVALID, None, "finish_reason=length")
     out["parse_code"], out["verdict"], out["parse_detail"] = p.code, p.verdict, p.detail
     return out
@@ -508,7 +508,7 @@ def send_one(
 ) -> dict | None:
     """Send one request with the ledger guard; log every attempt. None if the ledger refused it.
 
-    Transport errors and retryable HTTP statuses are retried up to ``max_attempts`` (protocol §5);
+    Transport errors and retryable HTTP statuses are retried up to ``max_attempts`` (protocol v1.2 §5);
     content is never retried. A timeout keeps its full reservation as spent; an HTTP error costs nothing.
     """
     body = req["body"]

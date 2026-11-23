@@ -49,7 +49,7 @@ def test_position_flip():
 
 
 def test_wilson_reproduces_protocol_planning_intervals():
-    # protocol §2.6 [V]: R_H 20/200, CC 0.80 n=100, HS3 0.75 n=150 (k=113), u0 0.05 n=100, PF 0.15 n=200
+    # protocol v1.2 §2.6 [V]: R_H 20/200, CC 0.80 n=100, HS3 0.75 n=150 (k=113), u0 0.05 n=100, PF 0.15 n=200
     for (k, n), (lo, hi) in {
         (20, 200): (0.066, 0.149),
         (80, 100): (0.711, 0.867),
@@ -69,7 +69,7 @@ def test_newcombe_reproduces_protocol():
 def test_k3_threshold_and_zones():
     t = F.k3_nontie_threshold()
     assert t == Fraction(8, 100) / Fraction(7783, 10000) and round(float(t), 4) == 0.1028
-    # protocol §6: at n=200, x >= 29 likely pass, x <= 12 likely fail, otherwise undetermined
+    # protocol v1.2 §6: at n=200, x >= 29 likely pass, x <= 12 likely fail, otherwise undetermined
     assert F.wilson_zone(29, 200, t, ">=") == F.PASS
     assert F.wilson_zone(28, 200, t, ">=") == F.UNDETERMINED
     assert F.wilson_zone(13, 200, t, ">=") == F.UNDETERMINED
