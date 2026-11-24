@@ -9,8 +9,8 @@ import subsets
 
 @pytest.fixture(scope="module")
 def fake_table():
-    fr, regime = _fake()
-    return subsets.build(fr, regime, _cfg(len(fr)))
+    pairs, regime = _fake()
+    return subsets.build(pairs, regime, _cfg(len(pairs)))
 
 
 def _swap(t, col, take_out, put_in):
@@ -80,21 +80,21 @@ def test_check_catches_a_broken_table(fake_table, breaker, message):
     t = fake_table.copy()
     breaker(t)
     with pytest.raises(AssertionError, match=message):
-        subsets.check(t, _cfg(201), n_frame=201, h50=100)
+        subsets.check(t, _cfg(201), n_pairs=201, h50=100)
 
 
-def test_check_catches_wrong_frame_size(fake_table):
-    with pytest.raises(AssertionError, match="frame should have"):
-        subsets.check(fake_table, _cfg(201), n_frame=202, h50=100)
+def test_check_catches_wrong_pair_count(fake_table):
+    with pytest.raises(AssertionError, match="table has 201 rows, expected 202"):
+        subsets.check(fake_table, _cfg(201), n_pairs=202, h50=100)
 
 
 def test_check_stops_when_rounding_up_overshoots():
     """Easy-Len-50 rounds up in each group, so it has exactly ``size`` pairs only if one group is odd (N odd).
 
-    The real frame has one odd group (6,067). With 203 fake pairs, three of the ten groups are odd and the arm would
+    The real pairs have one odd group (6,067). With 203 fake pairs, three of the ten groups are odd and the arm would
     get 103 pairs instead of 102: the build must stop, not hand out a subset of the wrong size.
     """
-    fr, regime = _fake(203)
-    t = subsets.build(fr, regime, _cfg(203))
+    pairs, regime = _fake(203)
+    t = subsets.build(pairs, regime, _cfg(203))
     with pytest.raises(AssertionError, match="easylen50 has 103 pairs, expected 102"):
-        subsets.check(t, _cfg(203), n_frame=203, h50=101)
+        subsets.check(t, _cfg(203), n_pairs=203, h50=101)

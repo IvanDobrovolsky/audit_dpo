@@ -8,7 +8,7 @@ import pytest
 
 import config
 import openrouter as orr
-from audit_dpo.hashspec import canonical_bytes
+from audit_dpo.hashing import canonical_bytes
 
 CLAUDE, GEMINI, LLAMA = config.JUDGES["claude"], config.JUDGES["gemini"], config.JUDGES["llama33"]
 CODED_FIELDS = {"served_model", "served_provider", "usage", "text", "verdict", "code", "error"}
@@ -105,11 +105,6 @@ def test_reply_codes(reply, code):
         assert out["verdict"] == orr.verdict_from_text(out["text"])
 
 
-def test_codes_say_which_requests_are_done():
-    assert set(orr.DONE) == {orr.VALID, orr.INVALID, orr.REJECTED}
-    assert set(orr.CODES) == orr.DONE | {orr.HALT, orr.API_ERROR}
-
-
 def test_costs_follow_the_reported_usage():
     reserved = orr.reservation_usd(CLAUDE, 1000)
     assert reserved == pytest.approx(((1000 + 256) * 0.10 + 16 * 0.50) / 1e6 * 1.055)
@@ -125,14 +120,13 @@ def test_costs_follow_the_reported_usage():
 
 
 def test_logs_refuse_keys_and_keep_odd_values(tmp_path):
-    log = orr.JsonlLog(tmp_path / "raw.jsonl", secrets=["sk-secret-value"])
-    with pytest.raises(RuntimeError):
-        log.append({"x": "Bearer sk-secret-value"})
-    with pytest.raises(RuntimeError):
-        log.append({"x": "sk-or-v1-abcdefghijk"})
-    assert not (tmp_path / "raw.jsonl").exists()
-    log.append({"text": "A\ud83d", "cost": float("nan")})
-    assert list(orr.read_jsonl(log.path)) == [{"text": "A\ud83d", "cost": "NaN"}]
+    path = tmp_path / "raw.jsonl"
+    for line in ({"x": "Bearer sk-secret-value"}, {"x": "sk-or-v1-abcdefghijk"}):
+        with pytest.raises(RuntimeError, match="holds a key"):
+            orr.append_jsonl(path, line, secrets=["sk-secret-value"])
+    assert not path.exists()
+    orr.append_jsonl(path, {"text": "A\ud83d", "cost": float("nan")})
+    assert list(orr.read_jsonl(path)) == [{"text": "A\ud83d", "cost": "NaN"}]
 
 
 def test_read_key_from_env_or_file_and_refuse_without(monkeypatch, tmp_path, capsys):

@@ -1,4 +1,4 @@
-"""Experiment 1 end to end on a synthetic frame, with a fake judge; conftest.py blocks the network.
+"""Experiment 1 end to end on synthetic ranked pairs, with a fake judge; conftest.py blocks the network.
 
 build_requests -> send_requests (two approval files, a kill and a resume) -> draw_audit -> filled label files ->
 score_census -> wording_check -> score_audit.
@@ -6,11 +6,10 @@ score_census -> wording_check -> score_audit.
 
 import csv
 import json
-from types import SimpleNamespace
 
 import pandas as pd
 import pytest
-from test_build_requests import CLEAN_GIT, make_items
+from test_build_requests import CLEAN_GIT
 from test_send_requests import approve
 from test_wording_check import REWORDINGS
 
@@ -24,17 +23,17 @@ import score_audit
 import score_census
 import send_requests
 import wording_check
-from audit_dpo import frame, pipeline
+from audit_dpo import provenance, ultrafeedback
 
-# By frame rank: E20 is ranks 0-19, the middle 20-49, H50 50-99.
+# By rank: E20 is ranks 0-19, the middle 20-49, H50 50-99.
 H50_KINDS = ["rev"] * 12 + ["tie_rev"] * 3 + ["conf"] * 20 + ["pos"] * 10 + ["mute"] * 5
 KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS
 N_CENSUS = 70 * 6
 KEY = "sk-or-v1-testkeynotreal0000"
 
 
-def make_frame():
-    """Return a 100-pair frame; the better answer holds [[good]], in UF-rejected for "rev" and "tie_rev" pairs."""
+def make_pairs():
+    """Return 100 ranked pairs; the better answer holds [[good]], in UF-rejected for "rev" and "tie_rev" pairs."""
     rows = []
     for i, kind in enumerate(KINDS):
         good, bad = f"answer {i} [[good]]", f"answer {i} weak " + "y" * (i % 9)
@@ -48,9 +47,9 @@ def make_frame():
     uf = pd.DataFrame(rows).assign(uf_row=range(len(rows)), identical_text=False)
     uf["lc"], uf["lr"] = uf.chosen_text.str.len(), uf.rejected_text.str.len()
     sel = pd.DataFrame({"prompt_id": uf.prompt_id, "learning_order": [f"0.{100 + i}1" for i in range(len(uf))]})
-    expected = {"n_rows_raw": 100, "n_duplicated_ids": 0, "n_duplicated_rows": 0, "n_frame": 100}
+    expected = {"n_rows_raw": 100, "n_duplicated_ids": 0, "n_duplicated_rows": 0, "n_pairs": 100}
     expected |= {"n_missing_from_selector": 0, "e20": 20, "h50": 50, "strata_expected": {}}
-    return frame.build_frame(uf, frame.load_selector_df(sel), expected).frame
+    return ultrafeedback.rank_pairs(uf, sel, expected)[0]
 
 
 def slot(user, letter):
@@ -78,20 +77,17 @@ def fake_judge(posts, kill_at):
 
 @pytest.fixture
 def study(tmp_path, monkeypatch):
-    """Send everything to tmp_path, serve the synthetic frame and the fake judge; return the posts and the kill point."""
+    """Send everything to tmp_path, serve the synthetic pairs and the fake judge; return the posts and the kill point."""
     settings = {"RUNS": tmp_path / "runs", "RESULTS": tmp_path / "results", "REWORDINGS": REWORDINGS}
     settings |= {"N_FLIP_CHECK": 6, "N_ACTIVE": 8, "BOOTSTRAP_REPLICATES": 20}
     for name, value in settings.items():
         monkeypatch.setattr(config, name, value)
-    fr = make_frame()
-    monkeypatch.setattr(pipeline, "load_frame", lambda: (SimpleNamespace(frame=fr), {}))
-    monkeypatch.setattr(pipeline, "git_state", lambda files=(): CLEAN_GIT)
-    monkeypatch.setattr(build_requests, "census_items", make_items)
-    monkeypatch.setattr(score_census, "uf_score_gaps", lambda: pd.Series(fr.gap.to_numpy(), index=fr.prompt_id))
+    pairs = make_pairs()
+    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (pairs, {}))
+    monkeypatch.setattr(provenance, "git_state", lambda files=(): CLEAN_GIT)
     posts, kill_at = [], [None]
     monkeypatch.setattr(openrouter, "read_key", lambda: KEY)
     monkeypatch.setattr(openrouter, "http_transport", lambda key: fake_judge(posts, kill_at))
-    monkeypatch.setattr(send_requests, "credits_fetch", lambda key: lambda: {})
     return posts, kill_at
 
 
@@ -123,10 +119,10 @@ def label_sheets(audit_dir):
             writer.writerows(rows)
 
 
-def check_census_results(fr):
+def check_census_results(pairs):
     """Check the flip list and the Q1 counts against the pair kinds."""
     flips = pd.read_csv(config.RESULTS / "flips.csv", dtype={"prompt_id": str})
-    h50 = fr[fr.slice == "H50"]
+    h50 = pairs[pairs.slice == "H50"]
     assert sorted(flips.prompt_id) == sorted(h50.prompt_id[[k.endswith("rev") for k in H50_KINDS]])
     q1 = json.loads((config.RESULTS / "q1.json").read_text())
     assert q1["census"]["complete"] and q1["census"]["requests"] == N_CENSUS
@@ -145,7 +141,7 @@ def test_experiment_1_end_to_end(study, capsys):
     audit_dir = config.RUNS / config.AUDIT_RUN
     label_sheets(audit_dir)
     score_census.main()
-    check_census_results(make_frame())
+    check_census_results(make_pairs())
     assert wording_check.main() == 0
     approve(config.RUNS / config.WORDING_RUN)
     assert wording_check.main() == 0

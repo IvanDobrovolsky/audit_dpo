@@ -1,14 +1,12 @@
-"""Tests of wording_check.py on a synthetic census and audit, with a fake transport and no network."""
+"""Tests of wording_check.py on a synthetic census and audit, with a fake transport; conftest.py blocks the network."""
 
 import json
 import re
-import socket
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from test_build_requests import CLEAN_GIT
-from test_draw_audit import H50_PLAN, frame_of, letter, make_census, verdict
+from test_draw_audit import H50_PLAN, letter, make_census, ranked_pairs_of, verdict
 from test_score_audit import fill
 from test_send_requests import approve
 
@@ -17,9 +15,8 @@ import census_verdicts
 import config
 import draw_audit
 import openrouter
-import send_requests
 import wording_check as wc
-from audit_dpo import pipeline
+from audit_dpo import provenance, ultrafeedback
 
 REWORDINGS = {
     "plain": "Instruction:\n{{INSTRUCTION}}\n\n<response_A>\n{{RESPONSE_A}}\n</response_A>\n\n<response_B>\n"
@@ -27,10 +24,6 @@ REWORDINGS = {
     "slot": "<instruction>\n{{INSTRUCTION}}\n</instruction>\n<response_A>\n{{RESPONSE_A}}\n</response_A>\n"
     "<response_B>\n{{RESPONSE_B}}\n</response_B>\nThe better response, A or B?",
 }
-
-
-def no_network(*args):
-    raise AssertionError("a test opened a network connection")
 
 
 def judge_by_kind(posts):
@@ -57,19 +50,17 @@ def judge_by_kind(posts):
 @pytest.fixture
 def audit(tmp_path, monkeypatch):
     """Draw a small audit from a synthetic census, with the rewordings set and the judges faked; return the posts."""
-    monkeypatch.setattr(socket.socket, "connect", no_network)
     for name, value in [("RUNS", tmp_path / "runs"), ("RESULTS", tmp_path / "results"), ("REWORDINGS", REWORDINGS)]:
         monkeypatch.setattr(config, name, value)
     monkeypatch.setattr(config, "N_FLIP_CHECK", 10)
     monkeypatch.setattr(config, "N_ACTIVE", 10)
     texts = make_census(config.RUNS)
-    monkeypatch.setattr(pipeline, "load_frame", lambda: (SimpleNamespace(frame=frame_of(texts)), {}))
-    monkeypatch.setattr(pipeline, "git_state", lambda files=(): CLEAN_GIT)
+    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (ranked_pairs_of(texts), {}))
+    monkeypatch.setattr(provenance, "git_state", lambda files=(): CLEAN_GIT)
     draw_audit.main()
     posts = []
     monkeypatch.setattr(openrouter, "read_key", lambda: "sk-or-v1-testkeynotreal0000")
     monkeypatch.setattr(openrouter, "http_transport", lambda key: judge_by_kind(posts))
-    monkeypatch.setattr(send_requests, "credits_fetch", lambda key: lambda: {})
     return posts
 
 

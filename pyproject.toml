@@ -9,7 +9,6 @@ dependencies = [
     "numpy",
     "pandas",
     "pyarrow",
-    "pyyaml",
     "scipy",
     "statsmodels",
 ]

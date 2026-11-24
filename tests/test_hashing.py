@@ -3,7 +3,7 @@ import gzip
 import numpy as np
 import pytest
 
-from audit_dpo.hashspec import canonical_bytes, hash_rows, iter_jsonl, load_jsonl_line
+from audit_dpo.hashing import canonical_bytes, hash_rows, iter_jsonl, load_jsonl_line
 
 ROWS = [
     {"b": 1, "a": "é", "s": 7.50},

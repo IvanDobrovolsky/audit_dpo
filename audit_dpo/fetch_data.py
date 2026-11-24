@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from huggingface_hub import hf_hub_download
 
 from audit_dpo import constants
-from audit_dpo.hashspec import file_sha256
+from audit_dpo.hashing import file_sha256
 
 
 def fetch(name: str, pin: Mapping[str, str]) -> None:
@@ -30,7 +30,7 @@ def fetch(name: str, pin: Mapping[str, str]) -> None:
             with urllib.request.urlopen(url, timeout=120) as r, open(dest, "wb") as f:
                 shutil.copyfileobj(r, f)
         if file_sha256(dest) != pin["sha256"]:
-            sys.exit(f"[FAIL] {name}: SHA-256 does not match the pin in audit_dpo/constants.yaml")
+            sys.exit(f"[FAIL] {name}: SHA-256 does not match the pin in audit_dpo/constants.py")
         print(f"[ok] {name}: downloaded")
     if "local_fallback" in pin:
         fallback = constants.repo_path(pin["local_fallback"])
@@ -39,8 +39,8 @@ def fetch(name: str, pin: Mapping[str, str]) -> None:
 
 
 def main() -> None:
-    """Fetch every input pinned in ``constants.yaml``."""
-    for name, pin in constants.load()["inputs"].items():
+    """Fetch every input pinned in ``constants.INPUTS``."""
+    for name, pin in constants.INPUTS.items():
         fetch(name, pin)
 
 

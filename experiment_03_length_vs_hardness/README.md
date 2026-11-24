@@ -23,8 +23,7 @@ The split into task prompts (FLAN, FalseQA) and chat prompts comes from the six 
 
 ## Training subsets
 
-`build_subsets.py` builds four training subsets, 30,340 pairs each (rules in `subsets.py`, settings in `config.yaml`
-under `length_subsets`):
+`build_subsets.py` builds four training subsets, 30,340 pairs each (rules in `subsets.py`, settings in `config.py`):
 - **Easy-50:** Selective DPO's kept half.
 - **Rand-50:** a random half.
 - **Len-50:** a random half with Easy-50's length mix.

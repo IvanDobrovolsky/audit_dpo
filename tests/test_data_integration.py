@@ -2,22 +2,26 @@
 
 import pytest
 
-from audit_dpo import constants, frame
+from audit_dpo import constants, ultrafeedback
 
-C = constants.load()
-UF = constants.repo_path(C["inputs"]["uf_binarized"]["local"])
-SEL = constants.repo_path(C["inputs"]["selector"]["local"])
+UF = constants.repo_path(constants.INPUTS["uf_binarized"]["local"])
+SEL = constants.repo_path(constants.INPUTS["selector"]["local"])
 needs_data = pytest.mark.skipif(not (UF.exists() and SEL.exists()), reason="pinned data not present")
 
 
 @pytest.fixture(scope="module")
-def fr():
-    return frame.build_frame(frame.load_uf(UF), frame.load_selector(SEL))
+def ranked():
+    return ultrafeedback.load_ranked_pairs()
 
 
 @needs_data
-def test_frame_counts(fr):
-    f = fr.frame
-    assert len(f) == 60679 and f.in_h50.sum() == 30339 and (f.slice == "E20").sum() == 12135
-    assert fr.checks["strata"] == C["frame"]["strata_expected"]
-    assert fr.checks["missing_all_identical_text"] and fr.checks["string_order_equals_decimal_order"]
+def test_pair_counts(ranked):
+    pairs, checks = ranked
+    assert len(pairs) == 60679 and pairs.in_h50.sum() == 30339 and (pairs.slice == "E20").sum() == 12135
+    assert (
+        checks["inputs"]["uf_binarized"]["matches_pin"]
+        and checks["selector"]["sha256"] == constants.INPUTS["selector"]["sha256"]
+    )
+    pair_checks = checks["pair_checks"]
+    assert pair_checks["strata"] == constants.PAIR_COUNTS["strata_expected"]
+    assert pair_checks["missing_all_identical_text"] and pair_checks["string_order_equals_decimal_order"]

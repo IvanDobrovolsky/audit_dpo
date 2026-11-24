@@ -8,7 +8,7 @@ import pytest
 
 import audit_labels as G
 import config
-from audit_dpo.hashspec import file_sha256
+from audit_dpo.hashing import file_sha256
 
 IDS = ["x1", "x2", "x3"]
 
@@ -49,9 +49,9 @@ def census(tmp_path):
 def test_a_whole_audit_passes_and_returns_its_labels(census):
     audit = census.parent / config.AUDIT_RUN
     write_labelled_audit(audit, census, {"wen": "\ufeffid,label\r\nx3,B\r\nx1,A\r\nx2,B\r\n"})
-    got = G.read_labelled_audit(audit, census)
-    assert list(got.key.id) == IDS and set(got.labels) == set(config.AUTHORS)
-    assert got.labels["wen"] == {"x1": "A", "x2": "B", "x3": "B"} and got.manifest["kind"] == "audit"
+    m, key, labels = G.read_labelled_audit(audit, census)
+    assert list(key.id) == IDS and set(labels) == set(config.AUTHORS) and m["kind"] == "audit"
+    assert labels["wen"] == {"x1": "A", "x2": "B", "x3": "B"}
 
 
 def test_refuses_an_audit_not_drawn_or_not_drawn_from_this_census(census):

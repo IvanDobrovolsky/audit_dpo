@@ -1,9 +1,7 @@
-"""Wording check: the audit pairs under the rewordings in config.REWORDINGS. PAID: it sends requests.
+"""Wording check (PAID): the audit pairs under config.REWORDINGS; it reports only and never changes a flip.
 
-Run: nice .venv/bin/python -B experiment_01_judge_panel/wording_check.py
-Each run takes the next step. With no runs/<config.WORDING_RUN>/ it builds the run (no API call). Then it sends the
-open requests under the run's newest approvals/NN.json. Once every request has a final answer, it writes
-results/wording.json. It never changes a flip.
+Each run takes the next step: build runs/<config.WORDING_RUN>/ (no API call), send its open requests under the newest
+approvals/NN.json, and once none is open write results/wording.json.
 """
 
 from __future__ import annotations
@@ -24,8 +22,8 @@ import config
 import score_audit
 import score_census
 import send_requests
-from audit_dpo import pipeline
-from audit_dpo.hashspec import JSON, file_sha256
+from audit_dpo import ultrafeedback
+from audit_dpo.hashing import JSON, file_sha256
 
 CODE_FILE = "experiment_01_judge_panel/wording_check.py"
 RESULT = "wording.json"
@@ -38,11 +36,7 @@ CODING = (
 
 
 def rewording_names() -> list[str]:
-    """Return the rewording names, sorted.
-
-    Raises:
-        ValueError: If config.REWORDINGS has fewer than two.
-    """
+    """Return the rewording names, sorted; raise ValueError if config.REWORDINGS has fewer than two."""
     if len(config.REWORDINGS) < 2:
         raise ValueError("config.REWORDINGS needs the two rewordings the team approved; it has fewer")
     return sorted(config.REWORDINGS)
@@ -51,42 +45,26 @@ def rewording_names() -> list[str]:
 def author_majority(audit_dir: Path) -> tuple[Path, pd.Series]:
     """Return the census folder and the author majority (C or R) by item_key, once the audit passes the gate."""
     census_dir = config.RUNS / config.CENSUS_RUN
-    audit = audit_labels.read_labelled_audit(audit_dir, census_dir)
-    majority = score_audit.author_codes(audit.key, audit.labels).majority
-    return census_dir, pd.Series(majority.to_numpy(), index=audit.key.item_key.to_numpy()).sort_index()
-
-
-def audit_items(census_dir: Path, item_keys: Sequence[str]) -> pd.DataFrame:
-    """Return the census items of the audit pairs, in rank order.
-
-    Raises:
-        ValueError: If a pair is not in the census.
-    """
-    items = census_verdicts.load_items(census_dir)
-    out = items[items.item_key.isin(set(item_keys))]
-    if len(out) != len(set(item_keys)):
-        raise ValueError("the audit key names pairs that are not in the census items")
-    return out.sort_values("rank").reset_index(drop=True)
+    _, key, labels = audit_labels.read_labelled_audit(audit_dir, census_dir)
+    majority = score_audit.author_codes(key, labels).majority
+    return census_dir, pd.Series(majority.to_numpy(), index=key.item_key.to_numpy()).sort_index()
 
 
 def build_wording_run(wording_dir: Path, audit_dir: Path) -> dict[str, JSON]:
     """Build the wording run on the audit pairs, one job per pair and rewording, and return its manifest."""
     names = rewording_names()
     census_dir, majority = author_majority(audit_dir)
-    items = audit_items(census_dir, majority.index)
-    fr, _ = pipeline.load_frame()
-    texts = build_requests.texts_for(fr.frame, items.item_key)
+    items = census_verdicts.load_items(census_dir)
+    items = items[items.item_key.isin(majority.index)].sort_values("rank").reset_index(drop=True)
+    pairs, _ = ultrafeedback.load_ranked_pairs()
+    texts = build_requests.texts_for(pairs, items.item_key)
     rows = build_requests.request_rows(wording_dir.name, [(k, p) for k in items.item_key for p in names], texts)
     code_files = (*build_requests.SEND_CODE, CODE_FILE)
     return build_requests.write_run(wording_dir, "wording", items, rows, texts, code_files=code_files)
 
 
 def read_wording_manifest(wording_dir: Path) -> dict[str, JSON]:
-    """Return the manifest of a whole wording run of the current rewordings.
-
-    Raises:
-        ValueError: If the folder is partly built, changed since the build or built for other rewordings.
-    """
+    """Return the manifest of a whole, unchanged wording run of the current rewordings; else raise ValueError."""
     try:
         m = json.loads((wording_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -100,15 +78,12 @@ def read_wording_manifest(wording_dir: Path) -> dict[str, JSON]:
     return m
 
 
-def prompt_verdicts(
-    census_dir: Path, wording_dir: Path, names: Sequence[str], keys: list[str]
-) -> dict[str, np.ndarray]:
+def prompt_verdicts(census_dir: Path, wording_dir: Path, keys: Sequence[str]) -> dict[str, np.ndarray]:
     """Return each prompt's verdict codes on the audit pairs (pairs x judge-order runs), the census prompt first."""
-    runs = {"main": (census_dir, "main"), **{p: (wording_dir, p) for p in names}}
+    runs = {"main": census_dir} | dict.fromkeys(rewording_names(), wording_dir)
     columns = census_verdicts.VERDICT_COLUMNS
     return {
-        p: census_verdicts.load_pairs(d, prompt).set_index("item_key").loc[keys, columns].to_numpy()
-        for p, (d, prompt) in runs.items()
+        p: census_verdicts.load_pairs(d, p).set_index("item_key").loc[keys, columns].to_numpy() for p, d in runs.items()
     }
 
 
@@ -122,7 +97,7 @@ def alpha_across_prompts(verdicts: dict[str, np.ndarray]) -> dict[str, JSON]:
     stacked = np.stack(list(verdicts.values()), axis=-1)
     parts = {"all": stacked} | {j: stacked[:, judge_columns(j), :] for j in config.JUDGES}
     return {
-        name: agreement.krippendorff_alpha_nominal(agreement.count_matrix(a.reshape(-1, len(verdicts)).tolist(), CODES))
+        name: agreement.krippendorff_alpha_nominal(agreement.count_matrix(a.reshape(-1, len(verdicts)), CODES))
         for name, a in parts.items()
     }
 
@@ -137,16 +112,15 @@ def majority_agreement(verdicts: dict[str, np.ndarray], majority: np.ndarray) ->
     return out
 
 
-def score_wording_run(wording_dir: Path, audit_dir: Path) -> dict[str, JSON]:
+def score_wording_run(wording_dir: Path, audit_dir: Path, m: dict[str, JSON]) -> dict[str, JSON]:
     """Return the wording report: alpha across prompts and each prompt's agreement with the author majority."""
-    m = read_wording_manifest(wording_dir)
     census_dir, majority = author_majority(audit_dir)
-    verdicts = prompt_verdicts(census_dir, wording_dir, rewording_names(), majority.index.tolist())
+    verdicts = prompt_verdicts(census_dir, wording_dir, majority.index.tolist())
     return {
         "wording_run_id": wording_dir.name,
         "census_run_id": census_dir.name,
         "audit_run_id": audit_dir.name,
-        "prompt_sha256": {"main": config.PROMPT_SHA256, **m["prompt_sha256"]},
+        "prompt_sha256": {"main": build_requests.sha256_text(config.PROMPT), **m["prompt_sha256"]},
         "pairs": len(majority),
         "coding": CODING,
         "alpha_across_prompts": alpha_across_prompts(verdicts),
@@ -156,11 +130,10 @@ def score_wording_run(wording_dir: Path, audit_dir: Path) -> dict[str, JSON]:
 
 def run_next_step(wording_dir: Path, audit_dir: Path) -> int:
     """Build the run if it does not exist, else send its open requests, then score it once none is open."""
-    rewording_names()
     if not wording_dir.exists():
         print(build_requests.describe(build_wording_run(wording_dir, audit_dir), wording_dir))
         return 0
-    read_wording_manifest(wording_dir)
+    m = read_wording_manifest(wording_dir)
     if census_verdicts.open_request_count(wording_dir):
         code = send_requests.run_paid(wording_dir)
         left = census_verdicts.open_request_count(wording_dir)
@@ -168,7 +141,7 @@ def run_next_step(wording_dir: Path, audit_dir: Path) -> int:
             print(f"wording_check: {left} requests still open; add an approval file and run again")
             return code
     config.RESULTS.mkdir(parents=True, exist_ok=True)
-    score_census.write_result(config.RESULTS / RESULT, score_wording_run(wording_dir, audit_dir))
+    score_census.write_result(config.RESULTS / RESULT, score_wording_run(wording_dir, audit_dir, m))
     print(f"wording_check: {wording_dir.name} is complete; report in {config.RESULTS / RESULT}")
     return 0
 

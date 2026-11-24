@@ -1,16 +1,15 @@
 import csv
 import json
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from test_draw_audit import H50_PLAN, frame_of, letter, make_census
+from test_draw_audit import H50_PLAN, letter, make_census, ranked_pairs_of
 
 import config
 import draw_audit
 import score_audit
-from audit_dpo import pipeline
+from audit_dpo import ultrafeedback
 
 
 @pytest.fixture
@@ -20,7 +19,7 @@ def audit(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 50)
     texts = make_census(config.RUNS)
-    monkeypatch.setattr(pipeline, "load_frame", lambda: (SimpleNamespace(frame=frame_of(texts)), {}))
+    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (ranked_pairs_of(texts), {}))
     draw_audit.main()
     return config.RUNS / config.AUDIT_RUN
 
@@ -34,8 +33,8 @@ def side_with_the_panel(author, kind, order):
     return "A" if author == "wen" else letter("R" if kind == "rev" else "C", order)
 
 
-def fill(audit_dir, pick=side_with_the_panel, edit=None):
-    """Write each author's filled sheet to ``labels/``; ``edit(author, rows)`` may change the rows first."""
+def fill(audit_dir, pick=side_with_the_panel):
+    """Write each author's filled sheet to ``labels/``, with ``pick(author, kind, order)`` as the label."""
     key = pd.read_csv(audit_dir / "key" / "key.csv", dtype={"id": str}).set_index("id")
     (audit_dir / "labels").mkdir(exist_ok=True)
     for a in config.AUTHORS:
@@ -43,8 +42,6 @@ def fill(audit_dir, pick=side_with_the_panel, edit=None):
             rows = list(csv.DictReader(f))
         for r in rows:
             r["label"] = pick(a, kind_of(key.item_key[r["id"]]), key[f"order_{a}"][r["id"]])
-        if edit:
-            edit(a, rows)
         with open(audit_dir / "labels" / f"{a}.csv", "w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, fieldnames=draw_audit.SHEET_COLUMNS)
             w.writeheader()
@@ -90,24 +87,13 @@ def test_main_writes_byte_stable_results(audit):
     assert list(pairs.columns) == ["item_key", "part", "tie", "f", "pi", "cls", *config.AUTHORS, "majority"]
 
 
-def blank_one(author, rows):
-    if author == "keshav":
-        rows[3]["label"] = " "
-
-
 def test_refuses_missing_or_bad_labels_and_a_changed_census(audit):
+    # the gate's cases are in test_audit_labels.py; here main turns a refusal into a one-line exit and writes nothing
     with pytest.raises(SystemExit, match="not back yet"):
         score_audit.main()
-    fill(audit, edit=blank_one)
-    with pytest.raises(SystemExit, match="1 rows need a label of exactly A or B"):
+    fill(audit, pick=lambda a, kind, order: "tie")
+    with pytest.raises(SystemExit, match="exactly A or B"):
         score_audit.main()
-    fill(audit, edit=lambda a, rows: rows.append(dict(rows[0])) if a == "wen" else None)
-    with pytest.raises(SystemExit, match="missing, extra or repeated"):
-        score_audit.main()
-    for bad in ("tie", "a", " A"):
-        fill(audit, pick=lambda a, kind, order, bad=bad: bad)
-        with pytest.raises(SystemExit, match="exactly A or B"):
-            score_audit.main()
     fill(audit)
     raw = config.RUNS / config.CENSUS_RUN / "raw.jsonl"
     raw.write_text(raw.read_text() + "\n")
@@ -125,5 +111,5 @@ def test_main_says_so_and_exits_0_when_there_is_no_audit_run(tmp_path, monkeypat
 
 def test_labels_are_coded_by_each_authors_order():
     key = pd.DataFrame({"id": ["x1", "x2", "x3", "x4"], "order_ivan": ["o1", "o1", "o2", "o2"]})
-    codes = score_audit.code_labels(key, {"ivan": {"x1": "A", "x2": "B", "x3": "A", "x4": "B"}})
-    assert list(codes.ivan) == ["C", "R", "R", "C"]
+    codes = score_audit.author_codes(key, {"ivan": {"x1": "A", "x2": "B", "x3": "A", "x4": "B"}})
+    assert list(codes.ivan) == list(codes.majority) == ["C", "R", "R", "C"]

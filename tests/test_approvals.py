@@ -20,7 +20,8 @@ def test_a_valid_approval_is_accepted(run_dir):
     approve(run_dir, "01.json", cap_usd="bad")
     m = approve(run_dir, "02.json")
     a = approvals.load_approval(run_dir, approvals.check_build(run_dir), NOW)
-    assert a["file"] == "approvals/02.json" and a["cap_usd"] == 1.0 and a["approved_by"] == "test"
+    assert a["file"] == "approvals/02.json" and a["cap_usd"] == 1.0
+    assert set(a) == {"file", "sha256", "cap_usd", "expires_utc"}
     assert approvals.check_build(run_dir)["requests_sha256"] == m["requests_sha256"]
 
 
@@ -86,10 +87,3 @@ def test_a_changed_or_uncommitted_build_is_refused(run_dir, tmp_path):
         approvals.check_build(run_dir)
     with pytest.raises(SystemExit, match="build the run first"):
         approvals.check_build(tmp_path / "nothing")
-
-
-def test_code_edited_since_the_build_does_not_block_a_resume(run_dir):
-    good = json.loads((run_dir / "manifest.json").read_text())
-    edited = {p: "0" * 64 for p in good["code_sha256"]}  # every code file differs from its hash at the build
-    (run_dir / "manifest.json").write_text(json.dumps(good | {"code_sha256": edited}))
-    assert approvals.check_build(run_dir)["code_sha256"] == edited

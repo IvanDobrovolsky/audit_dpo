@@ -13,7 +13,7 @@ from typing import NoReturn
 import build_requests
 import config
 import openrouter
-from audit_dpo.hashspec import JSON, file_sha256
+from audit_dpo.hashing import JSON, file_sha256
 
 APPROVAL_NAME = re.compile(r"\d\d\.json")  # two digits, so 1.json and 01.json cannot both be in force
 
@@ -40,7 +40,7 @@ def check_build(run_dir: Path) -> dict[str, JSON]:
 def newest_approval(run_dir: Path) -> Path:
     """Return the approval file in force: the highest-numbered approvals/NN.json."""
     folder = run_dir / "approvals"
-    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    files = sorted(folder.glob("*.json"))
     misnamed = [p.name for p in files if not APPROVAL_NAME.fullmatch(p.name)]
     if misnamed:
         refuse(f"approvals/{misnamed[0]}: approval files are named 01.json, 02.json and so on")
@@ -89,5 +89,4 @@ def load_approval(run_dir: Path, manifest: Mapping[str, JSON], now: dt.datetime)
     problems = approval_problems(a, manifest, now) if isinstance(a, dict) else ["not a JSON object"]
     if problems:
         refuse(f"{name}: " + "; ".join(problems))
-    keep = {"cap_usd": float(a["cap_usd"]), "approved_by": a["approved_by"], "expires_utc": a["expires_utc"]}
-    return {"file": name, "sha256": file_sha256(path), **keep}
+    return {"file": name, "sha256": file_sha256(path), "cap_usd": float(a["cap_usd"]), "expires_utc": a["expires_utc"]}

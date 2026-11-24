@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from audit_dpo import constants, frame, uf_source
-from audit_dpo.hashspec import JSON
+from audit_dpo import constants, ultrafeedback
+from audit_dpo.hashing import JSON
 
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
@@ -39,40 +39,36 @@ def share(mask: pd.Series) -> float | None:
     return r(mask.mean()) if len(mask) else None
 
 
-def load_uf() -> pd.DataFrame:
-    """Load the UF-binarized frame with length, regime, and each Selective DPO ordering's margin and loss percentile."""
-    c = constants.load()["inputs"]
-    fr = frame.build_frame(
-        frame.load_uf(constants.repo_path(c["uf_binarized"]["local"])),
-        frame.load_selector(constants.repo_path(c["selector"]["local"])),
-    ).frame
-    fr["source"] = uf_source.sources(fr.instruction)  # stops if the raw UF files are missing
-    fr["regime"] = uf_source.regime(fr.source)
-    fr["total"] = fr.lc + fr.lr
-    fr["chosen_longer"] = np.where(fr.lc == fr.lr, np.nan, (fr.lc > fr.lr).astype(float))
+def load_pairs() -> pd.DataFrame:
+    """Return the ranked pairs with length, regime, and each Selective DPO ordering's margin and loss percentile."""
+    pairs, _ = ultrafeedback.load_ranked_pairs()
+    pairs["source"] = ultrafeedback.sources(pairs.instruction)  # stops if the raw UF files are missing
+    pairs["regime"] = ultrafeedback.regime(pairs.source)
+    pairs["total"] = pairs.lc + pairs.lr
+    pairs["chosen_longer"] = np.where(pairs.lc == pairs.lr, np.nan, (pairs.lc > pairs.lr).astype(float))
     for name, key in ORDERINGS.items():
-        sel = pd.read_csv(constants.repo_path(c[key]["local"]), usecols=["prompt_id", "learning_order"]).set_index(
-            "prompt_id"
-        )
-        loss = sel.learning_order.reindex(fr.prompt_id).to_numpy()
+        sel = pd.read_csv(
+            constants.repo_path(constants.INPUTS[key]["local"]), usecols=["prompt_id", "learning_order"]
+        ).set_index("prompt_id")
+        loss = sel.learning_order.reindex(pairs.prompt_id).to_numpy()
         p = np.exp(-loss)
-        fr[f"z_{name}"] = np.log(p / (1 - p))  # beta * margin toward the label
-        fr[f"pct_{name}"] = (
+        pairs[f"z_{name}"] = np.log(p / (1 - p))  # beta * margin toward the label
+        pairs[f"pct_{name}"] = (
             pd.Series(loss).rank(pct=True, method="first").to_numpy() * 100
         )  # 0 = easiest, 100 = hardest
-    return fr
+    return pairs
 
 
-def uf_model_hardness(fr: pd.DataFrame) -> dict[str, JSON]:
+def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JSON]:
     """Return length and chosen-longer shares by model-loss percentile bin and by length decile, per ordering."""
     out = {}
-    len_dec = pd.qcut(fr.total, 10, labels=False)
+    len_dec = pd.qcut(pairs.total, 10, labels=False)
     for name in ORDERINGS:
-        pct, z = fr[f"pct_{name}"], fr[f"z_{name}"]
+        pct, z = pairs[f"pct_{name}"], pairs[f"z_{name}"]
         hbin = np.minimum((pct // 5).astype(int), 19)  # 20 bins of 5 percentiles
         by_h = []
         for b in range(20):
-            g = fr[hbin == b]
+            g = pairs[hbin == b]
             gn = g[~g.tie]
             by_h.append(
                 {
@@ -98,8 +94,8 @@ def uf_model_hardness(fr: pd.DataFrame) -> dict[str, JSON]:
                 {
                     "decile": d + 1,
                     "n": int(m.sum()),
-                    "total_lo": int(fr.total[m].min()),
-                    "total_hi": int(fr.total[m].max()),
+                    "total_lo": int(pairs.total[m].min()),
+                    "total_hi": int(pairs.total[m].max()),
                     "band_E20": share(g <= 20),
                     "band_20_50": share((g > 20) & (g <= 50)),
                     "band_50_80": share((g > 50) & (g <= 80)),
@@ -111,15 +107,15 @@ def uf_model_hardness(fr: pd.DataFrame) -> dict[str, JSON]:
         out[name] = {
             "by_hardness": by_h,
             "by_length_decile": by_len,
-            "spearman_abs_margin_vs_total": r(spearmanr(z.abs(), fr.total).statistic),
-            "spearman_margin_vs_total": r(spearmanr(z, fr.total).statistic),
+            "spearman_abs_margin_vs_total": r(spearmanr(z.abs(), pairs.total).statistic),
+            "spearman_margin_vs_total": r(spearmanr(z, pairs.total).statistic),
         }
     return out
 
 
-def uf_label_hardness(fr: pd.DataFrame) -> list[dict[str, JSON]]:
+def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JSON]]:
     """Return length and chosen-longer shares by GPT-4's score gap, chosen minus rejected (0 = tie = hardest call)."""
-    gap = fr.score_chosen - fr.score_rejected
+    gap = pairs.score_chosen - pairs.score_rejected
     bins = [
         ("tie (0)", gap == 0),
         ("0.5", gap == 0.5),
@@ -132,7 +128,7 @@ def uf_label_hardness(fr: pd.DataFrame) -> list[dict[str, JSON]]:
     ]
     rows = []
     for lab, m in bins:
-        g = fr[m]
+        g = pairs[m]
         rows.append(
             {
                 "gap": lab,
@@ -178,12 +174,12 @@ def hs3() -> dict[str, JSON]:
 
 def main() -> None:
     """Write results/length_vs_hardness.json."""
-    fr = load_uf()
+    pairs = load_pairs()
     res = {
-        "uf_n": len(fr),
-        "uf_regime_counts": fr.regime.value_counts().to_dict(),
-        "uf_model_hardness": uf_model_hardness(fr),
-        "uf_label_hardness": uf_label_hardness(fr),
+        "uf_n": len(pairs),
+        "uf_regime_counts": pairs.regime.value_counts().to_dict(),
+        "uf_model_hardness": uf_model_hardness(pairs),
+        "uf_label_hardness": uf_label_hardness(pairs),
         "helpsteer3": hs3(),
     }
     OUT.write_text(json.dumps(res, indent=1) + "\n")

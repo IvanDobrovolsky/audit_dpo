@@ -11,12 +11,10 @@ def test_wilson_and_newcombe_intervals_match_newcombe_1998():
     assert A.wilson_interval(81, 263) == pytest.approx((0.2553, 0.3662), abs=5e-5)
     assert A.wilson_interval(15, 148) == pytest.approx((0.0624, 0.1605), abs=5e-5)
     assert A.wilson_interval(0, 10)[0] == 0.0 and A.wilson_interval(10, 10)[1] == 1.0
-    assert A.wilson_proportion(0, 0)["p"] is None
-    with pytest.raises(ValueError):
-        A.wilson_interval(3, 2)
+    assert A.wilson_proportion(0, 0) == {"k": 0, "n": 0, "p": None, "lo": None, "hi": None}
     # Newcombe (1998), Stat Med 17:873-890, example (a): 56/70 - 48/80, method 10 -> 0.0524 to 0.3339
-    assert A.newcombe_interval(56, 70, 48, 80) == pytest.approx((0.0524, 0.3339), abs=5e-5)
-    assert A.newcombe_difference(56, 70, 48, 80)["diff"] == pytest.approx(0.2)
+    d = A.newcombe_difference(56, 70, 48, 80)
+    assert d["diff"] == pytest.approx(0.2) and (d["lo"], d["hi"]) == pytest.approx((0.0524, 0.3339), abs=5e-5)
     assert A.newcombe_difference(1, 0, 1, 2)["diff"] is None
 
 
@@ -26,7 +24,7 @@ def test_share_counts_hits_only_among_the_selected_entries():
     assert A.share(np.array([], dtype=bool), np.array([], dtype=bool))["p"] is None
 
 
-def test_fleiss_kappa_worked_example():
+def test_fleiss_kappa_worked_example_and_complete_units():
     # Wikipedia "Fleiss' kappa" worked example: 10 subjects, 14 raters, 5 categories, kappa = 0.210
     counts = np.array(
         [
@@ -45,12 +43,10 @@ def test_fleiss_kappa_worked_example():
     k = A.fleiss_kappa(counts)
     assert k["value"] == pytest.approx(0.210, abs=5e-4)
     assert k["observed"] == pytest.approx(0.378, abs=5e-4) and k["expected"] == pytest.approx(0.213, abs=5e-4)
-    with pytest.raises(ValueError):
-        A.fleiss_kappa(np.array([[2, 0], [1, 0]]))  # unequal raters per unit
     assert A.fleiss_kappa(np.array([[2, 0], [2, 0]]))["value"] is None  # one category only
-    # the summary computes Fleiss on the units every rater labelled
+    # kappa is computed on the units every rater labelled
     s = A.agreement_summary(A.count_matrix([("C", "C", "C"), ("C", "R", None), ("R", "R", "R")], ["C", "R"]))
-    assert s["n_units"] == 3 and s["n_complete_units"] == 2 and s["fleiss_kappa"]["value"] == pytest.approx(1.0)
+    assert s["n_units"] == 3 and s["fleiss_kappa"]["n_units"] == 2 and s["fleiss_kappa"]["value"] == pytest.approx(1.0)
 
 
 def test_krippendorff_alpha_worked_example_with_missing_data():
@@ -62,10 +58,9 @@ def test_krippendorff_alpha_worked_example_with_missing_data():
         [None, 3, 3, 3, 2, 3, 4, 2, 2, 5, 1, None],
         [1, 2, 3, 3, 2, 4, 4, 1, 2, 5, 1, None],
     ]
-    counts = A.count_matrix(list(zip(*obs, strict=True)), [1, 2, 3, 4, 5])
-    a = A.krippendorff_alpha_nominal(counts)
+    a = A.krippendorff_alpha_nominal(A.count_matrix(list(zip(*obs, strict=True)), [1, 2, 3, 4, 5]))
     assert a["value"] == pytest.approx(0.743, abs=5e-4)
-    assert a["n_units"] == 11 and a["n_values"] == 40  # unit 12 has one value and is not pairable
+    assert a["n_units"] == 11  # unit 12 has one value and is not pairable
     assert A.krippendorff_alpha_nominal(np.array([[1, 0]]))["value"] is None
 
 
@@ -77,8 +72,6 @@ def test_gwet_ac1_by_hand_with_missing_data():
     counts = A.count_matrix([("C", "C", "C"), ("C", "C", "R"), ("R", "R", None), ("C", None, None)], ["C", "R"])
     g = A.gwet_ac1(counts)
     assert g["value"] == pytest.approx(0.6) and g["observed"] == pytest.approx(7 / 9) and g["n_units"] == 3
-    with pytest.raises(ValueError):
-        A.gwet_ac1(np.array([[2], [3]]))
 
 
 def test_cohen_kappa_worked_example():

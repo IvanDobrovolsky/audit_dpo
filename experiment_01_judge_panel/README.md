@@ -17,7 +17,7 @@ in §9. Every script takes no arguments.
 | `census_verdicts.py` | Each request's final code and its verdict recomputed from the raw text, and the pair table |
 | `draw_audit.py` | Step 3: draws Parts F and A from the complete census and writes the blinded sheets and the key |
 | `audit_labels.py` | The blinding gate (audit drawn from this census, key unchanged, every label A or B) and the labels |
-| `score_census.py` | Step 5: pair classes, Q1, judge agreement, the length baseline, splits and the flip list |
+| `score_census.py` | Step 5: pair classes, Q1, judge agreement, the length baseline and the flip list |
 | `agreement.py` | Wilson and Newcombe intervals, Fleiss' κ, Krippendorff's α, Gwet's AC1, Cohen's κ, bootstrap |
 | `wording_check.py` | Step 6 (**paid**): builds, sends and scores the two rewordings on the audit pairs |
 | `score_audit.py` | Step 7: author agreement, the TA's precision and the active PPI estimates |
@@ -42,5 +42,5 @@ in §9. Every script takes no arguments.
   three authors' label files have A or B on every row.
 - **Author audit:** Part F takes up to 50 panel-reversed H50 pairs; Part A takes 50 from all of H50, plus Part F's
   shortfall, so the audit always makes 100 draws.
-- **Stops:** every stop writes a status line to `checkpoints.jsonl` with the spend and the account balance read from
-  OpenRouter at that moment.
+- **Stops:** every stop writes a status line to `checkpoints.jsonl` with the spend from the ledger and as OpenRouter
+  reports it.

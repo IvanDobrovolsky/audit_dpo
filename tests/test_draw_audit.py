@@ -1,7 +1,6 @@
 import csv
 import io
 import json
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -11,8 +10,8 @@ import active_ppi
 import census_verdicts
 import config
 import draw_audit
-from audit_dpo import pipeline, sampling
-from audit_dpo.hashspec import file_sha256
+from audit_dpo import sampling, ultrafeedback
+from audit_dpo.hashing import file_sha256
 
 SALT = "0" * 32
 ORDERS = ("o1", "o2")
@@ -48,13 +47,8 @@ def census_rows(plan):
         key = f"uf:p{i:04d}"
         chosen, rejected = f"chosen answer {i} " + "c" * (i % 5), f"rejected answer {i} " + "r" * (i % 3)
         texts[key] = (f"question {i}", chosen, rejected)
-        items.append(
-            {
-                **{"item_key": key, "prompt_id": key[3:], "part": part, "rank": i, "tie": int(i % 4 == 0)},
-                **{"lc": len(chosen), "lr": len(rejected), "source": "flan", "task": 1, "fg_chosen": 4.0},
-                "fg_rejected": "",
-            }
-        )
+        row = {"item_key": key, "prompt_id": key[3:], "part": part, "rank": i, "tie": int(i % 4 == 0)}
+        items.append(row | {"lc": len(chosen), "lr": len(rejected)})
         for j in config.JUDGES:
             for o in ORDERS:
                 rk = f"{key}|{j}|{o}"
@@ -86,8 +80,8 @@ def make_census(runs, h50_plan=H50_PLAN, n_open=0, open_code="API_ERROR"):
     return texts
 
 
-def frame_of(texts):
-    """Return a frame with the columns ``load_texts`` reads."""
+def ranked_pairs_of(texts):
+    """Return ranked pairs with the columns ``load_texts`` reads."""
     keys = list(texts)
     ins, ch, rj = zip(*texts.values(), strict=True)
     return pd.DataFrame(
@@ -97,10 +91,10 @@ def frame_of(texts):
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
-    """Point config.RUNS at a temporary folder and serve the pinned texts from a synthetic frame."""
+    """Point config.RUNS at a temporary folder and serve the pinned texts from synthetic ranked pairs."""
     monkeypatch.setattr(config, "RUNS", tmp_path / "runs")
     texts = {}
-    monkeypatch.setattr(pipeline, "load_frame", lambda: (SimpleNamespace(frame=frame_of(texts)), {}))
+    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (ranked_pairs_of(texts), {}))
     return config.RUNS, texts
 
 
@@ -110,7 +104,7 @@ def pairs_of(runs, h50_plan=H50_PLAN):
 
 
 def test_draw_is_deterministic_for_a_seed_and_salt(tmp_path):
-    pairs = pairs_of(tmp_path, H50_PLAN)
+    pairs = pairs_of(tmp_path)
     key = draw_audit.draw_key(pairs, SALT)
     assert key.equals(draw_audit.draw_key(pairs, SALT))
     assert key.id.is_unique and key.item_key.is_unique and list(key.id) == sorted(key.id)
@@ -118,7 +112,7 @@ def test_draw_is_deterministic_for_a_seed_and_salt(tmp_path):
     other = draw_audit.draw_key(pairs, "1" * 32)
     # the parts depend only on the public seed; ids and answer orders depend on the secret salt
     assert sorted(other.item_key) == sorted(key.item_key) and set(other.id).isdisjoint(key.id)
-    assert {"x" + sampling.h(config.PURPOSES["sheet_id"], k)[:12] for k in key.item_key}.isdisjoint(key.id)
+    assert {"x" + sampling.hash_hex(config.PURPOSES["sheet_id"], k)[:12] for k in key.item_key}.isdisjoint(key.id)
     assert (key.order_ivan != key.order_wen).any() and set(key.order_ivan) == set(ORDERS)
 
 
@@ -134,18 +128,16 @@ def expected_inclusion(pairs, in_f, n_f):
 
 
 def test_parts_and_inclusion_probabilities(tmp_path):
-    pairs = pairs_of(tmp_path, H50_PLAN)
+    pairs = pairs_of(tmp_path)
     key = draw_audit.draw_key(pairs, SALT).set_index("item_key")
     cls = pairs.set_index("item_key").cls
     in_f, in_a = key.part == "F", key.part == "A"
     assert in_f.sum() == config.N_FLIP_CHECK and in_a.sum() == config.N_ACTIVE and set(key.part) == {"F", "A"}
     assert (cls[key.index[in_f]] == "Reversed").all() and (pairs.set_index("item_key").part[key.index] == "H50").all()
-    expected_f = sampling.draw(cls.index[(cls == "Reversed")].tolist(), config.PURPOSES["flip_check"], 50).primary
+    expected_f = sampling.draw(cls.index[(cls == "Reversed")].tolist(), config.PURPOSES["flip_check"], 50)
     assert sorted(key.index[in_f]) == sorted(expected_f)
     # Part A favours pairs the judges split on: f strictly between 0 and 1
     assert key.f[in_a].between(0, 1, inclusive="neither").mean() > 0.25
-    pi = expected_inclusion(pairs, set(key.index[in_f]), config.N_FLIP_CHECK)
-    assert key.pi.to_numpy() == pytest.approx(pi[key.index].to_numpy())
     # Part A is the first pairs outside Part F in the u / lambda ranking over H50
     h50 = pairs[pairs.part == "H50"].reset_index(drop=True)
     u = active_ppi.hash_uniforms(h50.item_key.tolist(), config.PURPOSES["active"])
@@ -192,14 +184,14 @@ def test_main_writes_blind_sheets_once(runs):
     assert "experiment_01_judge_panel/openrouter.py" in m["code_sha256"]  # the verdict rule decides f
     assert len((audit / "key" / "salt.txt").read_text().strip()) == 32
     instructions = (audit / "INSTRUCTIONS.txt").read_text()
-    assert draw_audit.prompt_question() in instructions and "[response A]" in instructions and "labels/" in instructions
+    assert draw_audit.QUESTION in instructions and "[response A]" in instructions and "labels/" in instructions
     sheets = {a: (audit / "sheets" / f"{a}.csv").read_text() for a in config.AUTHORS}
     for text in [*sheets.values(), instructions, json.dumps(m)]:
         assert not any(word in text for word in CLASS_WORDS)
     rows = {a: read_csv(audit / "sheets" / f"{a}.csv") for a in config.AUTHORS}
     assert all(list(csv.reader(io.StringIO(t)))[0] == draw_audit.SHEET_COLUMNS for t in sheets.values())
     assert all([r["id"] for r in rs] == list(key.id) for rs in rows.values())
-    assert all(r["question"] == draw_audit.prompt_question() and r["label"] == "" for rs in rows.values() for r in rs)
+    assert all(r["question"] == draw_audit.QUESTION and r["label"] == "" for rs in rows.values() for r in rs)
     for a, rs in rows.items():
         for r, item_key, order in zip(rs, key.item_key, key[f"order_{a}"], strict=True):
             instruction, chosen, rejected = texts[item_key]

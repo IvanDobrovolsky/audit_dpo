@@ -5,7 +5,6 @@ Run: nice .venv/bin/python -B experiment_01_judge_panel/build_requests.py
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import re
@@ -18,24 +17,21 @@ import pandas as pd
 
 import config
 import openrouter
-from audit_dpo import constants, pipeline, sampling, uf_source
-from audit_dpo.hashspec import JSON, canonical_bytes, canonical_json, file_sha256
+from audit_dpo import constants, provenance, sampling, ultrafeedback
+from audit_dpo.hashing import JSON, canonical_bytes, canonical_json, file_sha256
 
 PLACEHOLDER = re.compile(r"\{\{(INSTRUCTION|RESPONSE_A|RESPONSE_B)\}\}")
-FIELDS = ("INSTRUCTION", "RESPONSE_A", "RESPONSE_B")
+FIELDS = ["INSTRUCTION", "RESPONSE_A", "RESPONSE_B"]
 TAG = re.compile(r"</?[A-Za-z_]+>")
 ORDERS = ("o1", "o2")  # o1: UF-chosen in slot A; o2: UF-rejected in slot A
-ITEM_COLUMNS = ["item_key", "prompt_id", "part", "rank", "tie", "lc", "lr"]
-ITEM_COLUMNS += ["source", "task", "fg_chosen", "fg_rejected"]
 REQUEST_FIELDS = ("request_key", "item_key", "judge", "order", "prompt", "payload_sha256", "body_sha256", "user_bytes")
 # Code that decides what is sent and how a reply is coded: a run built while one is uncommitted is never sent.
-SHARED_SEND_CODE = ("constants.py", "constants.yaml", "frame.py", "hashspec.py", "pipeline.py", "sampling.py")
+SHARED_SEND_CODE = ("constants.py", "hashing.py", "provenance.py", "sampling.py", "ultrafeedback.py")
 PANEL_SEND_CODE = ("build_requests.py", "config.py", "openrouter.py")
 SEND_CODE = tuple(f"audit_dpo/{f}" for f in SHARED_SEND_CODE)
 SEND_CODE += tuple(f"experiment_01_judge_panel/{f}" for f in PANEL_SEND_CODE)
 CAP_LIMIT_USD = {"census": config.CENSUS_CAP_USD, "wording": config.WORDING_CAP_USD}
 Texts = dict[str, tuple[str, str, str]]  # item_key -> (instruction, UF-chosen, UF-rejected)
-Fine = dict[str, tuple[float | None, float | None]]  # prompt_id -> fine-grained score of UF-chosen, UF-rejected
 
 
 def sha256_text(s: str) -> str:
@@ -43,30 +39,21 @@ def sha256_text(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def check_template(text: str) -> None:
-    """Raise ValueError unless a prompt has no outer whitespace or carriage return and each placeholder once."""
+def prompt_text(name: str) -> str:
+    """Return a prompt ("main" is the census prompt, any other name a rewording in config) once it passes its checks."""
+    text = config.PROMPT if name == "main" else config.REWORDINGS.get(name)
+    if text is None:
+        raise ValueError(f"unknown prompt {name!r}")
     if text != text.strip() or "\r" in text:
         raise ValueError("a prompt must have no leading or trailing whitespace and no carriage return")
     found = sorted(PLACEHOLDER.findall(text))
-    if found != sorted(FIELDS):
-        raise ValueError(f"a prompt needs each of {list(FIELDS)} exactly once, found {found}")
-
-
-def prompt_text(name: str) -> str:
-    """Return a checked prompt: "main" is the pinned census prompt, any other name a rewording in config."""
-    if name == "main" and sha256_text(config.PROMPT) != config.PROMPT_SHA256:
-        raise ValueError("config.PROMPT differs from config.PROMPT_SHA256")
-    if name != "main" and name not in config.REWORDINGS:
-        raise ValueError(f"unknown prompt {name!r}")
-    text = config.PROMPT if name == "main" else config.REWORDINGS[name]
-    check_template(text)
+    if found != FIELDS:
+        raise ValueError(f"a prompt needs each of {FIELDS} exactly once, found {found}")
     return text
 
 
 def render_user(template: str, instruction: str, chosen: str, rejected: str, order: str) -> str:
     """Fill the placeholders in one pass, so text inside an answer is never substituted again."""
-    if order not in ORDERS:
-        raise ValueError(f"unknown order {order!r}")
     a, b = (chosen, rejected) if order == "o1" else (rejected, chosen)
     values = {"INSTRUCTION": instruction, "RESPONSE_A": a, "RESPONSE_B": b}
     return PLACEHOLDER.sub(lambda m: values[m.group(1)], template)
@@ -78,81 +65,19 @@ def collides(template: str, texts: Iterable[str]) -> bool:
     return any(PLACEHOLDER.search(t) or any(tag in t.lower() for tag in tags) for t in texts)
 
 
-def census_rows(fr: pd.DataFrame, parts: Sequence[str]) -> pd.DataFrame:
-    """Return the frame rows of the given slices, sorted by rank."""
-    return fr[fr.slice.isin(parts)].sort_values("rank")
+def census_items(pairs: pd.DataFrame) -> pd.DataFrame:
+    """Return the text-free item table of the census parts, sorted by rank."""
+    rows = pairs[pairs.slice.isin(config.CENSUS_PARTS)].sort_values("rank")
+    items = pd.DataFrame({"item_key": "uf:" + rows.prompt_id, "prompt_id": rows.prompt_id, "part": rows.slice})
+    items[["rank", "tie", "lc", "lr"]] = rows[["rank", "tie", "lc", "lr"]].astype(int)
+    return items.reset_index(drop=True)
 
 
-def fine_scores_of_answer(record: dict[str, JSON], text: str, overall: float) -> set[float]:
-    """Return the fine-grained scores of a raw record's completions with this text and overall score."""
-    return {
-        float(c["fine-grained_score"])
-        for c in record["completions"]
-        if c["response"] == text and c.get("overall_score") is not None and float(c["overall_score"]) == overall
-    }
-
-
-def fine_grained_scores(rows: pd.DataFrame, paths: Mapping[str, Path]) -> Fine:
-    """Return each pair's UF fine-grained score of both answers, matched by text and overall score; None if not unique.
-
-    Raises:
-        ValueError: If an answer of some pair is in no raw file.
-    """
-    want: dict[str, list[tuple]] = {}
-    for r in rows.itertuples(index=False):
-        want.setdefault(r.instruction, []).append(r)
-    found: Fine = {}
-    for path in sorted(paths.values(), key=lambda p: p.name):
-        with open(path, encoding="utf-8") as fh:
-            for record in map(json.loads, fh):
-                for r in want.get(record["instruction"], ()):
-                    if r.prompt_id in found:
-                        continue
-                    pair = (
-                        fine_scores_of_answer(record, r.chosen_text, r.score_chosen),
-                        fine_scores_of_answer(record, r.rejected_text, r.score_rejected),
-                    )
-                    if all(pair):
-                        found[r.prompt_id] = tuple(next(iter(s)) if len(s) == 1 else None for s in pair)
-    missing = len(set(rows.prompt_id) - set(found))
-    if missing:
-        raise ValueError(f"{missing} pairs have an answer that is in no raw UltraFeedback file")
-    return found
-
-
-def item_table(rows: pd.DataFrame, source: Mapping[str, str], fine: Fine) -> pd.DataFrame:
-    """Return the text-free item table (``ITEM_COLUMNS``) of the given frame rows."""
-    out = pd.DataFrame({"item_key": "uf:" + rows.prompt_id, "prompt_id": rows.prompt_id, "part": rows.slice})
-    out[["rank", "tie", "lc", "lr"]] = rows[["rank", "tie", "lc", "lr"]].astype(int)
-    out["source"] = rows.prompt_id.map(source)
-    out["task"] = out.source.isin(uf_source.TASK_SOURCES).astype(int)
-    out["fg_chosen"] = [fine[p][0] for p in rows.prompt_id]
-    out["fg_rejected"] = [fine[p][1] for p in rows.prompt_id]
-    return out.reset_index(drop=True)[ITEM_COLUMNS]
-
-
-def census_items(fr: pd.DataFrame) -> pd.DataFrame:
-    """Return the census item table, with source, task and fine-grained scores read from the pinned raw files."""
-    for name in constants.load()["inputs"]:
-        if name.startswith(uf_source.PIN_PREFIX):
-            pipeline.verify_input(name)
-    rows = census_rows(fr, config.CENSUS_PARTS)
-    paths = uf_source.raw_paths()
-    source = dict(zip(rows.prompt_id, uf_source.sources(rows.instruction, paths), strict=True))
-    return item_table(rows, source, fine_grained_scores(rows, paths))
-
-
-def texts_for(fr: pd.DataFrame, item_keys: Iterable[str]) -> Texts:
-    """Return (instruction, UF-chosen, UF-rejected) of each item from the frame."""
-    rows = fr.set_index("uf:" + fr.prompt_id).loc[list(item_keys)]
+def texts_for(pairs: pd.DataFrame, item_keys: Iterable[str]) -> Texts:
+    """Return (instruction, UF-chosen, UF-rejected) of each item from the ranked pairs."""
+    rows = pairs.set_index("uf:" + pairs.prompt_id).loc[list(item_keys)]
     triples = zip(rows.instruction, rows.chosen_text, rows.rejected_text, strict=True)
     return dict(zip(rows.index, triples, strict=True))
-
-
-def request_key(run_id: str, judge: str, prompt: str, item_key: str, order: str, payload_sha256: str) -> str:
-    """Return the SHA-256 of the canonical record that names one request."""
-    rec = {"run_id": run_id, "judge": judge, "prompt": prompt, "item_key": item_key, "order": order}
-    return hashlib.sha256(canonical_bytes(rec | {"payload_sha256": payload_sha256})).hexdigest()
 
 
 def request_rows(run_id: str, jobs: Iterable[tuple[str, str]], texts: Texts) -> list[dict[str, JSON]]:
@@ -163,7 +88,8 @@ def request_rows(run_id: str, jobs: Iterable[tuple[str, str]], texts: Texts) -> 
             user = render_user(prompt_text(prompt), *texts[item_key], order)
             payload = sha256_text(user)
             for judge, pin in config.JUDGES.items():
-                key = request_key(run_id, judge, prompt, item_key, order, payload)
+                name = {"run_id": run_id, "judge": judge, "prompt": prompt, "item_key": item_key, "order": order}
+                key = hashlib.sha256(canonical_bytes(name | {"payload_sha256": payload})).hexdigest()
                 body_sha = openrouter.body_sha256(openrouter.request_body(pin, user))
                 values = (key, item_key, judge, order, prompt, payload, body_sha, len(user.encode("utf-8")))
                 rows.append(dict(zip(REQUEST_FIELDS, values, strict=True)))
@@ -172,11 +98,7 @@ def request_rows(run_id: str, jobs: Iterable[tuple[str, str]], texts: Texts) -> 
 
 
 def rebuild_request_bytes(row: Mapping[str, JSON], texts: Texts) -> bytes:
-    """Rebuild one request's body bytes and check them against the hashes recorded at build time.
-
-    Raises:
-        ValueError: If the user message or the body differs from the build.
-    """
+    """Rebuild one request's body bytes; raise ValueError if they differ from the hashes recorded at build time."""
     user = render_user(prompt_text(row["prompt"]), *texts[row["item_key"]], row["order"])
     if sha256_text(user) != row["payload_sha256"]:
         raise ValueError(f"request {row['request_key']}: the user message differs from the build")
@@ -202,8 +124,8 @@ def manifest_counts(items: pd.DataFrame, rows: Sequence[Mapping[str, JSON]], tex
     templates = [prompt_text(p) for p in sorted({r["prompt"] for r in rows})]
     return {
         "items": len(items),
-        "items_by_part": {str(k): int(v) for k, v in items.part.value_counts().sort_index().items()},
-        "ties_by_part": {str(k): int(v) for k, v in items[items.tie == 1].part.value_counts().sort_index().items()},
+        "items_by_part": items.part.value_counts().sort_index().to_dict(),
+        "ties_by_part": items[items.tie == 1].part.value_counts().sort_index().to_dict(),
         "collision_items": sum(any(collides(t, texts[k]) for t in templates) for k in items.item_key),
         "requests": len(rows),
         "requests_by_judge": dict(sorted(Counter(r["judge"] for r in rows).items())),
@@ -247,11 +169,11 @@ def write_run(
     items.to_csv(run_dir / "items.csv", index=False, lineterminator="\n")
     with open(run_dir / "requests.jsonl", "w", encoding="utf-8", newline="\n") as f:
         f.writelines(canonical_json({k: r[k] for k in REQUEST_FIELDS}) + "\n" for r in rows)
-    git = pipeline.git_state(code_files)
+    git = provenance.git_state(code_files)
     manifest = {
         "run_id": run_dir.name,
         "kind": kind,
-        "created_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "created_utc": openrouter.utc_stamp(),
         "git": {k: git[k] for k in ("commit", "dirty", "code_uncommitted")},
         "code_sha256": {p: file_sha256(constants.repo_path(p)) for p in code_files},
         "prompt_sha256": {p: sha256_text(prompt_text(p)) for p in sorted({r["prompt"] for r in rows})},
@@ -280,12 +202,9 @@ def describe(manifest: Mapping[str, JSON], run_dir: Path) -> str:
 
 def main() -> int:
     """Build runs/<config.CENSUS_RUN>/ from the pinned data; refuse if the folder exists."""
-    run_dir = config.RUNS / config.CENSUS_RUN
-    if run_dir.exists():
-        sys.exit(f"{run_dir} exists: a run folder is never overwritten; set a new run id in config.py")
-    fr, _ = pipeline.load_frame()
-    items = census_items(fr.frame)
-    texts = texts_for(fr.frame, items.item_key)
+    run_dir, pairs = config.RUNS / config.CENSUS_RUN, ultrafeedback.load_ranked_pairs()[0]
+    items = census_items(pairs)
+    texts = texts_for(pairs, items.item_key)
     rows = request_rows(config.CENSUS_RUN, [(k, "main") for k in items.item_key], texts)
     print(describe(write_run(run_dir, "census", items, rows, texts), run_dir))
     return 0

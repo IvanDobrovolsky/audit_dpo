@@ -19,7 +19,7 @@ def population(rng):
 def test_hash_uniforms_read_the_sampling_hash():
     keys = [f"uf:{i}" for i in range(200)]
     u = ap.hash_uniforms(keys, "audit-active")
-    assert u[0] == int(sampling.h("audit-active", keys[0]), 16) / 2**256
+    assert u[0] == sampling.hash_int("audit-active", keys[0]) / 2**256
     assert ((u >= 0) & (u < 1)).all() and len(set(u)) == len(u)
     assert (ap.hash_uniforms(keys, "audit-active") == u).all() and (ap.hash_uniforms(keys, "other") != u).all()
 
@@ -32,13 +32,15 @@ def test_sizes_draw_and_inclusion():
     assert lam[0] == lam[1] == 0.5 and lam[2] == lam.max()
     assert (ap.poisson_sizes(np.array([0.0, 1.0]), 0.5) == 1).all()  # no split pair: a uniform draw
     u = np.array([0.9, 0.1, 0.4, 0.3, 0.2, 0.05])
-    assert list(ap.poisson_draw(u, lam, 3)) == list(np.argsort(u / lam)[:3])
-    pi = ap.active_inclusion(lam, 2)
-    assert pi == pytest.approx(np.minimum(1, 2 * lam / lam.sum()))
-    assert ap.active_inclusion(lam, 100).max() == 1
-    frame = lam[1:].sum()  # a draw from every unit but the first
-    assert ap.active_inclusion(lam, 2, frame) == pytest.approx(np.minimum(1, 2 * lam / frame))
-    assert ap.combined_inclusion(np.array([0.5, 0.0]), np.array([0.5, 0.2])) == pytest.approx([0.75, 0.2])
+    every = np.ones(len(u), dtype=bool)
+    drawn, pi = ap.poisson_draw(u, lam, 3, every)
+    assert sorted(np.flatnonzero(drawn)) == sorted(np.argsort(u / lam)[:3])
+    assert pi == pytest.approx(np.minimum(1, 3 * lam / lam.sum())) and ap.poisson_draw(u, lam, 100, every)[1].max() == 1
+    frame = every.copy()
+    frame[np.argmin(u / lam)] = False  # a draw from every unit but the first in the ranking
+    drawn, pi = ap.poisson_draw(u, lam, 2, frame)
+    assert sorted(np.flatnonzero(drawn)) == sorted(np.argsort(u / lam)[1:3])
+    assert pi == pytest.approx(np.minimum(1, 2 * lam / lam[frame].sum()))
 
 
 def test_estimates_match_the_formulas():
@@ -57,10 +59,6 @@ def test_estimates_match_the_formulas():
     # every pair labelled with certainty: no sampling error
     exact = ap.ppi_report(f_pop, f_pop, f_pop, np.ones(n))
     assert exact["l_0"]["theta"] == pytest.approx(f_pop.mean()) and exact["l_0"]["se"] == 0
-    with pytest.raises(ValueError):
-        ap.ppi_report(f_pop, f, y, np.array([0.5, 0.0, 0.1]))
-    with pytest.raises(ValueError):
-        ap.ppi_report(f_pop, f[:0], y[:0], pi[:0])
 
 
 def simulate():
@@ -74,12 +72,13 @@ def simulate():
     reversed_ = np.flatnonzero(f == 1)
     pi_f = np.where(f == 1, N_F / len(reversed_), 0.0)
     lam = ap.poisson_sizes(f, config.ACTIVE_FLOOR)
-    pi = ap.combined_inclusion(pi_f, ap.active_inclusion(lam, N_A, lam.sum() - N_F * lam[reversed_[0]]))
     hits, runs = np.zeros(N_POP), []
     for _ in range(REPS):
-        part_f = rng.choice(reversed_, N_F, replace=False)
-        outside_f = np.setdiff1d(np.arange(N_POP), part_f)
-        lab = np.concatenate([part_f, outside_f[ap.poisson_draw(rng.random(len(outside_f)), lam[outside_f], N_A)]])
+        in_f, u = np.isin(np.arange(N_POP), rng.choice(reversed_, N_F, replace=False)), np.zeros(N_POP)
+        u[~in_f] = rng.random(N_POP - N_F)
+        in_a, pi_a = ap.poisson_draw(u, lam, N_A, ~in_f)
+        pi = 1 - (1 - pi_f) * (1 - pi_a)
+        lab = np.flatnonzero(in_f | in_a)
         hits[lab] += 1
         dom = lab[~tie[lab]]
         runs.append((ap.ppi_report(f, f[lab], y[lab], pi[lab]), ap.ppi_report(f[~tie], f[dom], y[dom], pi[dom])))

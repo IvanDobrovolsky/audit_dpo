@@ -2,7 +2,7 @@
 
 Audit DPO (PAP §3.3) labels pairs with a panel of three LLM judges. The panel's settings (judges and their pins,
 the prompt and its hash, census slices, caps, audit settings) live in `experiment_01_judge_panel/config.py`. The
-dataset pins, the seed and the frame counts live in `audit_dpo/constants.yaml`. The code is the scripts next to
+dataset pins, the seed and the pair counts live in `audit_dpo/constants.py`. The code is the scripts next to
 `config.py`, run in the order of §9.
 
 ## 1. Commitments
@@ -21,7 +21,7 @@ dataset pins, the seed and the frame counts live in `audit_dpo/constants.yaml`. 
 | TA | "Prompt perturbations matter a lot for LLMs": two rewordings on the audit pairs, report only | §7 |
 | TA | "Force the LLMs to choose a winning or losing option rather than abstaining, and test position bias" by swapping the order | §4 |
 | TA | "use a lot of different metrics", Krippendorff's α among them, and precision: "when the jury unanimously says a label is wrong, how often do humans agree?" | §6, §8 |
-| Review | Report-only splits of the results, the "pick the longer" baseline next to every accuracy figure, invalid counts, and "panel-reversed" rather than "mislabeled" | §5, §8 |
+| Review | The "pick the longer" baseline next to every accuracy figure, invalid counts, and "panel-reversed" rather than "mislabeled" | §5, §8 |
 | Review | 50 reversed pairs in the author audit (Part F), κ plus α and AC1 | §8 |
 | Lecture 14 | An active sample (Part A) and prediction-powered inference for the share of H50 the authors reverse | §8 |
 
@@ -45,11 +45,6 @@ TA: the course TA's advice on Ed (2026-11-08). Review: the team's prompt review
   flipped. It is `True`, because the PAP's flip rule has no tie exception. Keeping tie labels would be a deviation
   from the PAP; the team decides (plan §8). `score_census.py` writes the H50 Reversed ties as their own list either
   way.
-- **Annotations for the splits** (§5): `build_requests.py` reads the pinned raw UltraFeedback files to give each
-  pair its source (flan, sharegpt, evol_instruct, ultrachat, false_qa), task or chat (`audit_dpo/uf_source.py`), and
-  UF's fine-grained score of each answer: the mean of its four aspect ratings, N/A left out [verified on the first 3,001
-  records of each raw file]. Every census pair is found; 33 of the 84,948 census answers have no unique rating and are
-  left empty [verified]. None of this reaches a judge.
 - Samples are drawn by hash, never by a random number generator: rank by sha256(seed | purpose | key) and take the
   first n. Part A of the author audit (§8) reads the hash as a uniform number in (0, 1).
 
@@ -96,12 +91,10 @@ Which response better answers the instruction? Answer with the single letter A o
 - **Rubric-free**, as the PAP commits: no rules and no criteria, only the instruction, the two responses and the
   question.
 - Judges see only the prompt and the two responses: no scores, model names, ids or dataset names.
-- **Fixed text.** The text never changes; a new census wording would get a new name and a new pin. Its SHA-256 is
-  pinned as `config.PROMPT_SHA256`. `build_requests.py` checks the text against the pin and checks the placeholders;
-  `tests/test_build_requests.py` tests this.
-- **Text format.** No leading or trailing whitespace (no final newline) and no carriage return, so the pinned hash
-  is the hash of the exact template text. The placeholders `{{INSTRUCTION}}`, `{{RESPONSE_A}}` and `{{RESPONSE_B}}`
-  appear exactly once each and are filled in one pass.
+- **Fixed text.** The census build records the prompt's SHA-256 in its manifest, and `send_requests.py` checks every
+  request body against the build before sending, so a changed prompt cannot reach a running census.
+- **Text format.** No leading or trailing whitespace (no final newline) and no carriage return. The placeholders
+  `{{INSTRUCTION}}`, `{{RESPONSE_A}}` and `{{RESPONSE_B}}` appear exactly once each and are filled in one pass.
 - **Forced choice** (TA): the judge answers with one letter, A or B, with no reasoning. There is no tie or abstain
   option. Output is capped at 16 tokens (256 for Gemini). A verdict is valid only if the answer, stripped of
   surrounding whitespace, is exactly A, B, A. or B. (`openrouter.verdict_from_text`). Anything else, empty content
@@ -114,7 +107,7 @@ Which response better answers the instruction? Answer with the single letter A o
 - **Wording** (TA): after the census, two rewordings of this prompt run on the audit pairs (§7). The check never
   changes a flip.
 
-## 5. Flip rule, Q1 and the report-only splits
+## 5. Flip rule and Q1
 
 Each pair gets 6 verdicts (3 judges × 2 orders). Each verdict is coded by the UF answer it prefers, so the answer
 slot (A or B) drops out.
@@ -147,19 +140,9 @@ slot (A or B) drops out.
   bounds: the Reversed share if every Missing pair whose valid verdicts are all R were Reversed. The difference in
   reversal rate (H50 − E20) has a Newcombe CI, for all pairs and for non-tie pairs, with bounds for the Missing pairs.
 - **Length baseline:** the share of Reversed pairs where UF-rejected is the longer answer, next to its base rate:
-  47.7% of H50 non-tie pairs of unequal length (the base rate `score_census.py` reports) [verified]. Every judge figure is shown next to the "pick the longer answer" baseline.
+  47.7% of H50 non-tie pairs of unequal length (the base rate `score_census.py` reports) [verified]. Every judge
+  figure is shown next to the "pick the longer answer" baseline.
 - **Invalid answers:** final parse codes per judge and slice.
-- **Report-only splits**, fixed before the run. `score_census.py` writes the class counts and the Reversed share
-  (Wilson CI) per level of each split, in H50 and in E20, to `results/splits.csv`. None of them changes a flip.
-
-  | Split | Levels | Before the run, H50 non-tie pairs [verified] |
-  |---|---|---|
-  | UF score gap (score_chosen − score_rejected) | 0 (tie), (0, 1], (1, 2], (2, 4], above 4 | 49.9% have a gap of 1 or less |
-  | Longer answer | UF-chosen longer, UF-rejected longer, same length | UF-rejected longer in 47.4% (47.7% of unequal-length pairs) |
-  | Source and task/chat | the raw UF file; task = flan or false_qa | FLAN and FalseQA are 45.4% of all H50 pairs |
-  | UF's own aspect ratings | fine-grained scores agree with the label, reverse it, are equal, or are missing | reverse it in 26.3% (E20: 4.9%; the half Selective DPO keeps: 8.6%) |
-
-  The aspect split applies Lecture 14's "Act only on pairs where rating and ranking agree" as a split, not a rule.
 - **Not built: the reference-answer check** (the panel's pick against reference answers). FalseQA records carry none
   ("None" in all 2,339) [verified], and FLAN's references need a matching rule that does not exist yet. Open question
   (plan §8).
@@ -329,8 +312,8 @@ A rebuild sends and pays for every request again, so `config.CENSUS_RUN` changes
   whose last final record is VALID, INVALID or REJECTED is never sent again; any other request is.
 - **Status** is the last line of `runs/<id>/checkpoints.jsonl`. A line is appended at every stop (reason `cap`,
   `expiry`, `stop_file`, `done`, `halt` or `error`) and every 1,000 calls: the approval in force, calls done and left,
-  final codes per judge, spend (ledger and reported by OpenRouter), latency and the projected total. A stop line also
-  holds the account balance, read from OpenRouter at the stop (empty if it cannot be read). No line holds a verdict.
+  final codes per judge, spend (ledger and reported by OpenRouter), latency and the projected total. No line holds a
+  verdict.
 - **Run outputs** stay in `runs/`. `send_requests.py` writes `raw.jsonl`, `ledger.jsonl` and `checkpoints.jsonl` to
   the run folder. `raw.jsonl` has one line per attempt: the response body, allow-listed response headers only, the
   provider and model returned, usage, cost, timestamps, the text and the coded verdict. `draw_audit.py` writes
@@ -338,7 +321,7 @@ A rebuild sends and pays for every request again, so `config.CENSUS_RUN` changes
   `manifest.json`. `score_census.py` writes the per-pair table `pairs.csv` to the census folder.
 - **Results** are small CSV and JSON files in `experiment_01_judge_panel/results/`, tracked in git and the same
   bytes on every rerun: `q1.json`, `flips.csv` (or `flips_INCOMPLETE.csv`), `reversed_ties.csv`, `agreement.json`,
-  `length_baseline.json`, `final_codes.csv`, `splits.csv`, `wording.json`, `audit.json` and `audit_pairs.csv`.
+  `length_baseline.json`, `final_codes.csv`, `wording.json`, `audit.json` and `audit_pairs.csv`.
   `make reproduce` reruns `score_census.py` and `score_audit.py` once their results exist, and fails if
   `git status` shows any changed, deleted or new file under a results folder.
 - **Size:** 42,474 pairs × 3 judges × 2 orders = 254,844 calls for the census; at most 1,200 for the wording check.

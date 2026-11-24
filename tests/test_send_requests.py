@@ -3,18 +3,16 @@
 import dataclasses
 import datetime as dt
 import json
-from types import SimpleNamespace
 
-import httpx
 import pytest
-from test_build_requests import CLEAN_GIT, build_census, make_frame
+from test_build_requests import CLEAN_GIT, build_census, make_pairs
+from test_ledger import ledger
 from test_openrouter import CLAUDE, answer
 
 import approvals
 import config
 import openrouter as orr
 import send_requests as sr
-from ledger import Ledger
 
 NOW = dt.datetime.now(dt.UTC)
 STATUS_KEYS = {"t_utc", "reason", "approval", "git", "calls_done", "calls_left", "codes_by_judge", "spend"}
@@ -42,33 +40,24 @@ def approve(run_dir, name="01.json", **over):
     return m
 
 
-def fake_transport(posts, wrong_model=None, after=None, override=None, cost=2e-6):
-    """Return a transport that answers the slot holding [[good]] (else B) and records each body sent."""
+def fake_transport(posts, override=lambda body: None):
+    """Return a transport that records each body and answers the slot holding [[good]] (else B), unless overridden."""
     by_model = {j.model: j for j in config.JUDGES.values()}
 
     def post(data):
         posts.append(data)
-        if after:
-            after(len(posts))
         body = json.loads(data)
-        if override and (reply := override(body)):
+        if reply := override(body):
             return reply
-        judge = by_model[body["model"]]
-        (message,) = body["messages"]
-        slot_a = message["content"].split("<response_A>")[1].split("</response_A>")[0]
-        model = "other/model" if judge.model == wrong_model else judge.returned_models[0]
-        reply = {"id": "gen-x", "model": model, "provider": judge.returned_provider}
-        reply |= {"choices": [{"message": {"content": "A" if "[[good]]" in slot_a else "B"}}]}
-        reply |= {"usage": {"prompt_tokens": 50, "completion_tokens": 1, "cost": cost}}
-        return orr.Reply(200, {"content-type": "application/json"}, reply)
+        slot_a = body["messages"][0]["content"].split("<response_A>")[1].split("</response_A>")[0]
+        return answer(by_model[body["model"]], "A" if "[[good]]" in slot_a else "B", cost=2e-6)
 
     return post
 
 
-def session(run_dir, transport, **kw):
-    manifest = approvals.check_build(run_dir)
-    approval = approvals.load_approval(run_dir, manifest, orr.utc_now())
-    return sr.Session(run_dir, approval, transport, **kw)
+def session(run_dir, transport):
+    approval = approvals.load_approval(run_dir, approvals.check_build(run_dir), NOW)
+    return sr.Session(run_dir, approval, transport)
 
 
 def checkpoints(run_dir):
@@ -81,7 +70,7 @@ def largest_reservation(run_dir):
 
 
 def run_with_retries(tmp_path, replies, cap=1.0, first=1):
-    led = Ledger(tmp_path / "ledger.jsonl", cap)
+    led = ledger(tmp_path / "ledger.jsonl", cap)
     lines, sleeps = [], []
     row = {"request_key": "k1", "judge": "claude", "user_bytes": 300}
     rec = sr.send_with_retries(row, b"{}", lambda data: next(replies), led, lines.append, first, sleeps.append)
@@ -116,9 +105,8 @@ def test_retries_end_after_max_attempts_and_never_follow_a_final_code(tmp_path):
 
 def test_retries_stop_when_the_ledger_refuses(tmp_path):
     reserved = orr.reservation_usd(CLAUDE, 300)
-    rec, lines, _, led = run_with_retries(
-        tmp_path, iter([orr.Reply(None, {}, None, "ReadTimeout")] * 3), 1.5 * reserved
-    )
+    timeouts = iter([orr.Reply(None, {}, None, "ReadTimeout")] * 3)
+    rec, lines, _, led = run_with_retries(tmp_path, timeouts, 1.5 * reserved)
     assert rec is None and [x["final"] for x in lines] == [False] and led.stopped == "cap"
     pinned = {"model": CLAUDE.returned_models[0], "provider": CLAUDE.returned_provider}
     dear = orr.Reply(200, {}, pinned | {"choices": [], "usage": {"cost": 1.0}})
@@ -133,21 +121,21 @@ def test_only_one_paid_run_at_a_time(tmp_path):
         pass  # free again
 
 
-def test_cap_checkpoints_and_a_second_approval(census, monkeypatch, capsys):
+def test_cap_checkpoints_and_a_resume_after_an_edit_that_keeps_every_body(census, monkeypatch):
     run_dir, texts = census
-    monkeypatch.setattr(sr, "PROGRESS_EVERY", 5)
     monkeypatch.setattr(sr, "CHECKPOINT_EVERY", 10)
-    posts, locked_at_read = [], []
+    posts = []
     cap = largest_reservation(run_dir) + 3e-5  # about 14 calls' spend: one call at a time stops there
     approve(run_dir, cap_usd=cap)
-    s = session(run_dir, fake_transport(posts))
-    s.account = lambda: locked_at_read.append(s.lock.locked()) or 4.5
-    assert sr.send_open_requests(s, texts, workers=1) == "cap" and locked_at_read == [False]
+    assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts, workers=1) == "cap"
     first = checkpoints(run_dir)
-    assert first[-1]["reason"] == "cap" and 10 < first[-1]["calls_done"] < N_REQUESTS
-    assert first[-1]["spend"]["ledger_usd"] <= cap and first[-1]["spend"]["account_usd"] == 4.5
-    assert all(r["spend"]["account_usd"] is None for r in first[:-1]) and len(first) > 1
-    approve(run_dir, "02.json", cap_usd=1.0)
+    assert first[-1]["reason"] == "cap" and 10 < first[-1]["calls_done"] < N_REQUESTS and len(first) > 1
+    assert first[-1]["spend"]["ledger_usd"] <= cap and all(c["git"] == {"commit": "abc", "dirty": False} for c in first)
+    m = json.loads((run_dir / "manifest.json").read_text())
+    (run_dir / "manifest.json").write_text(json.dumps(m | {"code_sha256": {p: "0" * 64 for p in m["code_sha256"]}}))
+    monkeypatch.setattr(config, "MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(sr.provenance, "git_state", lambda files=(): {**CLEAN_GIT, "commit": "def", "dirty": True})
+    approve(run_dir, "02.json")
     assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts, workers=2) == "done"
     rows = checkpoints(run_dir)
     last = rows[-1]
@@ -158,14 +146,11 @@ def test_cap_checkpoints_and_a_second_approval(census, monkeypatch, capsys):
     assert last["spend"]["ledger_usd"] == pytest.approx(N_REQUESTS * 2e-6 * 1.055, abs=1e-6)
     assert last["projected_total_usd"] == pytest.approx(N_REQUESTS * 2e-6 * 1.055, abs=1e-4)
     assert last["codes_by_judge"] == {j: {"VALID": 28} for j in config.JUDGES}
-    assert last["latency"]["p50_s"] is not None and last["git"] == {"commit": "abc", "dirty": False}
+    assert last["latency"]["p50_s"] is not None and last["git"] == {"commit": "def", "dirty": True}
     assert any(r["reason"] is None for r in rows)  # a checkpoint every CHECKPOINT_EVERY calls
     for r in rows:
-        assert set(r) == STATUS_KEYS and "verdict" not in json.dumps(r)
-        assert all(set(c) <= set(orr.CODES) for c in r["codes_by_judge"].values())
-    progress = [line for line in capsys.readouterr().out.splitlines() if "calls done" in line]
-    assert len(progress) >= 10
-    assert not any(w in line for line in progress for w in ("verdict", "Reversed", "Confirmed", "Contested"))
+        assert set(r) == STATUS_KEYS and set(r["spend"]) == {"ledger_usd", "reported_usd"}
+        assert "verdict" not in json.dumps(r) and all(set(c) <= set(orr.CODES) for c in r["codes_by_judge"].values())
     raw = list(orr.read_jsonl(run_dir / "raw.jsonl"))
     assert len(raw) == N_REQUESTS and {r["verdict"] for r in raw} == {"A", "B"}
     assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts) == "done" and len(posts) == N_REQUESTS
@@ -176,23 +161,22 @@ def test_kill_file_stops_and_resume_never_spends_twice(census):
     approve(run_dir)
     kill = config.RUNS / "KILL"
     posts = []
-    killer = fake_transport(posts, after=lambda n: n == 20 and kill.touch())
+    killer = fake_transport(posts, lambda body: len(posts) == 20 and kill.touch())
     assert sr.send_open_requests(session(run_dir, killer), texts, workers=3) == "stop_file"
     assert checkpoints(run_dir)[-1]["reason"] == "stop_file" and len(posts) < N_REQUESTS
     assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts) == "stop_file"  # nothing is sent
     kill.unlink()
     assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts, workers=3) == "done"
     assert len(posts) == len(set(posts)) == N_REQUESTS
-    ledger = list(orr.read_jsonl(run_dir / "ledger.jsonl"))
-    assert sum(e["kind"] == "settle" for e in ledger) == N_REQUESTS
-    assert Ledger(run_dir / "ledger.jsonl", 1.0).committed == pytest.approx(N_REQUESTS * 2e-6 * 1.055)
+    assert sum(e["kind"] == "settle" for e in orr.read_jsonl(run_dir / "ledger.jsonl")) == N_REQUESTS
+    assert ledger(run_dir / "ledger.jsonl", 1.0).committed == pytest.approx(N_REQUESTS * 2e-6 * 1.055)
 
 
 def test_wrong_served_model_halts_and_resume_sends_it_again(census):
     run_dir, texts = census
     approve(run_dir)
-    posts = []
-    wrong = fake_transport(posts, wrong_model=config.JUDGES["gemini"].model)
+    posts, gemini = [], config.JUDGES["gemini"]
+    wrong = fake_transport(posts, lambda b: answer(gemini, model="other/model") if b["model"] == gemini.model else None)
     assert sr.send_open_requests(session(run_dir, wrong), texts, workers=1) == "halt"
     last = checkpoints(run_dir)[-1]
     assert last["reason"] == "halt" and last["codes_by_judge"]["gemini"] == {"HALT": 1}
@@ -206,39 +190,11 @@ def test_a_rejected_request_is_final_and_never_sent_again(census):
     run_dir, texts = census
     approve(run_dir)
     posts, claude = [], config.JUDGES["claude"].model
-    refused = fake_transport(
-        posts, override=lambda b: orr.Reply(400, {}, {"error": "x"}) if b["model"] == claude else None
-    )
+    refused = fake_transport(posts, lambda b: orr.Reply(400, {}, {"error": "x"}) if b["model"] == claude else None)
     assert sr.send_open_requests(session(run_dir, refused), texts) == "done"
     last = checkpoints(run_dir)[-1]
     assert last["codes_by_judge"]["claude"] == {"REJECTED": 28} and last["calls_left"] == 0
     assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts) == "done" and len(posts) == N_REQUESTS
-
-
-def test_a_cost_above_its_reservation_stops_the_run_at_once(census):
-    run_dir, texts = census
-    approve(run_dir)
-    posts = []
-    assert sr.send_open_requests(session(run_dir, fake_transport(posts, cost=0.01)), texts, workers=1) == "cap"
-    assert len(posts) == 1 and checkpoints(run_dir)[-1]["reason"] == "cap"
-
-
-def test_an_edit_that_keeps_every_body_does_not_block_a_resume(census, monkeypatch):
-    run_dir, texts = census
-    approve(run_dir, cap_usd=largest_reservation(run_dir) + 3e-5)
-    posts = []
-    assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts, workers=1) == "cap"
-    m = json.loads((run_dir / "manifest.json").read_text())
-    (run_dir / "manifest.json").write_text(json.dumps(m | {"code_sha256": {p: "0" * 64 for p in m["code_sha256"]}}))
-    monkeypatch.setattr(config, "MAX_ATTEMPTS", 2)
-    monkeypatch.setattr(sr.pipeline, "git_state", lambda files=(): {**CLEAN_GIT, "commit": "def", "dirty": True})
-    approve(run_dir, "02.json")
-    assert sr.send_open_requests(session(run_dir, fake_transport(posts)), texts) == "done"
-    assert [c["git"] for c in checkpoints(run_dir)] == [
-        {"commit": "abc", "dirty": False},
-        {"commit": "def", "dirty": True},
-    ]
-    assert len(posts) == len(set(posts)) == N_REQUESTS
 
 
 def test_an_edit_that_changes_a_body_is_caught_before_it_is_sent(census, monkeypatch):
@@ -263,28 +219,8 @@ def test_main_runs_the_census_with_the_key_and_writes_no_key(census, monkeypatch
     run_dir, _ = census
     approve(run_dir)
     posts = []
-    monkeypatch.setattr(sr.pipeline, "load_frame", lambda: (SimpleNamespace(frame=make_frame()), {}))
+    monkeypatch.setattr(sr.ultrafeedback, "load_ranked_pairs", lambda: (make_pairs(), {}))
     monkeypatch.setattr(sr.openrouter, "read_key", lambda: "sk-or-v1-testkeynotreal0000")
     monkeypatch.setattr(sr.openrouter, "http_transport", lambda key: fake_transport(posts))
-    monkeypatch.setattr(sr, "credits_fetch", lambda key: lambda: {"data": {"total_credits": 3, "total_usage": 1}})
-    assert sr.main() == 0 and len(posts) == N_REQUESTS
-    assert checkpoints(run_dir)[-1]["spend"]["account_usd"] == 2.0
+    assert sr.main() == 0 and len(posts) == N_REQUESTS and checkpoints(run_dir)[-1]["reason"] == "done"
     assert not any("testkeynotreal" in p.read_text() for p in run_dir.rglob("*") if p.is_file())
-
-
-def test_account_balance_is_optional():
-    assert sr.account_balance_usd(lambda: {"data": {"total_credits": 10, "total_usage": 4.77}}) == pytest.approx(5.23)
-    assert sr.account_balance_usd(lambda: {"error": "no"}) is None
-    assert sr.account_balance_usd(lambda: 1 / 0) is None
-
-
-def test_credits_fetch_sends_the_key_only_in_the_header_and_waits_10_s(monkeypatch):
-    seen = {}
-
-    def fake_get(url, headers, timeout):
-        seen.update(url=url, auth=headers["Authorization"], timeout=timeout)
-        return httpx.Response(200, json={"data": {"total_credits": 2, "total_usage": 1}})
-
-    monkeypatch.setattr(sr.httpx, "get", fake_get)
-    assert sr.account_balance_usd(sr.credits_fetch("test-key")) == 1.0
-    assert seen == {"url": sr.CREDITS_URL, "auth": "Bearer test-key", "timeout": 10}

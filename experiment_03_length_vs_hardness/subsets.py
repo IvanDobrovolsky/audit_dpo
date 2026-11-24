@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TypedDict
 
 import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
 
-from audit_dpo import constants, sampling
-from audit_dpo.hashspec import JSON, hash_rows
+from audit_dpo import sampling
+from audit_dpo.hashing import JSON, hash_rows
+from experiment_03_length_vs_hardness import config  # a bare "import config" finds Experiment 1's in the tests
 
-CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 ARMS = ("easy50", "rand50", "len50", "easylen50")
 CELL_VARIABLES = ("len_group", "longer", "regime")
 TABLE_COLUMNS = [
@@ -31,7 +30,7 @@ TABLE_COLUMNS = [
 
 
 class Config(TypedDict):
-    """The ``length_subsets`` block of ``config.yaml``."""
+    """The length-subset settings, as the summary and the manifest record them."""
 
     version: int
     seed: str
@@ -42,9 +41,17 @@ class Config(TypedDict):
     purposes: dict[str, str]
 
 
-def config() -> Config:
-    """Return the ``length_subsets`` block of ``config.yaml``."""
-    return constants.load_yaml(CONFIG_PATH)["length_subsets"]
+def settings() -> Config:
+    """Return the settings in ``config.py`` as one dict, in the order the summary records them."""
+    return {
+        "version": config.VERSION,
+        "seed": config.SEED,
+        "size": config.SIZE,
+        "n_groups": config.N_GROUPS,
+        "len50_cells": list(config.LEN50_CELLS),
+        "draw": config.DRAW,
+        "purposes": dict(config.PURPOSES),
+    }
 
 
 def purpose(subset: str, cfg: Config) -> str:
@@ -90,7 +97,7 @@ def longer(lc: pd.Series, lr: pd.Series) -> pd.Series:
 
 def rand50(key: pd.Series, size: int, purpose_: str, seed: str) -> pd.Series:
     """Rand-50 membership: the first ``size`` keys in hash order."""
-    picked = set(sampling.draw(key.tolist(), purpose_, size, seed=seed).primary)
+    picked = set(sampling.draw(key.tolist(), purpose_, size, seed=seed))
     return pd.Series(key.isin(picked).to_numpy(), index=key.index, name="in_rand50")
 
 
@@ -105,7 +112,7 @@ def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: s
         seed: hash seed.
 
     Returns:
-        Boolean membership aligned with ``key``. Pairs are drawn from the whole frame, Easy-50's included, so a quota
+        Boolean membership aligned with ``key``. Pairs are drawn from all the pairs, Easy-50's included, so a quota
         never exceeds the cell size, Len-50 has exactly as many pairs as Easy-50, and Len-50 may share pairs with it.
     """
     if key.duplicated().any():
@@ -113,7 +120,7 @@ def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: s
     cols = list(cells.columns)
     quota = cells[in_easy50.to_numpy(dtype=bool)].groupby(cols).size().rename("quota").reset_index()
     walk = cells.reset_index(drop=True).assign(
-        _h=[sampling.h(purpose_, k, seed) for k in key], _k=key.to_numpy(), _row=np.arange(len(key))
+        _h=[sampling.hash_hex(purpose_, k, seed) for k in key], _k=key.to_numpy(), _row=np.arange(len(key))
     )
     walk = walk.sort_values(["_h", "_k"], kind="mergesort").merge(quota, on=cols, how="left")  # keeps hash order
     walk["quota"] = walk["quota"].fillna(0).astype(np.int64)
@@ -124,7 +131,7 @@ def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: s
 
 
 def easylen50(len_group: pd.Series, rank: pd.Series) -> pd.Series:
-    """Easy-Len-50 membership: in each length group, the easiest ceil(n/2) pairs by frame rank (0 = easiest)."""
+    """Easy-Len-50 membership: in each length group, the easiest ceil(n/2) pairs by rank (0 = easiest)."""
     if rank.duplicated().any():
         raise ValueError("rank must be unique")
     d = pd.DataFrame({"g": len_group.to_numpy(), "rank": rank.to_numpy()})
@@ -133,31 +140,32 @@ def easylen50(len_group: pd.Series, rank: pd.Series) -> pd.Series:
     return pd.Series(position < (n_in_group + 1) // 2, index=rank.index, name="in_easylen50")
 
 
-def build(fr: pd.DataFrame, regime: pd.Series, cfg: Config) -> pd.DataFrame:
-    """Return one row per frame pair with the length columns and a 0/1 column per subset, sorted by prompt_id.
+def build(pairs: pd.DataFrame, regime: pd.Series, cfg: Config) -> pd.DataFrame:
+    """Return one row per ranked pair with the length columns and a 0/1 column per subset, sorted by prompt_id.
 
-    Easy-50 is the frame pairs not in H50. Length ``total`` is the characters of the chosen plus the rejected final
+    Easy-50 is the pairs not in H50. Length ``total`` is the characters of the chosen plus the rejected final
     answer (``lc + lr``). Rows are sorted by prompt_id, not by difficulty, so the file in order is not easy-to-hard.
 
     Args:
-        fr: the frame from ``frame.build_frame`` (needs prompt_id, uf_row, rank, lc, lr, tie, in_h50).
-        regime: ``task`` or ``chat`` per frame row (``uf_source.regime``), aligned with ``fr``.
-        cfg: the ``length_subsets`` settings.
+        pairs: the ranked pairs from ``ultrafeedback.load_ranked_pairs`` (needs prompt_id, uf_row, rank, lc, lr, tie,
+            in_h50).
+        regime: ``task`` or ``chat`` per pair (``ultrafeedback.regime``), aligned with ``pairs``.
+        cfg: the settings, as ``settings()`` returns them.
     """
     cell_vars = list(cfg["len50_cells"])
     if not cell_vars or set(cell_vars) - set(CELL_VARIABLES) or len(set(cell_vars)) != len(cell_vars):
         raise ValueError(f"len50_cells must be distinct names from {CELL_VARIABLES}, got {cell_vars}")
-    if len(regime) != len(fr) or not regime.isin(["task", "chat"]).all():
-        raise ValueError("regime must give 'task' or 'chat' for every frame row")
+    if len(regime) != len(pairs) or not regime.isin(["task", "chat"]).all():
+        raise ValueError("regime must give 'task' or 'chat' for every pair")
     t = pd.DataFrame(
         {
-            "prompt_id": fr.prompt_id.to_numpy(),
-            "uf_row": fr.uf_row.to_numpy(),
-            "rank": fr["rank"].to_numpy(),
-            "lc": fr.lc.to_numpy(),
-            "lr": fr.lr.to_numpy(),
-            "tie": fr.tie.to_numpy(dtype=bool),
-            "in_easy50": ~fr.in_h50.to_numpy(dtype=bool),
+            "prompt_id": pairs.prompt_id.to_numpy(),
+            "uf_row": pairs.uf_row.to_numpy(),
+            "rank": pairs["rank"].to_numpy(),
+            "lc": pairs.lc.to_numpy(),
+            "lr": pairs.lr.to_numpy(),
+            "tie": pairs.tie.to_numpy(dtype=bool),
+            "in_easy50": ~pairs.in_h50.to_numpy(dtype=bool),
         }
     )
     t["total"] = t.lc + t.lr
@@ -178,7 +186,7 @@ def _require(ok: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def check(t: pd.DataFrame, cfg: Config, n_frame: int, h50: int) -> dict[str, JSON]:
+def check(t: pd.DataFrame, cfg: Config, n_pairs: int, h50: int) -> dict[str, JSON]:
     """Check every rule on a table from ``build``; raise ``AssertionError`` on the first failure.
 
     Returns:
@@ -186,7 +194,7 @@ def check(t: pd.DataFrame, cfg: Config, n_frame: int, h50: int) -> dict[str, JSO
     """
     size, n_groups, cell_vars = int(cfg["size"]), int(cfg["n_groups"]), list(cfg["len50_cells"])
     n = len(t)
-    _require(n == n_frame, f"table has {n} rows, frame should have {n_frame}")
+    _require(n == n_pairs, f"table has {n} rows, expected {n_pairs}")
     _require(size == n - h50, f"size {size} != N - h50 = {n - h50}")
     _require(t.prompt_id.is_unique, "prompt_id is not unique")
     _require(sorted(t["rank"].tolist()) == list(range(n)), "rank is not 0..N-1")
@@ -207,7 +215,7 @@ def check(t: pd.DataFrame, cfg: Config, n_frame: int, h50: int) -> dict[str, JSO
     q_easy = t[member["easy50"]].groupby(cell_vars).size()
     q_len = t[member["len50"]].groupby(cell_vars).size()
     _require(q_easy.to_dict() == q_len.to_dict(), "Len-50 cell counts differ from Easy-50's")
-    h = pd.Series([sampling.h(purpose("len50", cfg), k, cfg["seed"]) for k in keys(t.prompt_id)], index=t.index)
+    h = pd.Series([sampling.hash_hex(purpose("len50", cfg), k, cfg["seed"]) for k in keys(t.prompt_id)], index=t.index)
     d = t[cell_vars].assign(_h=h, _in=member["len50"])
     for cell, g in d.groupby(cell_vars):
         taken, left = g[g._in], g[~g._in]
@@ -220,7 +228,7 @@ def check(t: pd.DataFrame, cfg: Config, n_frame: int, h50: int) -> dict[str, JSO
         _require(kept["rank"].max() < dropped["rank"].min(), f"Easy-Len-50 group {grp}: a harder pair was kept")
 
     return {
-        "n_frame": n,
+        "n_frame": n,  # the key the recorded summaries use
         "size": size,
         "length_group_sizes": g_size.tolist(),
         "length_group_total_min": g_lo.tolist(),

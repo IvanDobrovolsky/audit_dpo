@@ -62,46 +62,25 @@ def load_jsonl_line(line: str | bytes) -> JSON:
     return json.loads(line, parse_float=str, parse_constant=_reject_constant)
 
 
-class RowHasher:
-    """Accumulate an order-sensitive and an order-invariant digest of a table's rows."""
-
-    def __init__(self) -> None:
-        self._seq = hashlib.sha256()
-        self._row_hashes: list[str] = []
-        self.n_rows = 0
-        self.n_surrogate_rows = 0
-
-    def add(self, row: RowValue) -> str:
-        """Add one row and return its SHA-256 hex digest."""
+def hash_rows(rows: Iterable[RowValue]) -> dict[str, str | int]:
+    """Return the row count, ``rows_sha256`` (order-sensitive) and ``rows_multiset_sha256`` (order-invariant)."""
+    seq, row_hashes, n_surrogate_rows = hashlib.sha256(), [], 0
+    for row in rows:
         b = canonical_bytes(row) + b"\n"
         try:
             b.decode("utf-8")
         except UnicodeDecodeError:
-            self.n_surrogate_rows += 1
-        self._seq.update(b)
-        h = hashlib.sha256(b).hexdigest()
-        self._row_hashes.append(h)
-        self.n_rows += 1
-        return h
-
-    def result(self) -> dict[str, str | int]:
-        """Return the row count, ``rows_sha256`` (order-sensitive) and ``rows_multiset_sha256`` (order-invariant)."""
-        ms = hashlib.sha256("".join(h + "\n" for h in sorted(self._row_hashes)).encode("ascii")).hexdigest()
-        return {
-            "hash_spec": HASH_SPEC,
-            "n_rows": self.n_rows,
-            "rows_sha256": self._seq.hexdigest(),
-            "rows_multiset_sha256": ms,
-            "n_rows_with_lone_surrogates": self.n_surrogate_rows,
-        }
-
-
-def hash_rows(rows: Iterable[RowValue]) -> dict[str, str | int]:
-    """Return ``RowHasher.result()`` for the given rows."""
-    h = RowHasher()
-    for r in rows:
-        h.add(r)
-    return h.result()
+            n_surrogate_rows += 1
+        seq.update(b)
+        row_hashes.append(hashlib.sha256(b).hexdigest())
+    multiset = hashlib.sha256("".join(h + "\n" for h in sorted(row_hashes)).encode("ascii")).hexdigest()
+    return {
+        "hash_spec": HASH_SPEC,
+        "n_rows": len(row_hashes),
+        "rows_sha256": seq.hexdigest(),
+        "rows_multiset_sha256": multiset,
+        "n_rows_with_lone_surrogates": n_surrogate_rows,
+    }
 
 
 def iter_jsonl(path: str | Path) -> Iterator[JSON]:

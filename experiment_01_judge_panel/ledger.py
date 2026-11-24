@@ -3,31 +3,19 @@
 from __future__ import annotations
 
 import datetime as dt
-import math
 import threading
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 import openrouter
 
 
-@dataclass
 class Ledger:
     """Spend ledger with a hard cap; once it refuses (cap, stop file, expiry or a stop) it refuses for good."""
 
-    path: Path
-    cap_usd: float
-    stop_file: Path | None = None
-    expires: dt.datetime | None = None
-    now: Callable[[], dt.datetime] = openrouter.utc_now
-
-    def __post_init__(self) -> None:
-        """Check the cap and load the totals already in the ledger file."""
-        if not (isinstance(self.cap_usd, int | float) and math.isfinite(self.cap_usd) and self.cap_usd >= 0):
-            raise ValueError(f"the ledger cap must be a finite number of at least 0, got {self.cap_usd!r}")
-        self.log, self.spent, self.held = openrouter.JsonlLog(self.path), 0.0, 0.0
-        for e in openrouter.read_jsonl(self.path):
+    def __init__(self, path: Path, cap_usd: float, stop_file: Path, expires: dt.datetime):
+        self.path, self.cap_usd, self.stop_file, self.expires = path, cap_usd, stop_file, expires
+        self.spent = self.held = 0.0
+        for e in openrouter.read_jsonl(path):
             self.spent += e["usd"] if e["kind"] == "settle" else 0.0
             self.held += {"reserve": e["usd"], "release": -e["usd"]}.get(e["kind"], 0.0)
         self.stopped: str | None = None
@@ -45,11 +33,11 @@ class Ledger:
 
     def refusal_reason(self, usd: float) -> str | None:
         """Return why a reservation of ``usd`` is refused: "stop_file", "expiry" or "cap"; None if allowed."""
-        if self.stop_file is not None and self.stop_file.exists():
+        if self.stop_file.exists():
             return "stop_file"
-        if self.expires is not None and self.now() >= self.expires:
+        if dt.datetime.now(dt.UTC) >= self.expires:
             return "expiry"
-        return None if self.spent + self.held + usd <= self.cap_usd else "cap"
+        return None if self.committed + usd <= self.cap_usd else "cap"
 
     def reserve(self, request_key: str, usd: float) -> bool:
         """Reserve ``usd`` for one attempt; False, with nothing written, once a reservation is refused."""
@@ -71,6 +59,5 @@ class Ledger:
                 self.stopped = self.stopped or "cap"  # the cap check assumed no call costs more than its reservation
 
     def _write(self, request_key: str, kind: str, usd: float) -> None:
-        self.log.append(
-            {"t_utc": openrouter.iso(openrouter.utc_now()), "request_key": request_key, "kind": kind, "usd": usd}
-        )
+        row = {"t_utc": openrouter.utc_stamp(), "request_key": request_key, "kind": kind, "usd": usd}
+        openrouter.append_jsonl(self.path, row)

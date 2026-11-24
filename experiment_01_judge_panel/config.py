@@ -9,7 +9,7 @@ from audit_dpo import constants
 ROOT = constants.REPO_ROOT
 RUNS = ROOT / "runs"
 RESULTS = ROOT / "experiment_01_judge_panel" / "results"
-SEED = constants.load()["seed"]
+SEED = constants.SEED
 
 CENSUS_RUN = "census-v1"  # a rebuild after a code change gets a new version here
 AUDIT_RUN = "audit-v1"
@@ -28,7 +28,6 @@ PROMPT = """<instruction>
 </response_B>
 
 Which response better answers the instruction? Answer with the single letter A or B."""
-PROMPT_SHA256 = "f12d72cc4eccc21f040aef93192908780755ed4b8478a000b6d452937e3e7045"
 
 
 @dataclass(frozen=True)
@@ -119,7 +118,6 @@ COMPLETION_TOKENS = {"claude": 4, "gemini": 1, "llama33": 2}
 
 CENSUS_PARTS = ("H50", "E20")
 FLIP_TIES = True  # the PAP's flip rule has no tie exception
-GAP_BINS = (0, 1, 2, 4)
 
 WORKERS = 8
 MAX_ATTEMPTS = 6

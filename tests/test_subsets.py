@@ -8,12 +8,11 @@ import pandas as pd
 import pytest
 
 import subsets
-from audit_dpo import constants, frame, uf_source
+from audit_dpo import constants, ultrafeedback
 
-C = constants.load()
-UF = constants.repo_path(C["inputs"]["uf_binarized"]["local"])
-SEL = constants.repo_path(C["inputs"]["selector"]["local"])
-RAW = [constants.repo_path(pin["local"]) for name, pin in C["inputs"].items() if name.startswith("uf_raw_")]
+UF = constants.repo_path(constants.INPUTS["uf_binarized"]["local"])
+SEL = constants.repo_path(constants.INPUTS["selector"]["local"])
+RAW = [constants.repo_path(pin["local"]) for name, pin in constants.INPUTS.items() if name.startswith("uf_raw_")]
 SUMMARY = constants.repo_path("experiment_03_length_vs_hardness/results/length_subsets.json")
 needs_data = pytest.mark.skipif(
     not (UF.exists() and SEL.exists() and RAW and all(p.exists() for p in RAW)), reason="pinned data not present"
@@ -24,7 +23,7 @@ CELLS = ["len_group", "longer", "regime"]
 
 
 def _h(purpose, key, seed=SEED):
-    """The sampling hash sha256(seed|purpose|key), written out instead of calling sampling.h."""
+    """The sampling hash sha256(seed|purpose|key), written out instead of calling sampling.hash_hex."""
     return hashlib.sha256(f"{seed}|{purpose}|{key}".encode()).hexdigest()
 
 
@@ -42,10 +41,10 @@ def _cfg(n, **over):
 
 
 def _fake(n=201, rng_seed=0):
-    """A fake frame like ``frame.build_frame``'s: unique ranks, H50 = the hardest n // 2, many equal totals."""
+    """Fake ranked pairs like ``ultrafeedback.rank_pairs``': unique ranks, H50 = the hardest n // 2, many equal totals."""
     rng = np.random.default_rng(rng_seed)
     rank = rng.permutation(n)
-    fr = pd.DataFrame(
+    pairs = pd.DataFrame(
         {
             "prompt_id": [f"p{i:04d}" for i in rng.permutation(n)],
             "uf_row": np.arange(n),
@@ -57,7 +56,7 @@ def _fake(n=201, rng_seed=0):
         }
     )
     regime = pd.Series(np.where(rng.random(n) < 0.4, "task", "chat"))
-    return fr, regime
+    return pairs, regime
 
 
 def _len50_reference(cells, in_easy50, key, purpose):
@@ -75,8 +74,8 @@ def _first(mask):
 
 @pytest.fixture(scope="module")
 def fake_table():
-    fr, regime = _fake()
-    return subsets.build(fr, regime, _cfg(len(fr)))
+    pairs, regime = _fake()
+    return subsets.build(pairs, regime, _cfg(len(pairs)))
 
 
 # ----------------------------------------------------------------------------------------------- the pieces
@@ -181,22 +180,22 @@ def test_easylen50_keeps_the_easiest_half_of_each_group_rounding_up():
 # ----------------------------------------------------------------------------------------------- the whole table
 
 
-def test_build_on_a_fake_frame(fake_table):
-    fr, regime = _fake()
-    n, cfg = len(fr), _cfg(len(fr))
+def test_build_on_fake_pairs(fake_table):
+    pairs, regime = _fake()
+    n, cfg = len(pairs), _cfg(len(pairs))
     t = fake_table
-    checks = subsets.check(t, cfg, n_frame=n, h50=n // 2)
-    assert checks["length_group_sizes"] == [21] + [20] * 9  # one odd group, as in the real frame (6,067)
+    checks = subsets.check(t, cfg, n_pairs=n, h50=n // 2)
+    assert checks["length_group_sizes"] == [21] + [20] * 9  # one odd group, as in the real pairs (6,067)
     assert list(t.columns) == subsets.TABLE_COLUMNS
-    assert t.prompt_id.tolist() == sorted(fr.prompt_id)  # sorted by prompt_id, not by difficulty
+    assert t.prompt_id.tolist() == sorted(pairs.prompt_id)  # sorted by prompt_id, not by difficulty
     for col in ["tie", *[f"in_{a}" for a in subsets.ARMS]]:
         assert t[col].dtype == np.int64 and set(t[col]) <= {0, 1}
 
     # every row still belongs to its own pair
-    m = t.merge(fr.assign(regime=regime), on="prompt_id", suffixes=("", "_fr"))
+    m = t.merge(pairs.assign(regime=regime), on="prompt_id", suffixes=("", "_pair"))
     for col in ["uf_row", "rank", "lc", "lr", "regime"]:
-        assert (m[col] == m[f"{col}_fr"]).all(), col
-    assert (m.tie == m.tie_fr.astype(int)).all() and (m.total == m.lc + m.lr).all()
+        assert (m[col] == m[f"{col}_pair"]).all(), col
+    assert (m.tie == m.tie_pair.astype(int)).all() and (m.total == m.lc + m.lr).all()
     assert (m.in_easy50 == (~m.in_h50).astype(int)).all()
     sign = np.sign(m.lc - m.lr).map({1: "chosen", -1: "rejected", 0: "equal"})
     assert (m.longer == sign).all()
@@ -215,21 +214,21 @@ def test_build_on_a_fake_frame(fake_table):
 
 
 def test_build_does_not_depend_on_row_order(fake_table):
-    fr, regime = _fake()
-    perm = np.random.default_rng(2).permutation(len(fr))
-    shuffled = subsets.build(fr.iloc[perm], regime.iloc[perm], _cfg(len(fr)))
+    pairs, regime = _fake()
+    perm = np.random.default_rng(2).permutation(len(pairs))
+    shuffled = subsets.build(pairs.iloc[perm], regime.iloc[perm], _cfg(len(pairs)))
     pd.testing.assert_frame_equal(shuffled, fake_table)
 
 
 def test_switches_length_only_cells_and_redraw(fake_table):
-    fr, regime = _fake()
-    n = len(fr)
+    pairs, regime = _fake()
+    n = len(pairs)
     length_only = _cfg(n, len50_cells=["len_group"])
-    t = subsets.build(fr, regime, length_only)
-    subsets.check(t, length_only, n_frame=n, h50=n // 2)
+    t = subsets.build(pairs, regime, length_only)
+    subsets.check(t, length_only, n_pairs=n, h50=n // 2)
     redraw = _cfg(n, draw=1)
-    t1 = subsets.build(fr, regime, redraw)
-    subsets.check(t1, redraw, n_frame=n, h50=n // 2)
+    t1 = subsets.build(pairs, regime, redraw)
+    subsets.check(t1, redraw, n_pairs=n, h50=n // 2)
     for col in ["in_easy50", "in_easylen50"]:
         assert t1[col].equals(fake_table[col])  # no randomness in these two
     for col in ["in_rand50", "in_len50"]:
@@ -237,14 +236,14 @@ def test_switches_length_only_cells_and_redraw(fake_table):
 
 
 def test_build_refuses_bad_settings():
-    fr, regime = _fake(40)
+    pairs, regime = _fake(40)
     for cells in ([], ["foo"], ["regime", "regime"]):
         with pytest.raises(ValueError, match="len50_cells"):
-            subsets.build(fr, regime, _cfg(40, len50_cells=cells))
+            subsets.build(pairs, regime, _cfg(40, len50_cells=cells))
     with pytest.raises(ValueError, match="regime"):
-        subsets.build(fr, regime.replace({"chat": "other"}), _cfg(40))
+        subsets.build(pairs, regime.replace({"chat": "other"}), _cfg(40))
     with pytest.raises(ValueError, match="regime"):
-        subsets.build(fr, regime[:-1], _cfg(40))
+        subsets.build(pairs, regime[:-1], _cfg(40))
 
 
 # ----------------------------------------------------------------------------------------------- the real data
@@ -261,18 +260,18 @@ V1_SETTINGS = {
 
 
 def test_settings_are_v1():
-    cfg = subsets.config()
+    cfg = subsets.settings()
     assert cfg == V1_SETTINGS, "length_subsets settings changed: rebuild, then update the pins in this file"
-    assert cfg["size"] == C["frame"]["n_frame"] - C["frame"]["h50"]
+    assert cfg["size"] == constants.PAIR_COUNTS["n_pairs"] - constants.PAIR_COUNTS["h50"]
 
 
 @needs_data
 def test_real_subsets_match_the_recorded_build():
     """Rebuild the real subsets (the run of 2026-11-11) and compare with the pinned fingerprints and the summary."""
-    fr = frame.build_frame(frame.load_uf(UF), frame.load_selector(SEL)).frame
-    cfg = subsets.config()
-    t = subsets.build(fr, uf_source.regime(uf_source.sources(fr.instruction)), cfg)
-    checks = subsets.check(t, cfg, n_frame=C["frame"]["n_frame"], h50=C["frame"]["h50"])
+    pairs, _ = ultrafeedback.load_ranked_pairs()
+    cfg = subsets.settings()
+    t = subsets.build(pairs, ultrafeedback.regime(ultrafeedback.sources(pairs.instruction)), cfg)
+    checks = subsets.check(t, cfg, n_pairs=constants.PAIR_COUNTS["n_pairs"], h50=constants.PAIR_COUNTS["h50"])
     assert checks["length_group_sizes"] == [6068] * 9 + [6067]
     csv = t.to_csv(index=False, lineterminator="\n").encode("utf-8")
     assert hashlib.sha256(csv).hexdigest() == "5e9241b73d50a927bcb85ed2841b423863e4b55b2ab49cdf8a836ac80683e006"

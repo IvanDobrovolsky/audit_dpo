@@ -13,11 +13,9 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
-import pandas as pd
-
 import subsets
-from audit_dpo import constants, frame, pipeline, uf_source
-from audit_dpo.hashspec import JSON, file_sha256
+from audit_dpo import constants, provenance, ultrafeedback
+from audit_dpo.hashing import JSON, file_sha256
 
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
@@ -25,14 +23,12 @@ SUMMARY = HERE / "results" / "length_subsets.json"
 RUN_ID = "length-subsets-v1"
 CODE_FILES = [
     "experiment_03_length_vs_hardness/subsets.py",
-    "experiment_03_length_vs_hardness/config.yaml",
-    "audit_dpo/frame.py",
+    "experiment_03_length_vs_hardness/config.py",
+    "audit_dpo/ultrafeedback.py",
     "audit_dpo/sampling.py",
-    "audit_dpo/uf_source.py",
-    "audit_dpo/hashspec.py",
-    "audit_dpo/pipeline.py",
+    "audit_dpo/hashing.py",
+    "audit_dpo/provenance.py",
     "audit_dpo/constants.py",
-    "audit_dpo/constants.yaml",
     "experiment_03_length_vs_hardness/build_subsets.py",
     "pyproject.toml",
     "uv.lock",
@@ -46,23 +42,19 @@ class Pins(TypedDict):
     selector: dict[str, str | bool]
 
 
-def verify_inputs() -> Pins:
-    """Check every input against its pinned SHA-256: UF-binarized, the selector and the six raw UltraFeedback files."""
-    names = ["uf_binarized", *sorted(n for n in constants.load()["inputs"] if n.startswith(uf_source.PIN_PREFIX))]
-    return {"inputs": {n: pipeline.verify_input(n) for n in names}, "selector": pipeline.resolve_selector()}
+def build_all() -> tuple[str, dict[str, JSON], Pins]:
+    """Build the table from inputs checked against their pinned SHA-256, check it, and return (CSV, summary, pins).
 
-
-def build_all(pins: Pins) -> tuple[pd.DataFrame, str, dict[str, JSON]]:
-    """Build the table, check it, and return (table, CSV text, summary)."""
-    c = constants.load()
-    cfg = subsets.config()
-    fr = frame.build_frame(
-        frame.load_uf(constants.repo_path(c["inputs"]["uf_binarized"]["local"])),
-        frame.load_selector(constants.repo_path(pins["selector"]["path"])),
-    ).frame
-    regime = uf_source.regime(uf_source.sources(fr.instruction))  # stops if a prompt has no raw UF source
-    table = subsets.build(fr, regime, cfg)
-    checks = subsets.check(table, cfg, n_frame=c["frame"]["n_frame"], h50=c["frame"]["h50"])
+    The checked inputs are UF-binarized, the selector and the six raw UltraFeedback files.
+    """
+    cfg = subsets.settings()
+    pairs, ranked_checks = ultrafeedback.load_ranked_pairs()
+    raw = sorted(n for n in constants.INPUTS if n.startswith(ultrafeedback.RAW_PREFIX))
+    raw_pins = {n: ultrafeedback.verify_input(n) for n in raw}
+    pins: Pins = {"inputs": ranked_checks["inputs"] | raw_pins, "selector": ranked_checks["selector"]}
+    regime = ultrafeedback.regime(ultrafeedback.sources(pairs.instruction))  # stops if a prompt has no raw UF source
+    table = subsets.build(pairs, regime, cfg)
+    checks = subsets.check(table, cfg, n_pairs=constants.PAIR_COUNTS["n_pairs"], h50=constants.PAIR_COUNTS["h50"])
     csv_text = table.to_csv(index=False, lineterminator="\n")
     summary = {
         "what": "Training subsets for the length runs; rules in experiment_03_length_vs_hardness/subsets.py",
@@ -74,11 +66,11 @@ def build_all(pins: Pins) -> tuple[pd.DataFrame, str, dict[str, JSON]]:
         "csv_columns": list(table.columns),
         "csv_sha256": hashlib.sha256(csv_text.encode("utf-8")).hexdigest(),
     }
-    return table, csv_text, json.loads(json.dumps(summary))  # plain JSON types, as read back from the file
+    return csv_text, json.loads(json.dumps(summary)), pins  # plain JSON types, as read back from the file
 
 
 def write_run(
-    run_dir: Path, csv_text: str, summary: dict[str, JSON], pins: Pins, git: pipeline.GitState, started: str
+    run_dir: Path, csv_text: str, summary: dict[str, JSON], pins: Pins, git: provenance.GitState, started: str
 ) -> None:
     """Write the table and this run's manifest (git state, pins, hashes, environment) to the run folder."""
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -92,9 +84,8 @@ def write_run(
         "git": git,
         "settings": summary["settings"],
         "inputs": pins,
-        "constants_sha256": constants.constants_sha256(),
         "code_sha256": {p: file_sha256(constants.repo_path(p)) for p in CODE_FILES},
-        "environment": pipeline.environment(),
+        "environment": provenance.environment(),
         "outputs_sha256": {
             "length_subsets.csv": summary["csv_sha256"],
             SUMMARY.relative_to(ROOT).as_posix(): file_sha256(SUMMARY),
@@ -106,9 +97,8 @@ def write_run(
 def main() -> None:
     """Write the summary to results/ and the run to runs/<RUN_ID>/; refuse if that folder holds another table."""
     started = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
-    git = pipeline.git_state(CODE_FILES)
-    pins = verify_inputs()
-    _, csv_text, summary = build_all(pins)
+    git = provenance.git_state(CODE_FILES)
+    csv_text, summary, pins = build_all()
     run_dir, table = ROOT / "runs" / RUN_ID, ROOT / "runs" / RUN_ID / "length_subsets.csv"
     if run_dir.exists() and not (table.is_file() and file_sha256(table) == summary["csv_sha256"]):
         sys.exit(f"runs/{RUN_ID} exists with another table: a run folder is never overwritten; set a new RUN_ID")
