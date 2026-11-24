@@ -1,16 +1,14 @@
 """Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference.
 
-Usage: nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py [--check]
+Run: nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py
 """
 
 from __future__ import annotations
 
-import argparse
 import glob
 import gzip
 import json
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -179,10 +177,7 @@ def hs3() -> dict[str, JSON]:
 
 
 def main() -> None:
-    """Write results/length_vs_hardness.json, or with ``--check`` compare with it and write nothing."""
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check", action="store_true", help="compare with results/ and exit 1 on any difference")
-    args = ap.parse_args()
+    """Write results/length_vs_hardness.json."""
     fr = load_uf()
     res = {
         "uf_n": len(fr),
@@ -191,12 +186,7 @@ def main() -> None:
         "uf_label_hardness": uf_label_hardness(fr),
         "helpsteer3": hs3(),
     }
-    text = json.dumps(res, indent=1) + "\n"
-    if args.check:
-        same = OUT.exists() and OUT.read_text() == text
-        print(f"[{'same' if same else 'DIFF'}] length_vs_hardness.json vs results/")
-        sys.exit(0 if same else 1)
-    OUT.write_text(text)
+    OUT.write_text(json.dumps(res, indent=1) + "\n")
     q = res["uf_model_hardness"]["Qwen2.5-7B"]
     print(f"wrote {OUT.relative_to(ROOT)}; Qwen Spearman(|margin|, length) = {q['spearman_abs_margin_vs_total']}")
 

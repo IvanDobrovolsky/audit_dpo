@@ -29,13 +29,6 @@ class Difference(TypedDict):
     hi: float | None
 
 
-class PairedDifference(Difference):
-    """A paired difference with the exact McNemar p-value and its 2 x 2 table."""
-
-    mcnemar_exact_p: float | None
-    table: dict[str, int]
-
-
 class ChanceCorrected(TypedDict):
     """A chance-corrected agreement statistic with its observed and chance agreement."""
 
@@ -91,12 +84,13 @@ def wilson_interval(k: int, n: int, z: float = Z95) -> tuple[float, float]:
     den = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / den
     half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
-    lo = 0.0 if k == 0 else max(0.0, centre - half)  # exactly 0 and 1 at the edges, free of rounding error
+    # Exactly 0 and 1 at the edges, free of rounding error.
+    lo = 0.0 if k == 0 else max(0.0, centre - half)
     hi = 1.0 if k == n else min(1.0, centre + half)
     return lo, hi
 
 
-def wilson(k: int, n: int) -> Proportion:
+def wilson_proportion(k: int, n: int) -> Proportion:
     """Return k / n with its Wilson 95% interval."""
     if n == 0:
         return {"k": int(k), "n": 0, "p": None, "lo": None, "hi": None}
@@ -104,8 +98,14 @@ def wilson(k: int, n: int) -> Proportion:
     return {"k": int(k), "n": int(n), "p": k / n, "lo": lo, "hi": hi}
 
 
+def share(hits: Sequence[bool] | np.ndarray, among: Sequence[bool] | np.ndarray) -> Proportion:
+    """Return the share of the ``among`` entries that are also ``hits``, with its Wilson 95% interval."""
+    among = np.asarray(among, dtype=bool)
+    return wilson_proportion(int((np.asarray(hits, dtype=bool) & among).sum()), int(among.sum()))
+
+
 def newcombe_interval(k1: int, n1: int, k2: int, n2: int, z: float = Z95) -> tuple[float, float]:
-    """Return Newcombe's hybrid score interval for p1 - p2 of two independent samples (Newcombe 1998, method 10)."""
+    """Return Newcombe's hybrid score interval for p1 - p2 of two independent samples (method 10)."""
     p1, p2 = k1 / n1, k2 / n2
     l1, u1 = wilson_interval(k1, n1, z)
     l2, u2 = wilson_interval(k2, n2, z)
@@ -113,7 +113,7 @@ def newcombe_interval(k1: int, n1: int, k2: int, n2: int, z: float = Z95) -> tup
     return d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
 
 
-def difference(k1: int, n1: int, k2: int, n2: int) -> Difference:
+def newcombe_difference(k1: int, n1: int, k2: int, n2: int) -> Difference:
     """Return p1 - p2 with Newcombe's 95% interval."""
     if n1 == 0 or n2 == 0:
         return {"diff": None, "lo": None, "hi": None}
@@ -121,49 +121,8 @@ def difference(k1: int, n1: int, k2: int, n2: int) -> Difference:
     return {"diff": k1 / n1 - k2 / n2, "lo": lo, "hi": hi}
 
 
-def paired_difference(both: int, first_only: int, second_only: int, neither: int, z: float = Z95) -> PairedDifference:
-    """Return p1 - p2 on the same units, with Newcombe's paired interval (method 10) and the exact McNemar test.
-
-    The arguments are the 2 x 2 table: units that succeed under both measurements, the first only, the second only
-    or neither.
-    """
-    table = {"both": int(both), "first_only": int(first_only), "second_only": int(second_only), "neither": int(neither)}
-    n = both + first_only + second_only + neither
-    if n == 0:
-        return {"diff": None, "lo": None, "hi": None, "mcnemar_exact_p": None, "table": table}
-    k1, k2 = both + first_only, both + second_only
-    p1, p2 = k1 / n, k2 / n
-    l1, u1 = wilson_interval(k1, n, z)
-    l2, u2 = wilson_interval(k2, n, z)
-    margins = (both + first_only) * (second_only + neither) * (both + second_only) * (first_only + neither)
-    phi = 0.0 if margins == 0 else (both * neither - first_only * second_only) / math.sqrt(margins)
-    d = p1 - p2
-    delta = math.sqrt(max(0.0, (p1 - l1) ** 2 - 2 * phi * (p1 - l1) * (u2 - p2) + (u2 - p2) ** 2))
-    eps = math.sqrt(max(0.0, (u1 - p1) ** 2 - 2 * phi * (u1 - p1) * (p2 - l2) + (p2 - l2) ** 2))
-    return {
-        "diff": d,
-        "lo": d - delta,
-        "hi": d + eps,
-        "mcnemar_exact_p": mcnemar_exact(first_only, second_only),
-        "table": table,
-    }
-
-
-def mcnemar_exact(first_only: int, second_only: int) -> float:
-    """Return the two-sided exact McNemar p-value of the two discordant counts."""
-    m = first_only + second_only
-    if m == 0:
-        return 1.0
-    k = min(first_only, second_only)
-    tail = sum(math.comb(m, i) for i in range(k + 1)) / 2**m
-    return min(1.0, 2 * tail)
-
-
 def count_matrix(ratings: Iterable[Sequence[Hashable]], categories: Sequence[Hashable]) -> np.ndarray:
-    """Return the units x categories count matrix from one row of rater values per unit.
-
-    A value not in ``categories``, such as None, is missing.
-    """
+    """Return the units x categories count matrix from one row of rater values per unit; other values are missing."""
     index = {c: j for j, c in enumerate(categories)}
     rows = []
     for unit in ratings:
@@ -176,7 +135,12 @@ def count_matrix(ratings: Iterable[Sequence[Hashable]], categories: Sequence[Has
     return np.array(rows, dtype=np.int64).reshape(-1, len(categories))
 
 
-def _counts(counts: np.ndarray) -> np.ndarray:
+def as_counts(counts: np.ndarray) -> np.ndarray:
+    """Return a count matrix as floats after checking it is 2-D and non-negative.
+
+    Raises:
+        ValueError: If it is not.
+    """
     a = np.asarray(counts, dtype=np.float64)
     if a.ndim != 2 or (a < 0).any():
         raise ValueError("counts must be a 2-D array of non-negative counts")
@@ -184,23 +148,19 @@ def _counts(counts: np.ndarray) -> np.ndarray:
 
 
 def fleiss_kappa(counts: np.ndarray) -> FleissKappa:
-    """Return Fleiss' kappa for units that all have the same number of raters.
-
-    Returns:
-        The statistic; ``value`` is None when there are no units or every answer is in one category.
+    """Return Fleiss' kappa for units that all have the same number of raters; None if every answer is alike.
 
     Raises:
         ValueError: If rows have different totals or fewer than two raters.
     """
-    a = _counts(counts)
+    a = as_counts(counts)
     if len(a) == 0:
         return {"value": None, "observed": None, "expected": None, "n_units": 0, "n_raters": None}
     totals = a.sum(axis=1)
     n = totals[0]
     if (totals != n).any() or n < 2:
         raise ValueError("Fleiss' kappa needs the same number (>= 2) of raters on every unit")
-    p_i = ((a * a).sum(axis=1) - n) / (n * (n - 1))
-    p_bar = float(p_i.mean())
+    p_bar = float((((a * a).sum(axis=1) - n) / (n * (n - 1))).mean())
     p_j = a.sum(axis=0) / (len(a) * n)
     p_e = float((p_j * p_j).sum())
     value = None if math.isclose(p_e, 1.0) else (p_bar - p_e) / (1 - p_e)
@@ -208,12 +168,8 @@ def fleiss_kappa(counts: np.ndarray) -> FleissKappa:
 
 
 def krippendorff_alpha_nominal(counts: np.ndarray) -> KrippendorffAlpha:
-    """Return Krippendorff's alpha for nominal values, dropping units with fewer than two values.
-
-    Returns:
-        The statistic; ``value`` is None when no unit is pairable or only one category occurs.
-    """
-    a = _counts(counts)
+    """Return Krippendorff's alpha for nominal values over units with two or more values; None if not defined."""
+    a = as_counts(counts)
     m = a.sum(axis=1)
     a, m = a[m >= 2], m[m >= 2]
     if len(a) == 0:
@@ -230,37 +186,27 @@ def krippendorff_alpha_nominal(counts: np.ndarray) -> KrippendorffAlpha:
     n = float(n_c.sum())
     off_o = float(o.sum() - np.trace(o))
     off_e = float(n * n - (n_c * n_c).sum())
-    d_o = off_o / n
-    d_e = off_e / (n * (n - 1))
-    value = None if off_e == 0 else 1.0 - (n - 1) * off_o / off_e
     return {
-        "value": value,
-        "observed_disagreement": d_o,
-        "expected_disagreement": d_e,
+        "value": None if off_e == 0 else 1.0 - (n - 1) * off_o / off_e,
+        "observed_disagreement": off_o / n,
+        "expected_disagreement": off_e / (n * (n - 1)),
         "n_units": int(len(a)),
         "n_values": int(round(n)),
     }
 
 
 def gwet_ac1(counts: np.ndarray) -> ChanceCorrected:
-    """Return Gwet's AC1 for any number of raters, allowing missing data.
-
-    Args:
-        counts: Units x categories, with a column for every possible category, used or not.
-
-    Returns:
-        The statistic; ``value`` is None when no unit has two raters.
+    """Return Gwet's AC1 for any number of raters with missing data; ``counts`` has a column for every category.
 
     Raises:
         ValueError: If there are fewer than two categories.
     """
-    a = _counts(counts)
+    a = as_counts(counts)
     q = a.shape[1]
     if q < 2:
         raise ValueError("Gwet's AC1 needs at least two categories")
     r = a.sum(axis=1)
-    rated = a[r >= 1]
-    pairable = a[r >= 2]
+    rated, pairable = a[r >= 1], a[r >= 2]
     if len(pairable) == 0:
         return {"value": None, "observed": None, "expected": None, "n_units": 0}
     rp = pairable.sum(axis=1)
@@ -272,11 +218,7 @@ def gwet_ac1(counts: np.ndarray) -> ChanceCorrected:
 
 
 def cohen_kappa(x: Sequence[Hashable], y: Sequence[Hashable], categories: Sequence[Hashable]) -> ChanceCorrected:
-    """Return Cohen's kappa for two raters on the units where both gave a value in ``categories``.
-
-    Returns:
-        The statistic; ``value`` is None when no unit has both values or chance agreement is 1.
-    """
+    """Return Cohen's kappa for two raters on the units where both gave a value in ``categories``."""
     cats = list(categories)
     pairs = [(a, b) for a, b in zip(x, y, strict=True) if a in cats and b in cats]
     n = len(pairs)
@@ -289,10 +231,7 @@ def cohen_kappa(x: Sequence[Hashable], y: Sequence[Hashable], categories: Sequen
 
 
 def agreement_summary(counts: np.ndarray) -> AgreementSummary:
-    """Return Fleiss' kappa, Krippendorff's alpha and Gwet's AC1 on one count matrix.
-
-    Fleiss' kappa uses only the complete units, those with the most raters.
-    """
+    """Return Fleiss' kappa on the complete units (those with the most raters), Krippendorff's alpha and Gwet's AC1."""
     a = np.asarray(counts)
     totals = a.sum(axis=1) if len(a) else np.zeros(0)
     full = int(totals.max()) if len(a) else 0
@@ -307,7 +246,7 @@ def agreement_summary(counts: np.ndarray) -> AgreementSummary:
 
 
 def bootstrap_summary(counts: np.ndarray, n_boot: int, seed: int) -> dict[str, BootstrapInterval]:
-    """Return percentile 95% intervals of the ``agreement_summary`` statistics, resampling units.
+    """Return percentile 95% intervals of the ``agreement_summary`` statistics, resampling units with replacement.
 
     A replicate where a statistic is undefined is left out of that statistic's interval.
     """
@@ -319,7 +258,7 @@ def bootstrap_summary(counts: np.ndarray, n_boot: int, seed: int) -> dict[str, B
         for name, values in draws.items():
             if s[name]["value"] is not None:
                 values.append(s[name]["value"])
-    out = {}
+    out: dict[str, BootstrapInterval] = {}
     for name, values in draws.items():
         if values:
             lo, hi = np.percentile(values, [2.5, 97.5])

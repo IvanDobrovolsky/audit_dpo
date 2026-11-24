@@ -1,22 +1,18 @@
-"""Build the training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50.
+"""Build the four training subsets of the length runs: Easy-50, Rand-50, Len-50 and Easy-Len-50.
 
-Usage: nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py [--check]
+Run: nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py
+It writes results/length_subsets.json, and the table with a manifest of the current tree to runs/<RUN_ID>/.
 """
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import hashlib
 import json
-import os
-import platform
-import subprocess
 import sys
 from pathlib import Path
 from typing import TypedDict
 
-import numpy as np
 import pandas as pd
 
 import subsets
@@ -26,6 +22,7 @@ from audit_dpo.hashspec import JSON, file_sha256
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
 SUMMARY = HERE / "results" / "length_subsets.json"
+RUN_ID = "length-subsets-v1"
 CODE_FILES = [
     "experiment_03_length_vs_hardness/subsets.py",
     "experiment_03_length_vs_hardness/config.yaml",
@@ -33,6 +30,7 @@ CODE_FILES = [
     "audit_dpo/sampling.py",
     "audit_dpo/uf_source.py",
     "audit_dpo/hashspec.py",
+    "audit_dpo/pipeline.py",
     "audit_dpo/constants.py",
     "audit_dpo/constants.yaml",
     "experiment_03_length_vs_hardness/build_subsets.py",
@@ -76,57 +74,18 @@ def build_all(pins: Pins) -> tuple[pd.DataFrame, str, dict[str, JSON]]:
         "csv_columns": list(table.columns),
         "csv_sha256": hashlib.sha256(csv_text.encode("utf-8")).hexdigest(),
     }
-    return table, csv_text, json.loads(json.dumps(summary))  # plain JSON types, as read back by --check
+    return table, csv_text, json.loads(json.dumps(summary))  # plain JSON types, as read back from the file
 
 
-def _diff(a: JSON, b: JSON, path: str = "") -> list[str]:
-    """Paths where two JSON values differ."""
-    if isinstance(a, dict) and isinstance(b, dict):
-        return [d for k in sorted(set(a) | set(b)) for d in _diff(a.get(k), b.get(k), f"{path}.{k}")]
-    return [] if a == b else [f"{path or '.'}: {b!r} -> {a!r}"]
-
-
-def _git() -> dict[str, str | bool | None]:
-    try:
-        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
-    except (OSError, subprocess.CalledProcessError):
-        return {"commit": None, "dirty": None}
-    return {"commit": commit.stdout.strip(), "dirty": bool(status.stdout.strip())}
-
-
-def main() -> None:
-    """Write the CSV and manifest to ``runs/<run_id>/`` and the summary to results/; ``--check`` compares instead."""
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--run-id", default="length-subsets-v1", help="output folder under runs/")
-    ap.add_argument("--check", action="store_true", help="rebuild in memory and compare with results/; write nothing")
-    args = ap.parse_args()
-
-    started = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
-    git = _git()
-    pins = verify_inputs()
-    _, csv_text, summary = build_all(pins)
-
-    rel = SUMMARY.relative_to(ROOT).as_posix()
-    if args.check:
-        if not SUMMARY.exists():
-            sys.exit(f"--check: {rel} does not exist; build first")
-        diffs = _diff(summary, json.loads(SUMMARY.read_text(encoding="utf-8")))
-        if diffs:
-            print(f"length subsets: {len(diffs)} difference(s) from {rel}:")
-            print("\n".join(f"  {d}" for d in diffs[:50]))
-            sys.exit(1)
-        print(f"[same] length subsets: rebuilt and identical to {rel} (csv {summary['csv_sha256'][:12]})")
-        return
-
-    run_dir = ROOT / "runs" / args.run_id
+def write_run(
+    run_dir: Path, csv_text: str, summary: dict[str, JSON], pins: Pins, git: pipeline.GitState, started: str
+) -> None:
+    """Write the table and this run's manifest (git state, pins, hashes, environment) to the run folder."""
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "length_subsets.csv").write_bytes(csv_text.encode("utf-8"))
-    SUMMARY.parent.mkdir(parents=True, exist_ok=True)
-    SUMMARY.write_bytes((json.dumps(summary, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     manifest = {
         "manifest": "length-subsets",
-        "run_id": args.run_id,
+        "run_id": run_dir.name,
         "started_utc": started,
         "finished_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "cost_usd": 0,
@@ -135,18 +94,29 @@ def main() -> None:
         "inputs": pins,
         "constants_sha256": constants.constants_sha256(),
         "code_sha256": {p: file_sha256(constants.repo_path(p)) for p in CODE_FILES},
-        "hardware": {
-            "machine": platform.machine(),
-            "processor": platform.processor(),
-            "cpu_count": os.cpu_count(),
-            "os": platform.platform(),
+        "environment": pipeline.environment(),
+        "outputs_sha256": {
+            "length_subsets.csv": summary["csv_sha256"],
+            SUMMARY.relative_to(ROOT).as_posix(): file_sha256(SUMMARY),
         },
-        "environment": {"python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__},
-        "outputs_sha256": {"length_subsets.csv": summary["csv_sha256"], rel: file_sha256(SUMMARY)},
     }
     (run_dir / "manifest.json").write_bytes((json.dumps(manifest, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
+def main() -> None:
+    """Write the summary to results/ and the run to runs/<RUN_ID>/; refuse if that folder holds another table."""
+    started = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    git = pipeline.git_state(CODE_FILES)
+    pins = verify_inputs()
+    _, csv_text, summary = build_all(pins)
+    run_dir, table = ROOT / "runs" / RUN_ID, ROOT / "runs" / RUN_ID / "length_subsets.csv"
+    if run_dir.exists() and not (table.is_file() and file_sha256(table) == summary["csv_sha256"]):
+        sys.exit(f"runs/{RUN_ID} exists with another table: a run folder is never overwritten; set a new RUN_ID")
+    SUMMARY.parent.mkdir(parents=True, exist_ok=True)
+    SUMMARY.write_bytes((json.dumps(summary, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    write_run(run_dir, csv_text, summary, pins, git, started)
     sizes = {a: v["n"] for a, v in summary["arms"].items()}
-    print(f"length subsets: {sizes}; wrote runs/{args.run_id}/ and {rel}")
+    print(f"length subsets: {sizes}; wrote {SUMMARY.relative_to(ROOT).as_posix()} and runs/{RUN_ID}/")
 
 
 if __name__ == "__main__":

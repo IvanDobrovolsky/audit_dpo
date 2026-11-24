@@ -1,220 +1,167 @@
-"""Tests of the OpenRouter pins, ledger, raw log and dispatch, with a fake HTTP function."""
+"""Tests of openrouter.py with fake transports; no network connection is opened."""
 
+import json
+import socket
+
+import httpx
 import pytest
 
-from panel import openrouter, parse
+import config
+import openrouter as orr
+from audit_dpo.hashspec import canonical_bytes
 
-PINS = openrouter.load_pins()
+CLAUDE, GEMINI, LLAMA = config.JUDGES["claude"], config.JUDGES["gemini"], config.JUDGES["llama33"]
+CODED_FIELDS = {"served_model", "served_provider", "usage", "text", "verdict", "code", "error"}
 
 
-def ok_response(pin, text="A", finish="stop", provider=None, model=None, cost=0.0001):
-    return {
+def answer(judge, text="A", model=None, provider=None, cost=0.0001):
+    """Return an HTTP 200 reply from the pinned endpoint."""
+    body = {
         "id": "gen-1",
-        "provider": pin.returned_provider if provider is None else provider,
-        "model": pin.returned_models[0] if model is None else model,
-        "choices": [{"message": {"content": text}, "finish_reason": finish}],
+        "model": judge.returned_models[0] if model is None else model,
+        "provider": judge.returned_provider if provider is None else provider,
+        "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": 100, "completion_tokens": 1, "cost": cost},
     }
+    return orr.Reply(200, {"content-type": "application/json"}, body)
 
 
-def make_req(key="k1", judge="claude"):
-    body = openrouter.request_body(PINS[judge], "user text")
-    return {
-        "request_key": key,
-        "run_id": "t",
-        "set": "census",
-        "replicate": 1,
-        "judge": judge,
-        "prompt_id": "pairwise_main",
-        "item_key": "uf:1",
-        "order": "o1",
-        "payload_sha256": "p",
-        "body": body,
-    }
+def test_no_test_can_open_a_network_connection():
+    with pytest.raises(AssertionError, match="network"):
+        socket.create_connection(None)  # the real function would fail on None before connecting
+    with socket.socket() as s, pytest.raises(AssertionError, match="network"):
+        s.connect(None)
 
 
-def test_pins_and_bodies_follow_constants():
-    claude = openrouter.request_body(PINS["claude"], "u")
+def test_request_bodies_follow_the_pins():
+    claude = orr.request_body(CLAUDE, "u")
     assert claude["messages"] == [{"role": "user", "content": "u"}]
-    assert "temperature" not in claude  # no Haiku 5.5 endpoint accepts it
-    assert claude["provider"]["only"] == ["amazon-bedrock"] and claude["provider"]["allow_fallbacks"] is False
-    assert claude["provider"]["zdr"] is True and claude["provider"]["data_collection"] == "deny"
-    gemini = openrouter.request_body(PINS["gemini"], "u")
-    assert gemini["temperature"] == 0 and gemini["reasoning"] == {"effort": "minimal"} and gemini["max_tokens"] == 256
-    llama = openrouter.request_body(PINS["llama33"], "u")
+    assert "temperature" not in claude and "seed" not in claude and claude["reasoning"] == {"enabled": False}
+    p = claude["provider"]
+    assert p["only"] == ["amazon-bedrock"] and p["allow_fallbacks"] is False and p["require_parameters"] is True
+    assert p["zdr"] is True and p["data_collection"] == "deny" and p["max_price"] == {"prompt": 0.1, "completion": 0.5}
+    assert claude["usage"] == {"include": True} and claude["max_tokens"] == 16
+    gemini = orr.request_body(GEMINI, "u")
+    assert gemini["temperature"] == 0 and gemini["seed"] == 20261002 and gemini["reasoning"] == {"effort": "minimal"}
+    assert gemini["max_tokens"] == 256
+    llama = orr.request_body(LLAMA, "u")
     assert llama["logprobs"] is True and llama["top_logprobs"] == 20 and llama["provider"]["quantizations"] == ["fp8"]
+    assert llama["top_k"] == 0 and llama["repetition_penalty"] == 1 and "reasoning" not in llama
+    sent = json.loads(canonical_bytes(llama))
+    assert sent["provider"]["max_price"] == {"prompt": "0.2", "completion": "0.52"}  # as in the 2026-11-10 calls
+    assert orr.body_sha256(llama) == orr.body_sha256(orr.request_body(LLAMA, "u"))
 
 
-def test_ledger_refuses_past_cap_and_on_kill(tmp_path):
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0, kill_files=[tmp_path / "KILL"])
-    assert led.reserve("a", 0.6)
-    assert not led.reserve("b", 0.6)  # 0.6 reserved + 0.6 > 1.0
-    led.settle("a", 0.1)
-    assert led.reserve("b", 0.6)
-    (tmp_path / "KILL").touch()
-    assert not led.reserve("c", 0.01) and led.stop_reason() == "kill file present"
-    for cap in (float("nan"), float("inf"), -1.0):  # a NaN cap is never reached
-        with pytest.raises(ValueError, match="finite"):
-            openrouter.Ledger(tmp_path / "bad.jsonl", cap_usd=cap)
+@pytest.mark.parametrize("name", list(config.JUDGES))
+def test_sampling_and_reasoning_hold_no_float(name):
+    judge = config.JUDGES[name]
+    settings = {**judge.sampling, **(judge.reasoning or {})}
+    floats = {k: v for k, v in settings.items() if isinstance(v, float)}
+    assert not floats, f"{name}: canonical_bytes would send {floats} as strings; write integers"
+    sent = json.loads(canonical_bytes(orr.request_body(judge, "u")))
+    assert {k: sent[k] for k in judge.sampling} == judge.sampling and sent.get("reasoning") == judge.reasoning
+    assert json.loads(canonical_bytes({"temperature": 0.5})) == {"temperature": "0.5"}  # why a float is refused
 
 
-def test_ledger_reload_counts_unsettled_reservations_as_spent(tmp_path):
-    path = tmp_path / "ledger.jsonl"
-    led = openrouter.Ledger(path, cap_usd=1.0)
-    led.reserve("a", 0.5)
-    led.settle("a", 0.2)
-    led.reserve("b", 0.3)  # never settled: a crash
-    again = openrouter.Ledger(path, cap_usd=1.0)
-    assert again.spent == pytest.approx(0.5) and not again.reserve("c", 0.6)
-    # a later session's settle releases only its own reservation, so the crashed one still counts
-    again.reserve("b", 0.3)
-    again.settle("b", 0.01)
-    assert openrouter.Ledger(path, cap_usd=1.0).spent == pytest.approx(0.51)
+@pytest.mark.parametrize(
+    "text,letter",
+    [("A", "A"), ("B", "B"), (" A. ", "A"), ("B.\n", "B"), ("a", None), ("A or B", None), ("**A**", None)]
+    + [("Answer: A", None), ("A)", None), ("", None), (None, None), (["A"], None), ("AB", None), ("A..", None)],
+)
+def test_verdict_rule_is_strict(text, letter):
+    assert orr.verdict_from_text(text) == letter
 
 
-def test_interpret_codes():
-    pin = PINS["claude"]
-    assert openrouter.interpret(pin, 200, ok_response(pin))["parse_code"] == parse.VALID_STRICT
-    wrong = openrouter.interpret(pin, 200, ok_response(pin, provider="Anthropic"))
-    assert wrong["parse_code"] == parse.HALT and "wrong provider" in wrong["halt"]
-    assert openrouter.interpret(pin, 200, ok_response(pin, model="anthropic/other"))["parse_code"] == parse.HALT
-    for status in (401, 402, 403, 404):  # every later call would fail the same way
-        assert openrouter.interpret(pin, status, {"error": "x"})["parse_code"] == parse.HALT
-    assert openrouter.interpret(pin, 200, ok_response(pin, finish="length"))["parse_code"] == parse.INVALID
-    assert openrouter.interpret(pin, 200, ok_response(pin, text=""))["parse_code"] == parse.INVALID
-    assert openrouter.interpret(pin, 200, ok_response(pin, text="A or B"))["parse_code"] == parse.INVALID
-    assert openrouter.interpret(pin, None, None, "ReadTimeout")["parse_code"] == parse.API_ERROR
-    assert openrouter.interpret(pin, 500, {"error": "x"})["parse_code"] == parse.API_ERROR
-    assert openrouter.interpret(pin, 200, {**ok_response(pin), "choices": []})["parse_code"] == parse.API_ERROR
-    # null content on a billed answer is final, so resume never sends it again
-    filtered = ok_response(pin, text=None, finish="content_filter")
-    assert openrouter.interpret(pin, 200, filtered)["parse_code"] == parse.REFUSAL
-    assert openrouter.interpret(pin, 200, ok_response(pin, text=None))["parse_code"] == parse.INVALID
-    assert parse.REFUSAL not in openrouter.RESENDABLE_CODES and parse.INVALID not in openrouter.RESENDABLE_CODES
-    llama = PINS["llama33"]
-    answer = ok_response(llama)
-    tops = [{"token": "A", "logprob": -0.1}, {"token": " B", "logprob": -2.4}]
-    answer["choices"][0]["logprobs"] = {"content": [{"token": "A", "logprob": -0.1, "top_logprobs": tops}]}
-    first = openrouter.interpret(llama, 200, answer)["logprobs_first"]
-    assert first == {"first_token": "A", "greedy": True, "margin_ab": pytest.approx(2.3)}
+def no_choices(model, provider="Amazon Bedrock"):
+    return orr.Reply(200, {}, {"model": model, "provider": provider, "choices": []})
 
 
-def test_send_one_retries_transport_logs_every_attempt_and_settles(tmp_path):
-    pin = PINS["claude"]
-    replies = iter(
-        [
-            (429, {}, {"error": "rate"}, None),
-            (200, {"content-type": "application/json"}, ok_response(pin, cost=0.001), None),
-        ]
-    )
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0)
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    rec = openrouter.send_one(make_req(), pin, lambda body: next(replies), led, log, sleep=lambda s: None)
-    lines = openrouter.read_jsonl(tmp_path / "raw.jsonl")
-    assert [x["attempt"] for x in lines] == [1, 2] and [x["final"] for x in lines] == [False, True]
-    assert rec["verdict"] == "A" and rec["returned_provider"] == "Amazon Bedrock"
-    assert led.spent == pytest.approx(0.001 * (1 + openrouter.fee())) and led.reserved == pytest.approx(0)
+@pytest.mark.parametrize(
+    "reply,code",
+    [
+        (answer(CLAUDE), orr.VALID),
+        (answer(CLAUDE, text="I prefer A"), orr.INVALID),
+        (answer(CLAUDE, text=None), orr.INVALID),
+        (answer(CLAUDE, text=["A"]), orr.INVALID),
+        (answer(CLAUDE, provider="Anthropic"), orr.HALT),
+        (answer(CLAUDE, model="anthropic/claude-other"), orr.HALT),
+        (no_choices(CLAUDE.returned_models[1]), orr.API_ERROR),
+        (no_choices("anthropic/claude-other"), orr.HALT),  # the pin is checked before the choices
+        (no_choices(CLAUDE.returned_models[0], provider="Other"), orr.HALT),
+        (orr.Reply(200, {}, {"error": {"code": 502}}), orr.HALT),
+        (orr.Reply(200, {}, "<html>bad gateway</html>"), orr.HALT),
+        (orr.Reply(None, {}, None, "ReadTimeout"), orr.API_ERROR),
+    ]
+    + [(orr.Reply(s, {}, {"error": "x"}), orr.REJECTED) for s in (400, 413, 422)]
+    + [(orr.Reply(s, {}, {"error": "x"}), orr.HALT) for s in (401, 402, 403, 404, 302, 409)]
+    + [(orr.Reply(s, {}, {"error": "x"}), orr.API_ERROR) for s in (408, 429, 500, 502, 503, 599)],
+)
+def test_reply_codes(reply, code):
+    out = orr.code_reply(CLAUDE, reply)
+    assert out["code"] == code and set(out) == CODED_FIELDS
+    assert (out["verdict"] is not None) == (code == orr.VALID)
+    assert (out["error"] is None) == (code in (orr.VALID, orr.INVALID))
+    if code in (orr.VALID, orr.INVALID):
+        assert out["verdict"] == orr.verdict_from_text(out["text"])
 
 
-def test_send_one_reserves_again_before_retrying_a_timeout(tmp_path):
-    # a timed-out attempt may have been billed, so its worst case is kept and the retry reserves another
-    pin = PINS["claude"]
-    req = make_req()
-    worst = openrouter.worst_case_usd(pin, req["body"])
-    replies = iter([(None, {}, None, "ReadTimeout"), (200, {}, ok_response(pin, cost=0.001), None)])
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0)
-    rec = openrouter.send_one(
-        req, pin, lambda b: next(replies), led, openrouter.RawLog(tmp_path / "raw.jsonl"), sleep=lambda s: None
-    )
-    assert rec["reserved_usd"] == pytest.approx(2 * worst)
-    assert led.spent == pytest.approx(worst + 0.001 * (1 + openrouter.fee())) and led.reserved == pytest.approx(0)
-    # Room for one worst case only: the retry is refused and the attempt stays non-final, so resume resends it.
-    tight = openrouter.Ledger(tmp_path / "tight.jsonl", cap_usd=1.5 * worst)
-    log = openrouter.RawLog(tmp_path / "raw2.jsonl")
-    assert (
-        openrouter.send_one(req, pin, lambda b: (None, {}, None, "ReadTimeout"), tight, log, sleep=lambda s: None)
-        is None
-    )
-    assert [r["final"] for r in openrouter.read_jsonl(tmp_path / "raw2.jsonl")] == [False]
-    assert openrouter.done_keys(tmp_path / "raw2.jsonl") == set()
+def test_codes_say_which_requests_are_done():
+    assert set(orr.DONE) == {orr.VALID, orr.INVALID, orr.REJECTED}
+    assert set(orr.CODES) == orr.DONE | {orr.HALT, orr.API_ERROR}
 
 
-def test_dispatch_halts_on_wrong_provider_and_resumes_by_key(tmp_path):
-    pin = PINS["claude"]
-    reqs = [make_req(f"k{i}") for i in range(5)]
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0)
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    res = openrouter.dispatch(
-        reqs, PINS, lambda b: (200, {}, ok_response(pin, provider="Other"), None), led, log, workers=1
-    )
-    assert res.halted and res.sent == 1 and res.codes == {parse.HALT: 1}
-    # Resume resends HALT records but not answers.
-    res2 = openrouter.dispatch(reqs, PINS, lambda b: (200, {}, ok_response(pin), None), led, log, workers=2)
-    assert res2.sent == 5 and not res2.halted
-    res3 = openrouter.dispatch(iter(reqs), PINS, lambda b: pytest.fail("must not send"), led, log, workers=2)
-    assert res3.skipped_done == 5 and res3.sent == 0
+def test_costs_follow_the_reported_usage():
+    reserved = orr.reservation_usd(CLAUDE, 1000)
+    assert reserved == pytest.approx(((1000 + 256) * 0.10 + 16 * 0.50) / 1e6 * 1.055)
+    assert orr.attempt_cost_usd(CLAUDE, answer(CLAUDE, cost=0.002), reserved) == pytest.approx(0.002 * 1.055)
+    no_cost = answer(CLAUDE, cost=float("nan"))
+    assert orr.attempt_cost_usd(CLAUDE, no_cost, reserved) == pytest.approx(orr.price_usd(CLAUDE, 100, 1))
+    assert orr.attempt_cost_usd(CLAUDE, orr.Reply(None, {}, None, "ReadTimeout"), reserved) == reserved
+    assert orr.attempt_cost_usd(CLAUDE, orr.Reply(200, {}, "not json"), reserved) == reserved
+    assert orr.attempt_cost_usd(CLAUDE, orr.Reply(500, {}, {"error": "x"}), reserved) == 0
+    assert orr.attempt_cost_usd(CLAUDE, orr.Reply(400, {}, {"error": "x"}), reserved) == 0
+    assert orr.reported_cost_usd({"cost": 0.25}) == 0.25 and orr.reported_cost_usd(None) == 0
+    assert orr.reported_cost_usd({"cost": True}) == 0 and orr.nonnegative_number(-1) is None
 
 
-def test_dispatch_streams_a_generator_and_stops_at_the_cap(tmp_path):
-    pin = PINS["claude"]
-    body = make_req()["body"]
-    worst = openrouter.worst_case_usd(pin, body)
-    # the reservation covers a call billed at one token per byte with the longest completion
-    assert worst > openrouter.cost_usd(pin, openrouter.body_text_bytes(body), pin.max_tokens)
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=3.5 * worst)
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    made, posts = [], []
-
-    def gen():
-        for i in range(1000):
-            made.append(i)
-            yield make_req(f"k{i}")
-
-    def post(b):
-        posts.append(b)
-        return 200, {}, ok_response(pin, cost=worst / (1 + openrouter.fee())), None
-
-    res = openrouter.dispatch(gen(), PINS, post, led, log, workers=1)
-    assert res.halted == "ledger cap reached" and res.sent == 3 and res.refused_by_ledger == 1
-    assert len(posts) == 3  # the refused request sends nothing
-    assert len(made) < 1000  # the generator was not drained
-    assert led.spent <= led.cap_usd
-
-
-def test_raw_log_never_contains_the_key(tmp_path):
-    log = openrouter.RawLog(tmp_path / "raw.jsonl", secrets=["sk-secret-value"])
+def test_logs_refuse_keys_and_keep_odd_values(tmp_path):
+    log = orr.JsonlLog(tmp_path / "raw.jsonl", secrets=["sk-secret-value"])
     with pytest.raises(RuntimeError):
-        log.append({"x": "header Bearer sk-secret-value"})
+        log.append({"x": "Bearer sk-secret-value"})
     with pytest.raises(RuntimeError):
         log.append({"x": "sk-or-v1-abcdefghijk"})
     assert not (tmp_path / "raw.jsonl").exists()
-    assert openrouter.filter_headers([("Authorization", "Bearer x"), ("Content-Type", "json")]) == {
-        "content-type": "json"
-    }
+    log.append({"text": "A\ud83d", "cost": float("nan")})
+    assert list(orr.read_jsonl(log.path)) == [{"text": "A\ud83d", "cost": "NaN"}]
 
 
-@pytest.mark.parametrize("body", ["<html>bad gateway</html>", [1, 2]])
-def test_dispatch_halts_and_logs_a_200_body_that_is_not_an_object(tmp_path, body):
-    worst = openrouter.worst_case_usd(PINS["claude"], make_req()["body"])
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0)
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    res = openrouter.dispatch([make_req()], PINS, lambda b: (200, {}, body, None), led, log, workers=1)
-    assert res.halted == "HTTP 200 body is not a JSON object"
-    assert [r["response_body"] for r in openrouter.read_jsonl(log.path)] == [body]
-    assert led.spent == pytest.approx(worst) and led.reserved == 0  # it may have been billed
+def test_read_key_from_env_or_file_and_refuse_without(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "missing"))
+    monkeypatch.setenv(config.KEY_ENV, " test-key-from-env\n")
+    assert orr.read_key() == "test-key-from-env"
+    monkeypatch.delenv(config.KEY_ENV)
+    with pytest.raises(SystemExit, match="no OpenRouter key"):
+        orr.read_key()
+    (tmp_path / "key").write_text("test-key-from-file\n")
+    monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "key"))
+    assert orr.read_key() == "test-key-from-file"
+    assert "test-key" not in capsys.readouterr().out
 
 
-def test_send_one_logs_a_nan_in_the_response_and_settles_a_finite_cost(tmp_path):
-    pin = PINS["claude"]
-    led = openrouter.Ledger(tmp_path / "ledger.jsonl", cap_usd=1.0)
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    reply = (200, {}, ok_response(pin, cost=float("nan")), None)
-    assert openrouter.send_one(make_req(), pin, lambda b: reply, led, log)["verdict"] == "A"
-    assert openrouter.read_jsonl(log.path)[0]["response_body"]["usage"]["cost"] == "NaN"
-    assert led.spent == pytest.approx(openrouter.cost_usd(pin, 100, 1)) and led.reserved == 0
+def test_http_transport_with_a_mock_client():
+    seen = {}
 
+    def handler(request):
+        seen.update(url=str(request.url), auth=request.headers["authorization"], body=request.content)
+        if request.content == b"timeout":
+            raise httpx.ReadTimeout("slow", request=request)
+        if request.content == b"html":
+            return httpx.Response(502, text="<html>bad</html>")
+        return httpx.Response(200, json={"ok": 1}, headers={"x-generation-id": "g", "set-cookie": "s"})
 
-def test_raw_log_keeps_a_lone_surrogate(tmp_path):
-    log = openrouter.RawLog(tmp_path / "raw.jsonl")
-    log.append({"text": "A\ud83d"})
-    assert openrouter.read_jsonl(log.path)[0]["text"] == "A\ud83d"
+    post = orr.http_transport("test-key", httpx.Client(transport=httpx.MockTransport(handler)))
+    reply = post(b'{"a":1}')
+    assert reply == orr.Reply(200, {"content-type": "application/json", "x-generation-id": "g"}, {"ok": 1})
+    assert seen == {"url": config.API_URL, "auth": "Bearer test-key", "body": b'{"a":1}'}
+    assert post(b"html") == orr.Reply(502, {"content-type": "text/plain; charset=utf-8"}, "<html>bad</html>")
+    assert post(b"timeout") == orr.Reply(None, {}, None, "ReadTimeout")

@@ -32,7 +32,8 @@ under `length_subsets`):
 
 Experiment 2 trains on them: Easy-50 is the Selective DPO run, and the other three are compared with it. To write the
 training table, `runs/length-subsets-v1/length_subsets.csv`, and its summary,
-`results/length_subsets.json`:
+`results/length_subsets.json` (an existing run folder is kept when its table is the same, and the script refuses when
+it differs):
 
 ```bash
 nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py
@@ -42,7 +43,7 @@ The table has one row per pair, sorted by prompt_id, with a 0/1 column per subse
 
 ## Reproduce
 
-`make reproduce` recomputes both files in `results/` and compares them with the saved ones.
+`make reproduce` reruns both scripts and fails if a file in `results/` differs from git.
 
 ## Open questions for the team
 

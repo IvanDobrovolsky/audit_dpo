@@ -41,7 +41,7 @@ extend-exclude = ["data", "runs"]
 src = [".", "experiment_01_judge_panel", "experiment_03_length_vs_hardness"]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251"]
+select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251", "C901", "PLR0912", "PLR0915"]
 ignore = [
     "E501",  # ruff format sets line length; long strings and URLs may exceed it
     "N806",  # single-letter math names (L, A, N) inside functions
@@ -50,6 +50,13 @@ ignore = [
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-branches = 12
+max-statements = 40
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "typing.Any".msg = "use a precise type"

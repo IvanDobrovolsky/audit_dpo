@@ -1,4 +1,4 @@
-"""Training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50."""
+"""The four training subsets of the length runs: Easy-50, Rand-50, Len-50 and Easy-Len-50."""
 
 from __future__ import annotations
 
@@ -47,9 +47,9 @@ def config() -> Config:
     return constants.load_yaml(CONFIG_PATH)["length_subsets"]
 
 
-def purpose(arm: str, cfg: Config) -> str:
-    """Hash purpose of a random arm: the base purpose for draw 0, ``<base>-d<k>`` for draw k >= 1."""
-    base = cfg["purposes"][arm]
+def purpose(subset: str, cfg: Config) -> str:
+    """Hash purpose of a random subset: the base purpose for draw 0, ``<base>-d<k>`` for draw k >= 1."""
+    base = cfg["purposes"][subset]
     k = int(cfg["draw"])
     if k < 0:
         raise ValueError(f"draw must be >= 0, got {k}")
@@ -57,7 +57,7 @@ def purpose(arm: str, cfg: Config) -> str:
 
 
 def keys(prompt_id: pd.Series) -> pd.Series:
-    """Return the hash-sampling keys ``uf:<prompt_id>``; hash ranking is the only randomness in the arms."""
+    """Return the hash-sampling keys ``uf:<prompt_id>``; hash ranking is the only randomness in the subsets."""
     return "uf:" + prompt_id.astype(str)
 
 
@@ -106,7 +106,7 @@ def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: s
 
     Returns:
         Boolean membership aligned with ``key``. Pairs are drawn from the whole frame, Easy-50's included, so a quota
-        never exceeds the cell size, the arm has exactly as many pairs as Easy-50, and Len-50 may share pairs with it.
+        never exceeds the cell size, Len-50 has exactly as many pairs as Easy-50, and Len-50 may share pairs with it.
     """
     if key.duplicated().any():
         raise ValueError("sampling keys must be unique")
@@ -134,7 +134,7 @@ def easylen50(len_group: pd.Series, rank: pd.Series) -> pd.Series:
 
 
 def build(fr: pd.DataFrame, regime: pd.Series, cfg: Config) -> pd.DataFrame:
-    """Return one row per frame pair with the length columns and a 0/1 column per arm, sorted by prompt_id.
+    """Return one row per frame pair with the length columns and a 0/1 column per subset, sorted by prompt_id.
 
     Easy-50 is the frame pairs not in H50. Length ``total`` is the characters of the chosen plus the rejected final
     answer (``lc + lr``). Rows are sorted by prompt_id, not by difficulty, so the file in order is not easy-to-hard.
@@ -238,7 +238,7 @@ def _share(mask: pd.Series) -> float | None:
 
 
 def balance(t: pd.DataFrame) -> dict[str, dict[str, JSON]]:
-    """Return per-arm numbers for reading the arms side by side (reported, not asserted)."""
+    """Return per-subset numbers for reading the subsets side by side (reported, not asserted)."""
     member = {a: t[f"in_{a}"].astype(bool) for a in ARMS}
     groups = range(int(t.len_group.max()) + 1)
     out = {}

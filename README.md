@@ -20,7 +20,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 make data        # pinned datasets into data/ (1.4 GB), SHA-256 checked
 make check       # lint and tests
-make reproduce   # recompute every result and compare with results/ (needs make data)
+make reproduce   # recompute every result; fail on any changed or new file in a results/ folder (needs make data)
 make format
 ```
 
@@ -31,7 +31,7 @@ Code follows the [Google Python Style Guide](https://google.github.io/styleguide
 | Path | Contents |
 |---|---|
 | `audit_dpo/` | Code and pins shared by the experiments. `constants.yaml` pins every dataset revision and checksum, the seed and the frame counts |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel): the Audit DPO judge panel (`judge_panel.py`, `panel/`, `config.yaml`, `prompts/`) |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel): the Audit DPO judge panel, one script per step (`build_requests.py`, `send_requests.py`, `draw_audit.py`, `score_census.py`, `wording_check.py`, `score_audit.py`) and `config.py` |
 | `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
 | `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 (`subsets.py`, `config.yaml`) |
 | `tests/` | Unit tests |
