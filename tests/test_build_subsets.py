@@ -1,44 +1,85 @@
-"""Tests of build_subsets.py's run folder: a fresh manifest on every run, and no run folder with another table touched."""
+"""Tests of build_subsets.py's outputs and of reproduce.py: the summary, and the build against the published table."""
 
-import hashlib
 import json
 
 import pytest
 
-import build_subsets as bs
+from audit_dpo import config, results
+from experiment_03_length_vs_hardness import build_subsets, length_vs_hardness, reproduce
 
 TABLE = "prompt_id,in_easy50\np1,1\n"
-
-
-def _git(dirty):
-    return {"commit": "c0ffee", "dirty": dirty, "code_uncommitted": [], "code_blobs": {}}
+PIN = {"repo": "auditdpo/length-subsets", "revision": "c0", "file": "t.csv", "local": "data/hf/t.csv"}
 
 
 @pytest.fixture
-def fake_build(monkeypatch, tmp_path):
-    """Point the script at a temporary repo root and replace the build with a one-row table."""
-    summary = {"settings": {}, "arms": {"easy50": {"n": 1}}, "csv_sha256": hashlib.sha256(TABLE.encode()).hexdigest()}
-    monkeypatch.setattr(bs, "ROOT", tmp_path)
-    monkeypatch.setattr(bs, "SUMMARY", tmp_path / "results" / "length_subsets.json")
-    monkeypatch.setattr(bs, "build_all", lambda: (TABLE, summary, {"inputs": {}, "selector": {}}))
-    return tmp_path / "runs" / bs.RUN_ID
+def summary_path(monkeypatch, tmp_path):
+    """Write to tmp_path, replace the build with a one-row table and pin no published table; return the summary path."""
+    monkeypatch.setattr(build_subsets, "SUMMARY", tmp_path / "results" / "length_subsets.json")
+    summary = {"settings": {}, "arms": {"easy50": {"n": 1}}}
+    monkeypatch.setattr(build_subsets, "build_all", lambda: (TABLE, {build_subsets.SUMMARY: results.as_text(summary)}))
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(config, "INPUTS", {})
+    return build_subsets.SUMMARY
 
 
-def test_every_run_records_the_current_tree(monkeypatch, fake_build):
-    for dirty in (True, False):
-        monkeypatch.setattr(bs.provenance, "git_state", lambda files, d=dirty: _git(d))
-        bs.main()
-        manifest = json.loads((fake_build / "manifest.json").read_text(encoding="utf-8"))
-        assert manifest["git"] == _git(dirty)
-        assert set(manifest["environment"]) >= {"python", "pandas", "numpy", "machine", "os"}
-    assert (fake_build / "length_subsets.csv").read_text(encoding="utf-8") == TABLE
+def publish(monkeypatch, tmp_path, text):
+    """Pin a published table and, unless ``text`` is None, write it where ``make data`` puts it."""
+    monkeypatch.setattr(config, "INPUTS", {build_subsets.PUBLISHED: PIN})
+    if text is not None:
+        (tmp_path / "data" / "hf").mkdir(parents=True)
+        (tmp_path / PIN["local"]).write_text(text, encoding="utf-8", newline="")
 
 
-def test_a_run_folder_with_another_table_is_never_touched(monkeypatch, fake_build):
-    monkeypatch.setattr(bs.provenance, "git_state", lambda files: _git(False))
-    fake_build.mkdir(parents=True)
-    (fake_build / "length_subsets.csv").write_text("other\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="another table"):
-        bs.main()
-    assert sorted(p.name for p in fake_build.iterdir()) == ["length_subsets.csv"]
-    assert not bs.SUMMARY.exists()
+def test_without_a_published_table_the_build_writes_only_the_summary(summary_path, tmp_path, capsys):
+    for _ in range(2):
+        build_subsets.main()
+        assert json.loads(summary_path.read_text(encoding="utf-8"))["arms"] == {"easy50": {"n": 1}}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["results"]
+    assert "no published table pinned yet" in capsys.readouterr().out
+
+
+def test_a_build_equal_to_the_published_table_passes(summary_path, monkeypatch, tmp_path, capsys):
+    publish(monkeypatch, tmp_path, TABLE)
+    build_subsets.main()
+    assert summary_path.exists() and "matches the published table" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "text,message", [("prompt_id,in_easy50\np1,0\n", "differs from the published one"), (None, "run `make data`")]
+)
+def test_a_build_unlike_the_published_table_stops_with_one_line(summary_path, monkeypatch, tmp_path, text, message):
+    publish(monkeypatch, tmp_path, text)
+    with pytest.raises(SystemExit, match=message) as e:
+        build_subsets.main()
+    assert "\n" not in str(e.value) and not summary_path.exists()
+
+
+def test_the_comparison_is_byte_for_byte(summary_path, monkeypatch, tmp_path):
+    publish(monkeypatch, tmp_path, TABLE.replace("\n", "\r\n"))
+    with pytest.raises(SystemExit, match="differs"):
+        build_subsets.main()
+
+
+def test_compute_returns_the_summary_and_writes_nothing(summary_path, tmp_path):
+    assert build_subsets.compute() == {
+        summary_path: '{\n "settings": {},\n "arms": {\n  "easy50": {\n   "n": 1\n  }\n }\n}\n'
+    }
+    assert not any(tmp_path.iterdir())
+
+
+def test_reproduce_passes_on_matching_files_and_fails_on_a_changed_or_missing_one(
+    summary_path, monkeypatch, tmp_path, capsys
+):
+    lengths = tmp_path / "results" / "length_vs_hardness.json"
+    monkeypatch.setattr(length_vs_hardness, "compute", lambda: {lengths: results.as_text({"uf_n": 2})})
+    publish(monkeypatch, tmp_path, TABLE)
+    build_subsets.main()
+    results.write(length_vs_hardness.compute())
+    capsys.readouterr()
+    assert reproduce.main() == 0
+    want = ["results/length_vs_hardness.json", "results/length_subsets.json", PIN["local"]]
+    assert capsys.readouterr().out.splitlines() == [f"[same] {p}" for p in want]
+    lengths.write_text(results.as_text({"uf_n": 3}), encoding="utf-8")
+    assert reproduce.main() == 1 and "[differs] results/length_vs_hardness.json" in capsys.readouterr().out
+    summary_path.unlink()
+    assert reproduce.main() == 1 and "[missing] results/length_subsets.json" in capsys.readouterr().out

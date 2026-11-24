@@ -2,14 +2,14 @@ import hashlib
 
 import pytest
 
-from audit_dpo import constants, sampling
+from audit_dpo import config, sampling
 
 KEYS = [f"uf:{i:04d}" for i in range(500)]
 
 
 def test_hash_is_sha256_of_seed_purpose_and_key():
     seed = "dpo-margin-audit|phase0|v1"
-    assert seed == constants.SEED
+    assert seed == config.SEED
     exp = hashlib.sha256((seed + "|" + "uf-H20_nontie" + "|" + "uf:abc").encode("utf-8")).hexdigest()
     assert sampling.hash_hex("uf-H20_nontie", "uf:abc") == exp
     assert sampling.hash_int("uf-H20_nontie", "uf:abc") == int(exp, 16)

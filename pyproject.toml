@@ -31,13 +31,12 @@ exclude-newer = "2026-10-02T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["experiment_01_judge_panel", "experiment_03_length_vs_hardness"]
 
 [tool.ruff]
 line-length = 120
 target-version = "py312"
 extend-exclude = ["data", "runs"]
-src = [".", "experiment_01_judge_panel", "experiment_03_length_vs_hardness"]
+src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251", "C901", "PLR0912", "PLR0915"]
@@ -61,4 +60,4 @@ max-statements = 40
 "typing.Any".msg = "use a precise type"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D", "N812"]
+"tests/*" = ["D"]

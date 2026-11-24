@@ -1,8 +1,9 @@
-"""Settings of the training subsets for the length runs."""
+"""Settings of Experiment 3: its results folder and the training subsets for the length runs."""
 
+import audit_dpo.config
+
+RESULTS = audit_dpo.config.REPO_ROOT / "experiment_03_length_vs_hardness" / "results"
 VERSION = 1
-# A separate copy of the global seed, so a new judge-panel seed cannot quietly redraw these subsets.
-SEED = "dpo-margin-audit|phase0|v1"
 SIZE = 30340  # every subset has |Easy-50| = n_pairs - h50 pairs
 N_GROUPS = 10
 LEN50_CELLS = ["len_group", "longer", "regime"]

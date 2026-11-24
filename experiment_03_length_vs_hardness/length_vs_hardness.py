@@ -1,11 +1,10 @@
 """Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference.
 
-Run: nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py
+Run: nice .venv/bin/python -B -m experiment_03_length_vs_hardness.length_vs_hardness
 """
 
 from __future__ import annotations
 
-import glob
 import gzip
 import json
 import math
@@ -15,12 +14,12 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from audit_dpo import constants, ultrafeedback
-from audit_dpo.hashing import JSON
+import audit_dpo.config
+from audit_dpo import results, ultrafeedback
+from audit_dpo.config import JSON
+from experiment_03_length_vs_hardness import config
 
-HERE = Path(__file__).resolve().parent
-ROOT = constants.REPO_ROOT
-OUT = HERE / "results" / "length_vs_hardness.json"
+OUT = config.RESULTS / "length_vs_hardness.json"
 ORDERINGS = {
     "Qwen2.5-7B": "selector",
     "Gemma": "selector_gemma",
@@ -47,9 +46,9 @@ def load_pairs() -> pd.DataFrame:
     pairs["total"] = pairs.lc + pairs.lr
     pairs["chosen_longer"] = np.where(pairs.lc == pairs.lr, np.nan, (pairs.lc > pairs.lr).astype(float))
     for name, key in ORDERINGS.items():
-        sel = pd.read_csv(
-            constants.repo_path(constants.INPUTS[key]["local"]), usecols=["prompt_id", "learning_order"]
-        ).set_index("prompt_id")
+        sel = pd.read_csv(audit_dpo.config.input_path(key), usecols=["prompt_id", "learning_order"]).set_index(
+            "prompt_id"
+        )
         loss = sel.learning_order.reindex(pairs.prompt_id).to_numpy()
         p = np.exp(-loss)
         pairs[f"z_{name}"] = np.log(p / (1 - p))  # beta * margin toward the label
@@ -145,9 +144,8 @@ def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JSON]]:
 
 def hs3() -> dict[str, JSON]:
     """Return longer-preferred shares in HelpSteer3 train by |overall_preference| (0 = tie, 3 = much better)."""
-    p = sorted(glob.glob(str(ROOT / "data/hf/datasets/nvidia/HelpSteer3/*/preference/train.jsonl.gz")))[0]
     rows = []
-    with gzip.open(p, "rt") as fh:
+    with gzip.open(audit_dpo.config.input_path("hs3_train"), "rt") as fh:
         for line in fh:
             d = json.loads(line)
             pref = int(d["overall_preference"])
@@ -172,8 +170,8 @@ def hs3() -> dict[str, JSON]:
     return out
 
 
-def main() -> None:
-    """Write results/length_vs_hardness.json."""
+def compute() -> dict[Path, str]:
+    """Return results/length_vs_hardness.json as text."""
     pairs = load_pairs()
     res = {
         "uf_n": len(pairs),
@@ -182,9 +180,16 @@ def main() -> None:
         "uf_label_hardness": uf_label_hardness(pairs),
         "helpsteer3": hs3(),
     }
-    OUT.write_text(json.dumps(res, indent=1) + "\n")
-    q = res["uf_model_hardness"]["Qwen2.5-7B"]
-    print(f"wrote {OUT.relative_to(ROOT)}; Qwen Spearman(|margin|, length) = {q['spearman_abs_margin_vs_total']}")
+    return {OUT: results.as_text(res)}
+
+
+def main() -> None:
+    """Write results/length_vs_hardness.json."""
+    files = compute()
+    results.write(files)
+    q = json.loads(files[OUT])["uf_model_hardness"]["Qwen2.5-7B"]
+    out = OUT.relative_to(audit_dpo.config.REPO_ROOT)
+    print(f"wrote {out}; Qwen Spearman(|margin|, length) = {q['spearman_abs_margin_vs_total']}")
 
 
 if __name__ == "__main__":

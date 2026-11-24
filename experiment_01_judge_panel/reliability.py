@@ -1,4 +1,4 @@
-"""Inter-rater agreement statistics and confidence intervals for proportions."""
+"""Inter-rater reliability: Fleiss' kappa, Krippendorff's alpha, Gwet's AC1, Cohen's kappa and bootstrap intervals."""
 
 from __future__ import annotations
 
@@ -8,40 +8,8 @@ from collections.abc import Hashable, Sequence
 import numpy as np
 from numpy.typing import ArrayLike
 
-Z95 = 1.959963984540054
 Stat = dict[str, float | int | None]  # one statistic and its parts, as written to the results JSON
 UNDEFINED: Stat = {"value": None, "observed": None, "expected": None, "n_units": 0}
-
-
-def wilson_interval(k: int, n: int) -> tuple[float, float]:
-    """Return the Wilson score 95% interval for k / n, exactly 0 or 1 at the edges."""
-    p, den = k / n, 1 + Z95 * Z95 / n
-    centre = (p + Z95 * Z95 / (2 * n)) / den
-    half = Z95 * math.sqrt(p * (1 - p) / n + Z95 * Z95 / (4 * n * n)) / den
-    return (0.0 if k == 0 else max(0.0, centre - half)), (1.0 if k == n else min(1.0, centre + half))
-
-
-def wilson_proportion(k: int, n: int) -> Stat:
-    """Return k, n, p = k / n and its Wilson 95% interval; p, lo and hi are None when n = 0."""
-    lo, hi = wilson_interval(k, n) if n else (None, None)
-    return {"k": k, "n": n, "p": k / n if n else None, "lo": lo, "hi": hi}
-
-
-def share(hits: ArrayLike, among: ArrayLike | None = None) -> Stat:
-    """Return the share of the ``among`` entries (default all) that are also ``hits``, as ``wilson_proportion``."""
-    hits = np.asarray(hits, dtype=bool)
-    among = np.ones_like(hits) if among is None else np.asarray(among, dtype=bool)
-    return wilson_proportion(int((hits & among).sum()), int(among.sum()))
-
-
-def newcombe_difference(k1: int, n1: int, k2: int, n2: int) -> Stat:
-    """Return p1 - p2 of two independent samples with Newcombe's hybrid score 95% interval (method 10)."""
-    if n1 == 0 or n2 == 0:
-        return {"diff": None, "lo": None, "hi": None}
-    p1, p2 = k1 / n1, k2 / n2
-    (l1, u1), (l2, u2) = wilson_interval(k1, n1), wilson_interval(k2, n2)
-    d = p1 - p2
-    return {"diff": d, "lo": d - math.hypot(p1 - l1, u2 - p2), "hi": d + math.hypot(u1 - p1, p2 - l2)}
 
 
 def count_matrix(ratings: ArrayLike, categories: Sequence[Hashable]) -> np.ndarray:

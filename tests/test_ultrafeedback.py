@@ -1,18 +1,11 @@
-import hashlib
 import json
 
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import needs_data
 
-from audit_dpo import constants, ultrafeedback
-
-UF = constants.repo_path(constants.INPUTS["uf_binarized"]["local"])
-SEL = constants.repo_path(constants.INPUTS["selector"]["local"])
-RAW = [constants.repo_path(pin["local"]) for name, pin in constants.INPUTS.items() if name.startswith("uf_raw_")]
-needs_data = pytest.mark.skipif(
-    not (UF.exists() and SEL.exists() and RAW and all(p.exists() for p in RAW)), reason="pinned data not present"
-)
+from audit_dpo import config, ultrafeedback
 
 ALL_SOURCES = ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultrachat"]
 
@@ -57,7 +50,9 @@ def test_rank_pairs_sorting_slices_and_controls():
     assert list(tied.prompt_id) == ["p05", "p06"]  # ties broken by prompt_id
     backwards, _ = ultrafeedback.rank_pairs(uf.iloc[::-1].reset_index(drop=True), sel, exp)
     assert list(backwards.prompt_id) == list(pairs.prompt_id)
-    assert (pairs.slice == "E20").sum() == 4 and (pairs.slice == "H50").sum() == 10 and pairs.in_h50.sum() == 10
+    assert (
+        (pairs.slice == config.E20).sum() == 4 and (pairs.slice == config.H50).sum() == 10 and pairs.in_h50.sum() == 10
+    )
     assert checks["missing_all_identical_text"] and "dup" not in set(pairs.prompt_id)
     assert checks["max_rows_per_duplicated_id"] == 2 and checks["selector_extra_ids_are_duplicated_ids"]
 
@@ -95,25 +90,18 @@ def _write(path, instructions):
 
 
 def _fake_pins(monkeypatch, tmp_path, inputs):
-    """Point ``constants.INPUTS`` and ``constants.repo_path`` at fake pins under ``tmp_path``."""
-    monkeypatch.setattr(constants, "INPUTS", inputs)
-    monkeypatch.setattr(constants, "REPO_ROOT", tmp_path)
+    """Point ``config.INPUTS`` and ``config.repo_path`` at fake pins under ``tmp_path``."""
+    monkeypatch.setattr(config, "INPUTS", inputs)
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
 
 
-def test_verify_input_checks_the_pinned_sha256(monkeypatch, tmp_path):
-    path = _write(tmp_path / "raw/flan.jsonl", ["q"])
-    sha = hashlib.sha256(path.read_bytes()).hexdigest()
-    pin = {"repo": "r", "revision": "v", "local": "raw/flan.jsonl", "sha256": sha}
-    _fake_pins(monkeypatch, tmp_path, {"good": pin, "bad": {**pin, "sha256": "0" * 64}})
-    assert ultrafeedback.verify_input("good") == {
-        "repo": "r",
-        "revision": "v",
-        "path": "raw/flan.jsonl",
-        "sha256": sha,
-        "matches_pin": True,
-    }
-    with pytest.raises(AssertionError, match="bad: sha256"):
-        ultrafeedback.verify_input("bad")
+def test_verify_input_records_the_pin_and_names_make_data_for_a_missing_file(monkeypatch, tmp_path):
+    _write(tmp_path / "raw/flan.jsonl", ["q"])
+    pin = {"repo": "r", "revision": "v", "local": "raw/flan.jsonl"}
+    _fake_pins(monkeypatch, tmp_path, {"good": pin, "gone": {**pin, "local": "raw/gone.jsonl"}})
+    assert ultrafeedback.verify_input("good") == {"repo": "r", "revision": "v", "path": "raw/flan.jsonl"}
+    with pytest.raises(FileNotFoundError, match="gone: raw/gone.jsonl is missing; run `make data`"):
+        ultrafeedback.verify_input("gone")
 
 
 def test_sources_and_regime_on_fake_files(tmp_path):
@@ -221,14 +209,13 @@ def test_no_raw_pins_raises(monkeypatch, tmp_path):
 
 
 def test_real_pins_are_the_six_raw_files_at_one_revision():
-    pins = {name: pin for name, pin in constants.INPUTS.items() if name.startswith("uf_raw_")}
+    pins = {name: pin for name, pin in config.INPUTS.items() if name.startswith("uf_raw_")}
     assert sorted(pins) == [f"uf_raw_{s}" for s in ALL_SOURCES]
     assert {pin["repo"] for pin in pins.values()} == {"openbmb/UltraFeedback"}
     assert len({pin["revision"] for pin in pins.values()}) == 1
     for name, pin in pins.items():
         assert pin["file"] == name.removeprefix("uf_raw_") + ".jsonl"
         assert pin["local"] == f"data/hf/datasets/{pin['repo']}/{pin['revision']}/{pin['file']}"
-        assert len(pin["sha256"]) == 64 and int(pin["sha256"], 16) >= 0
 
 
 @needs_data

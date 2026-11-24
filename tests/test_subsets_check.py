@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from test_subsets import CELLS, _cfg, _fake, _first
 
-import subsets
+from experiment_03_length_vs_hardness import subsets
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +42,10 @@ def _swap_rand50(t):
 def _len50_across_cells(t):
     out = _first(t.in_len50 == 1)
     _swap(
-        t, "in_len50", pd.Series(t.index == out, index=t.index), (t.in_len50 == 0) & (t.len_group != t.len_group[out])
+        t,
+        "in_len50",
+        pd.Series(t.index == out, index=t.index),
+        (t.in_len50 == 0) & (t.len_group != t.len_group[out]),
     )
 
 

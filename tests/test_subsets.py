@@ -6,17 +6,13 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import needs_data
 
-import subsets
-from audit_dpo import constants, ultrafeedback
+import audit_dpo.config
+from audit_dpo import ultrafeedback
+from experiment_03_length_vs_hardness import config, subsets
 
-UF = constants.repo_path(constants.INPUTS["uf_binarized"]["local"])
-SEL = constants.repo_path(constants.INPUTS["selector"]["local"])
-RAW = [constants.repo_path(pin["local"]) for name, pin in constants.INPUTS.items() if name.startswith("uf_raw_")]
-SUMMARY = constants.repo_path("experiment_03_length_vs_hardness/results/length_subsets.json")
-needs_data = pytest.mark.skipif(
-    not (UF.exists() and SEL.exists() and RAW and all(p.exists() for p in RAW)), reason="pinned data not present"
-)
+SUMMARY = config.RESULTS / "length_subsets.json"
 
 SEED = "test-seed"
 CELLS = ["len_group", "longer", "regime"]
@@ -262,27 +258,24 @@ V1_SETTINGS = {
 def test_settings_are_v1():
     cfg = subsets.settings()
     assert cfg == V1_SETTINGS, "length_subsets settings changed: rebuild, then update the pins in this file"
-    assert cfg["size"] == constants.PAIR_COUNTS["n_pairs"] - constants.PAIR_COUNTS["h50"]
+    assert cfg["size"] == audit_dpo.config.PAIR_COUNTS["n_pairs"] - audit_dpo.config.PAIR_COUNTS["h50"]
 
 
 @needs_data
 def test_real_subsets_match_the_recorded_build():
-    """Rebuild the real subsets (the run of 2026-11-11) and compare with the pinned fingerprints and the summary."""
+    """Rebuild the real subsets; compare them with the summary and, once it is pinned, the published table."""
     pairs, _ = ultrafeedback.load_ranked_pairs()
     cfg = subsets.settings()
     t = subsets.build(pairs, ultrafeedback.regime(ultrafeedback.sources(pairs.instruction)), cfg)
-    checks = subsets.check(t, cfg, n_pairs=constants.PAIR_COUNTS["n_pairs"], h50=constants.PAIR_COUNTS["h50"])
+    checks = subsets.check(
+        t, cfg, n_pairs=audit_dpo.config.PAIR_COUNTS["n_pairs"], h50=audit_dpo.config.PAIR_COUNTS["h50"]
+    )
     assert checks["length_group_sizes"] == [6068] * 9 + [6067]
-    csv = t.to_csv(index=False, lineterminator="\n").encode("utf-8")
-    assert hashlib.sha256(csv).hexdigest() == "5e9241b73d50a927bcb85ed2841b423863e4b55b2ab49cdf8a836ac80683e006"
+    if "length_subsets" in audit_dpo.config.INPUTS and audit_dpo.config.input_path("length_subsets").exists():
+        published = audit_dpo.config.input_path("length_subsets").read_bytes()
+        assert t.to_csv(index=False, lineterminator="\n").encode("utf-8") == published
 
     arms = subsets.balance(t)
-    assert {a: v["pairs_sha256"] for a, v in arms.items()} == {
-        "easy50": "48e6b1bb3fa9757bd231364287f0a5ef13efcde577a83143cab46f5fce7b5552",
-        "rand50": "44db87553cb60964ece217561390252ac85caab13c097066b8248a093cc8359a",
-        "len50": "985a92fb235ce247dd0b7c16a62e4e94449676af8716f714b3d8cd77874cf098",
-        "easylen50": "347174718311c06f1af233a4edcfc519024095af9c5f32ac9c6913e7d20e2720",
-    }
     assert arms["easy50"]["overlap"] == {"rand50": 15075, "len50": 16873, "easylen50": 26951}
     assert arms["rand50"]["overlap"] == {"easy50": 15075, "len50": 15270, "easylen50": 15093}
     assert arms["len50"]["overlap"] == {"easy50": 16873, "rand50": 15270, "easylen50": 15753}

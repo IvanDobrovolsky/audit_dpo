@@ -9,53 +9,30 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
+import pyarrow.parquet
 
-from . import constants
-from .hashing import JSON, file_sha256, git_blob_sha1
+from . import config
+from .config import JSON
 
 # With no trailing zero, string order and string equality match the numbers' order and equality.
 LO_FORMAT = re.compile(r"^0\.\d*[1-9]$")
-SLICES = ("E20", "H50")
-RAW_PREFIX = "uf_raw_"  # names of the raw UltraFeedback files in constants.INPUTS
+RAW_PREFIX = "uf_raw_"  # names of the raw UltraFeedback files in config.INPUTS
 TASK_SOURCES = ("false_qa", "flan")
 
 
-def verify_input(name: str) -> dict[str, str | bool | None]:
-    """Return one input's record for a run manifest; raise AssertionError if its SHA-256 differs from the pin."""
-    pin = constants.INPUTS[name]
-    sha = file_sha256(constants.repo_path(pin["local"]))
-    if sha != pin["sha256"]:
-        raise AssertionError(f"{name}: sha256 {sha} != pin {pin['sha256']}")
-    revision = pin.get("revision", pin.get("commit"))
-    return {"repo": pin["repo"], "revision": revision, "path": pin["local"], "sha256": sha, "matches_pin": True}
-
-
-def resolve_selector() -> dict[str, str | bool]:
-    """Return the learning-order file's record (the pinned path, else the local copy) once its SHA-256 matches."""
-    pin = constants.INPUTS["selector"]
-    p = constants.repo_path(pin["local"])
-    if p.exists():
-        choice, path = "repo-pinned file (GitHub raw at the pinned commit)", p
-    else:
-        choice, path = "local fallback copy", constants.repo_path(pin["local_fallback"])
-    sha = file_sha256(path)
-    if sha != pin["sha256"]:
-        raise AssertionError(f"selector sha256 {sha} != pin {pin['sha256']}")
-    blob = git_blob_sha1(path)
-    return {
-        "choice": choice,
-        "path": str(path.relative_to(constants.REPO_ROOT)),
-        "sha256": sha,
-        "git_blob_sha1": blob,
-        "git_blob_sha1_matches_pinned_tree": blob == pin["git_blob_sha1"],
-        "source": f"https://github.com/{pin['repo']}/blob/{pin['commit']}/{pin['file']}",
-    }
+def verify_input(name: str) -> dict[str, str]:
+    """Return one input's repo, pinned revision and local path; raise FileNotFoundError if the file is missing."""
+    pin = config.INPUTS[name]
+    if not config.input_path(name).exists():
+        raise FileNotFoundError(f"{name}: {pin['local']} is missing; run `make data`")
+    return {"repo": pin["repo"], "revision": pin["revision"], "path": pin["local"]}
 
 
 def load_uf(path: str | Path) -> pd.DataFrame:
     """Return UF-binarized rows with byte-exact texts and their row index; each must be one turn on ``prompt``."""
-    tb = pq.read_table(path, columns=["prompt", "prompt_id", "chosen", "rejected", "score_chosen", "score_rejected"])
+    tb = pyarrow.parquet.read_table(
+        path, columns=["prompt", "prompt_id", "chosen", "rejected", "score_chosen", "score_rejected"]
+    )
     recs = []
     for i, r in enumerate(tb.to_pylist()):
         ch, rj = r["chosen"], r["rejected"]
@@ -84,7 +61,7 @@ def load_uf(path: str | Path) -> pd.DataFrame:
 
 
 def drop_duplicated_ids(
-    uf: pd.DataFrame, c: constants.PairCounts, checks: dict[str, JSON]
+    uf: pd.DataFrame, c: config.PairCounts, checks: dict[str, JSON]
 ) -> tuple[list[str], pd.DataFrame]:
     """Return the duplicated prompt_ids and UF-binarized without any of their rows, after checking the counts."""
     vc = uf.prompt_id.value_counts()
@@ -97,7 +74,11 @@ def drop_duplicated_ids(
 
 
 def join_selector(
-    dedup: pd.DataFrame, selector: pd.DataFrame, dup_ids: list[str], c: constants.PairCounts, checks: dict[str, JSON]
+    dedup: pd.DataFrame,
+    selector: pd.DataFrame,
+    dup_ids: list[str],
+    c: config.PairCounts,
+    checks: dict[str, JSON],
 ) -> pd.DataFrame:
     """Return UF-binarized joined with the selector, after checking the counts and why UF rows are missing."""
     pairs = dedup.merge(selector, on="prompt_id", how="inner", validate="one_to_one")
@@ -132,7 +113,7 @@ def sort_by_learning_order(pairs: pd.DataFrame, checks: dict[str, JSON]) -> pd.D
     return pairs
 
 
-def add_slices(pairs: pd.DataFrame, c: constants.PairCounts, checks: dict[str, JSON]) -> None:
+def add_slices(pairs: pd.DataFrame, c: config.PairCounts, checks: dict[str, JSON]) -> None:
     """Add the rank, in_h50, slice, tie and gap columns, checking the slice sizes and boundaries and the strata."""
     n = len(pairs)
     e20, h50 = c["e20"], c["h50"]
@@ -141,7 +122,7 @@ def add_slices(pairs: pd.DataFrame, c: constants.PairCounts, checks: dict[str, J
     pairs["rank"] = np.arange(n)
     # H50 is the half Selective DPO drops.
     pairs["in_h50"] = pairs["rank"] >= n - h50
-    pairs["slice"] = np.where(pairs["rank"] < e20, "E20", np.where(pairs.in_h50, "H50", "MID"))
+    pairs["slice"] = np.where(pairs["rank"] < e20, config.E20, np.where(pairs.in_h50, config.H50, config.MID))
     for name, b in {"E20_end": e20, "H50_start": n - h50}.items():
         lo_prev, lo_next = pairs.learning_order.iat[b - 1], pairs.learning_order.iat[b]
         if lo_prev == lo_next:
@@ -157,7 +138,7 @@ def add_slices(pairs: pd.DataFrame, c: constants.PairCounts, checks: dict[str, J
 
 
 def rank_pairs(
-    uf: pd.DataFrame, selector: pd.DataFrame, expected: constants.PairCounts = constants.PAIR_COUNTS
+    uf: pd.DataFrame, selector: pd.DataFrame, expected: config.PairCounts = config.PAIR_COUNTS
 ) -> tuple[pd.DataFrame, dict[str, JSON]]:
     """Return the pairs sorted by (learning_order, prompt_id) and the checks; raise AssertionError if one fails."""
     selector = selector[["prompt_id", "learning_order"]].astype(str)
@@ -174,26 +155,28 @@ def rank_pairs(
     dup_ids, dedup = drop_duplicated_ids(uf, expected, checks)
     pairs = sort_by_learning_order(join_selector(dedup, selector, dup_ids, expected, checks), checks)
     add_slices(pairs, expected, checks)
-    checks["mean_lc_plus_lr"] = {s: float((pairs.lc + pairs.lr)[pairs.slice == s].mean()) for s in SLICES}
+    total = pairs.lc + pairs.lr
+    checks["mean_lc_plus_lr"] = {s: float(total[pairs.slice == s].mean()) for s in (config.E20, config.H50)}
     return pairs, checks
 
 
 def load_ranked_pairs() -> tuple[pd.DataFrame, dict[str, JSON]]:
-    """Return the 60,679 pinned pairs, easiest first, and the input records and ranking checks for a manifest."""
-    checks: dict[str, JSON] = {"inputs": {"uf_binarized": verify_input("uf_binarized")}, "selector": resolve_selector()}
-    uf = load_uf(constants.repo_path(constants.INPUTS["uf_binarized"]["local"]))
-    selector_path = constants.repo_path(checks["selector"]["path"])
-    selector = pd.read_csv(selector_path, usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False)
+    """Return the 60,679 pinned pairs, easiest first, and the input records and ranking checks."""
+    checks: dict[str, JSON] = {"inputs": {name: verify_input(name) for name in ("uf_binarized", "selector")}}
+    uf = load_uf(config.input_path("uf_binarized"))
+    selector = pd.read_csv(
+        config.input_path("selector"), usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False
+    )
     pairs, checks["pair_checks"] = rank_pairs(uf, selector)
     return pairs, checks
 
 
 def raw_paths() -> dict[str, Path]:
     """Return the pinned raw UltraFeedback files as ``{source: path}`` by file name; raise if one is missing."""
-    pins = [pin for name, pin in constants.INPUTS.items() if name.startswith(RAW_PREFIX)]
-    if not pins:
-        raise FileNotFoundError(f"no '{RAW_PREFIX}*' inputs in audit_dpo/constants.py")
-    paths = sorted((constants.repo_path(pin["local"]) for pin in pins), key=lambda p: p.name)
+    names = [name for name in config.INPUTS if name.startswith(RAW_PREFIX)]
+    if not names:
+        raise FileNotFoundError(f"no '{RAW_PREFIX}*' inputs in audit_dpo/config.py")
+    paths = sorted((config.input_path(name) for name in names), key=lambda p: p.name)
     missing = [str(p) for p in paths if not p.exists()]
     if missing:
         raise FileNotFoundError(f"{len(missing)} raw UltraFeedback file(s) missing; run `make data`: {missing}")

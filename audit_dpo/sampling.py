@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 
-from .constants import SEED
+from .config import SEED
 
 
 def hash_hex(purpose: str, key: str, seed: str = SEED) -> str:

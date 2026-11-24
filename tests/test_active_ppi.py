@@ -1,15 +1,14 @@
 import numpy as np
 import pytest
 
-import active_ppi as ap
-import config
 from audit_dpo import sampling
+from experiment_01_judge_panel import active_ppi, config
 
 N_POP, N_F, N_A, REPS = 4000, 50, 50, 2000  # Part F never runs short here, so Part A keeps its 50
 
 
 def population(rng):
-    """Return a synthetic H50: census shares f, author labels y and a tie flag."""
+    """Return a synthetic H50: panel shares f, author labels y and a tie flag."""
     kind = rng.random(N_POP)
     f = np.where(kind < 0.15, 1.0, np.where(kind < 0.6, 0.0, rng.integers(1, 6, N_POP) / 6))
     y = (rng.random(N_POP) < 0.05 + 0.85 * f).astype(float)
@@ -18,27 +17,32 @@ def population(rng):
 
 def test_hash_uniforms_read_the_sampling_hash():
     keys = [f"uf:{i}" for i in range(200)]
-    u = ap.hash_uniforms(keys, "audit-active")
+    u = active_ppi.hash_uniforms(keys, "audit-active")
     assert u[0] == sampling.hash_int("audit-active", keys[0]) / 2**256
     assert ((u >= 0) & (u < 1)).all() and len(set(u)) == len(u)
-    assert (ap.hash_uniforms(keys, "audit-active") == u).all() and (ap.hash_uniforms(keys, "other") != u).all()
+    assert (active_ppi.hash_uniforms(keys, "audit-active") == u).all() and (
+        active_ppi.hash_uniforms(keys, "other") != u
+    ).all()
 
 
 def test_sizes_draw_and_inclusion():
     f = np.array([0.0, 1.0, 0.5, 0.5, 1 / 6, 0.0])
-    lam = ap.poisson_sizes(f, 0.5)
+    lam = active_ppi.poisson_sizes(f, 0.5)
     s = np.sqrt(f * (1 - f))
     assert lam == pytest.approx(0.5 + 0.5 * s / s.mean())
     assert lam[0] == lam[1] == 0.5 and lam[2] == lam.max()
-    assert (ap.poisson_sizes(np.array([0.0, 1.0]), 0.5) == 1).all()  # no split pair: a uniform draw
+    assert (active_ppi.poisson_sizes(np.array([0.0, 1.0]), 0.5) == 1).all()  # no split pair: a uniform draw
     u = np.array([0.9, 0.1, 0.4, 0.3, 0.2, 0.05])
     every = np.ones(len(u), dtype=bool)
-    drawn, pi = ap.poisson_draw(u, lam, 3, every)
+    drawn, pi = active_ppi.poisson_draw(u, lam, 3, every)
     assert sorted(np.flatnonzero(drawn)) == sorted(np.argsort(u / lam)[:3])
-    assert pi == pytest.approx(np.minimum(1, 3 * lam / lam.sum())) and ap.poisson_draw(u, lam, 100, every)[1].max() == 1
+    assert (
+        pi == pytest.approx(np.minimum(1, 3 * lam / lam.sum()))
+        and active_ppi.poisson_draw(u, lam, 100, every)[1].max() == 1
+    )
     frame = every.copy()
     frame[np.argmin(u / lam)] = False  # a draw from every unit but the first in the ranking
-    drawn, pi = ap.poisson_draw(u, lam, 2, frame)
+    drawn, pi = active_ppi.poisson_draw(u, lam, 2, frame)
     assert sorted(np.flatnonzero(drawn)) == sorted(np.argsort(u / lam)[1:3])
     assert pi == pytest.approx(np.minimum(1, 2 * lam / lam[frame].sum()))
 
@@ -47,7 +51,7 @@ def test_estimates_match_the_formulas():
     f_pop = np.array([1.0, 0.0, 0.5, 0.5, 1.0, 0.0, 0.25, 0.75])
     f, y, pi = f_pop[[0, 2, 5]], np.array([1.0, 0.0, 1.0]), np.array([0.5, 0.25, 0.1])
     n = len(f_pop)
-    r = ap.ppi_report(f_pop, f, y, pi)
+    r = active_ppi.ppi_report(f_pop, f, y, pi)
     for name, coef in (("l_0", 0.0), ("l_1", 1.0)):
         e = r[name]
         assert e["theta"] == pytest.approx(coef * f_pop.mean() + np.sum((y - coef * f) / pi) / n)
@@ -57,31 +61,33 @@ def test_estimates_match_the_formulas():
     assert r["l_star"]["coef"] == pytest.approx(np.sum(w * f * y) / np.sum(w * f * f))
     assert r["n_pop"] == 8 and r["n_labelled"] == 3
     # every pair labelled with certainty: no sampling error
-    exact = ap.ppi_report(f_pop, f_pop, f_pop, np.ones(n))
+    exact = active_ppi.ppi_report(f_pop, f_pop, f_pop, np.ones(n))
     assert exact["l_0"]["theta"] == pytest.approx(f_pop.mean()) and exact["l_0"]["se"] == 0
 
 
 def simulate():
     """Return the population and, per replicate, the estimates for all pairs and for the non-tie domain.
 
-    Each replicate draws as draw_audit does: Part F uniformly from the f = 1 pairs, then Part A by sequential Poisson
+    Each replicate draws as audit.py does: Part F uniformly from the f = 1 pairs, then Part A by sequential Poisson
     sampling from the pairs outside Part F.
     """
     rng = np.random.default_rng(20261124)
     f, y, tie = population(rng)
     reversed_ = np.flatnonzero(f == 1)
     pi_f = np.where(f == 1, N_F / len(reversed_), 0.0)
-    lam = ap.poisson_sizes(f, config.ACTIVE_FLOOR)
+    lam = active_ppi.poisson_sizes(f, config.ACTIVE_FLOOR)
     hits, runs = np.zeros(N_POP), []
     for _ in range(REPS):
         in_f, u = np.isin(np.arange(N_POP), rng.choice(reversed_, N_F, replace=False)), np.zeros(N_POP)
         u[~in_f] = rng.random(N_POP - N_F)
-        in_a, pi_a = ap.poisson_draw(u, lam, N_A, ~in_f)
+        in_a, pi_a = active_ppi.poisson_draw(u, lam, N_A, ~in_f)
         pi = 1 - (1 - pi_f) * (1 - pi_a)
         lab = np.flatnonzero(in_f | in_a)
         hits[lab] += 1
         dom = lab[~tie[lab]]
-        runs.append((ap.ppi_report(f, f[lab], y[lab], pi[lab]), ap.ppi_report(f[~tie], f[dom], y[dom], pi[dom])))
+        runs.append(
+            (active_ppi.ppi_report(f, f[lab], y[lab], pi[lab]), active_ppi.ppi_report(f[~tie], f[dom], y[dom], pi[dom]))
+        )
     return f, y, tie, hits / REPS, pi, runs
 
 

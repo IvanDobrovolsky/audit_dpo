@@ -1,58 +1,48 @@
-"""OpenRouter calls for the judge panel: pinned request bodies, the verdict rule, reply codes, costs and raw logs."""
+"""OpenRouter calls for the judge panel: pinned request bodies, retries, reply codes and the verdict rule."""
 
 from __future__ import annotations
 
-import datetime as dt
-import hashlib
-import json
+import datetime
 import math
 import os
-import re
-import threading
-from collections.abc import Callable, Iterable, Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Literal, NamedTuple
 
 import httpx
 
-import config
-from audit_dpo.hashing import JSON, canonical_bytes, canonical_json
+from audit_dpo.config import JSON
+from experiment_01_judge_panel import config
 
 VALID, INVALID, REJECTED, HALT, API_ERROR = "VALID", "INVALID", "REJECTED", "HALT", "API_ERROR"
-CODES = (VALID, INVALID, REJECTED, HALT, API_ERROR)
-DONE = frozenset({VALID, INVALID, REJECTED})  # a request whose last final record has one of these is never resent
+FINAL = frozenset({VALID, INVALID, REJECTED})  # a job whose last line has one of these is never sent again
 VERDICTS: dict[str, Literal["A", "B"]] = {"A": "A", "B": "B", "A.": "A", "B.": "B"}
 REJECTED_STATUSES = frozenset({400, 413, 422})  # the request itself is refused, so a resend would be refused too
 RETRIED_STATUSES = frozenset({408, 429})  # and every 5xx
-LOGGED_HEADERS = frozenset({"content-type", "date", "x-generation-id", "x-request-id", "x-openrouter-metadata"})
-SECRET_SHAPES = (re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}"), re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}"))
-WRITE_LOCK = threading.Lock()
 
 
 class Reply(NamedTuple):
-    """One HTTP outcome: status (None after a transport error), allow-listed headers, parsed body and error name."""
+    """One HTTP outcome: the status (None after a transport error), the parsed body and the error name."""
 
     status: int | None
-    headers: dict[str, str]
     body: JSON
     error: str | None = None
 
 
-Transport = Callable[[bytes], Reply]
-
-
-def utc_stamp() -> str:
-    """Return the current UTC time as ISO 8601 with milliseconds."""
-    return dt.datetime.now(dt.UTC).isoformat(timespec="milliseconds")
+Transport = Callable[[dict[str, JSON]], Reply]
 
 
 def request_body(judge: config.Judge, user: str) -> dict[str, JSON]:
     """Return the chat-completions body of one call: a single user message, the pinned endpoint and settings."""
-    price = {"prompt": float(judge.price_prompt), "completion": float(judge.price_completion)}
-    provider = {"only": [judge.endpoint], "allow_fallbacks": False, "require_parameters": True, "max_price": price}
-    provider["data_collection"] = "deny"
-    if judge.zdr:
-        provider["zdr"] = True
+    provider = {
+        "only": [judge.endpoint],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+        "data_collection": "deny",
+        "zdr": True,
+        "max_price": {"prompt": judge.price_prompt, "completion": judge.price_completion},
+    }
     if judge.quantizations:
         provider["quantizations"] = list(judge.quantizations)
     body = {"model": judge.model, "messages": [{"role": "user", "content": user}], "max_tokens": judge.max_tokens}
@@ -65,31 +55,27 @@ def request_body(judge: config.Judge, user: str) -> dict[str, JSON]:
     return body
 
 
-def body_sha256(body: dict[str, JSON]) -> str:
-    """Return the SHA-256 of the bytes sent for a body: its canonical JSON, as in the 2026-11-10 calls."""
-    return hashlib.sha256(canonical_bytes(body)).hexdigest()
-
-
-def price_usd(judge: config.Judge, prompt_tokens: float, completion_tokens: float) -> float:
-    """Return a call's cost at the pinned prices, fee included."""
-    usd = prompt_tokens * float(judge.price_prompt) + completion_tokens * float(judge.price_completion)
-    return usd / 1e6 * (1 + float(config.OPENROUTER_FEE))
-
-
-def reservation_usd(judge: config.Judge, user_bytes: int) -> float:
-    """Return the ledger's reservation for one call: one token per byte plus overhead, and the full output limit."""
-    return price_usd(judge, user_bytes + config.CHAT_OVERHEAD_TOKENS, judge.max_tokens)
-
-
 def verdict_from_text(text: JSON) -> Literal["A", "B"] | None:
     """Return "A" or "B" only if the text, stripped, is exactly A, B, A. or B.; else None."""
     return VERDICTS.get(text.strip()) if isinstance(text, str) else None
 
 
-def nonnegative_number(v: JSON) -> float | None:
+def number(v: JSON) -> float | None:
     """Return ``v`` as a float if it is a finite number of at least 0, else None."""
     ok = isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
     return float(v) if ok else None
+
+
+def cost_usd(judge: config.Judge, reply: Reply) -> float:
+    """Return a call's cost: the cost OpenRouter reports, else its tokens at the pinned prices, else 0."""
+    usage = reply.body.get("usage") if reply.status == 200 and isinstance(reply.body, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+    cost, prompt, completion = (number(usage.get(k)) for k in ("cost", "prompt_tokens", "completion_tokens"))
+    if cost is not None:
+        return cost
+    if prompt is None or completion is None:
+        return 0.0
+    return (prompt * float(judge.price_prompt) + completion * float(judge.price_completion)) / 1e6
 
 
 def code_of_status(status: int) -> str:
@@ -101,72 +87,60 @@ def code_of_status(status: int) -> str:
     return HALT  # a bad key, no credit, no endpoint (401-404) or any status with no rule: a person looks
 
 
-def code_answer(judge: config.Judge, body: JSON) -> dict[str, JSON]:
-    """Return the coded fields of an HTTP 200 body, checking the served pin before the choices."""
-    body = body if isinstance(body, dict) else {}
+def code_reply(judge: config.Judge, reply: Reply) -> tuple[str, JSON, str | None]:
+    """Return a reply's code, answer text and error, checking the served model and provider before the choices."""
+    if reply.status is None:
+        return API_ERROR, None, reply.error
+    if reply.status != 200:
+        return code_of_status(reply.status), None, f"HTTP {reply.status}"
+    body = reply.body if isinstance(reply.body, dict) else {}
     model, provider = body.get("model"), body.get("provider")
-    fields: dict[str, JSON] = {"served_model": model, "served_provider": provider, "usage": body.get("usage")}
     if model not in judge.returned_models or provider != judge.returned_provider:
-        pin = f"{judge.returned_models[0]!r} from {judge.returned_provider!r}"
-        return fields | {"code": HALT, "error": f"served {model!r} from {provider!r}, pinned {pin}"}
+        return HALT, None, f"served {model!r} from {provider!r}, pinned {judge.returned_models[0]!r}"
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        return fields | {"code": API_ERROR, "error": "no choices in the reply"}
+        return API_ERROR, None, "no choices in the reply"
+    if choices[0].get("error") or choices[0].get("finish_reason") == "error":
+        return API_ERROR, None, "the reply's choice holds an error"
     message = choices[0].get("message")
     text = message.get("content") if isinstance(message, dict) else None
-    letter = verdict_from_text(text)
-    return fields | {"text": text, "verdict": letter, "code": VALID if letter else INVALID}
+    return (VALID if verdict_from_text(text) else INVALID), text, None
 
 
-def code_reply(judge: config.Judge, reply: Reply) -> dict[str, JSON]:
-    """Return the coded fields of one reply: served model and provider, usage, text, verdict, code and error."""
-    out: dict[str, JSON] = dict.fromkeys(("served_model", "served_provider", "usage", "text", "verdict", "error"))
-    if reply.status is None:
-        return out | {"code": API_ERROR, "error": reply.error}
-    if reply.status != 200:
-        return out | {"code": code_of_status(reply.status), "error": f"HTTP {reply.status}"}
-    return out | code_answer(judge, reply.body)
+def read_reply(judge: config.Judge, reply: Reply) -> dict[str, JSON]:
+    """Return the logged fields of one reply, from its code to the raw body."""
+    code, text, error = code_reply(judge, reply)
+    body = reply.body if isinstance(reply.body, dict) else {}
+    return {
+        "code": code,
+        "verdict": verdict_from_text(text),
+        "text": text,
+        "cost_usd": cost_usd(judge, reply),
+        "usage": body.get("usage"),
+        "served_model": body.get("model"),
+        "served_provider": body.get("provider"),
+        "http_status": reply.status,
+        "error": error,
+        "response": reply.body,
+    }
 
 
-def attempt_cost_usd(judge: config.Judge, reply: Reply, reserved_usd: float) -> float:
-    """Return what one attempt may have cost, fee included: reported cost, else its tokens, else the reservation."""
-    if reply.status not in (None, 200):
-        return 0.0  # an HTTP error reply is not billed
-    usage = reply.body.get("usage") if isinstance(reply.body, dict) else None
-    usage = usage if isinstance(usage, dict) else {}
-    keys = ("cost", "prompt_tokens", "completion_tokens")
-    cost, prompt, completion = (nonnegative_number(usage.get(k)) for k in keys)
-    if cost is not None:
-        return cost * (1 + float(config.OPENROUTER_FEE))
-    if prompt is None or completion is None:
-        return reserved_usd  # a timeout or an unreadable reply may still have been billed
-    return price_usd(judge, prompt, completion)
+def send_with_retries(
+    judge: config.Judge, user: str, transport: Transport, wait: Callable[[float], bool | None] = time.sleep
+) -> Iterator[dict[str, JSON]]:
+    """Yield the logged fields of each attempt at one call; an API error is retried with backoff, at most MAX_ATTEMPTS."""
+    body = request_body(judge, user)
+    for n in range(config.MAX_ATTEMPTS):
+        if n and wait(min(config.MAX_WAIT_S, 2.0**n)):
+            return  # the run stopped during the backoff
+        t_utc = datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds")
+        fields = {"t_utc": t_utc, **read_reply(judge, transport(body))}
+        yield fields
+        if fields["code"] != API_ERROR:
+            return
 
 
-def reported_cost_usd(usage: JSON) -> float:
-    """Return the cost OpenRouter reported in a usage object, or 0."""
-    return (nonnegative_number(usage.get("cost")) or 0.0) if isinstance(usage, dict) else 0.0
-
-
-def append_jsonl(path: Path, record: dict[str, JSON], secrets: Iterable[str] = ()) -> None:
-    """Append one record as canonical JSON (NaN and Infinity as strings), fsynced; refuse a line that holds a key."""
-    line = canonical_json(json.loads(json.dumps(record), parse_constant=str))
-    if any(k and k in line for k in secrets) or any(p.search(line) for p in SECRET_SHAPES):
-        raise RuntimeError("refusing to write a log line that holds a key")
-    with WRITE_LOCK, open(path, "a", encoding="utf-8", errors="backslashreplace") as f:
-        f.write(line + "\n")  # a lone surrogate is written as a \\u escape, which keeps the line valid JSON
-        f.flush()
-        os.fsync(f.fileno())
-
-
-def read_jsonl(path: Path) -> Iterator[dict[str, JSON]]:
-    """Yield the rows of a JSONL file, skipping blank lines; nothing if the file is absent."""
-    if Path(path).exists():
-        with open(path, encoding="utf-8") as f:
-            yield from (json.loads(line) for line in f if line.strip())
-
-
-def read_key() -> str:
+def read_api_key() -> str:
     """Return the OpenRouter key from the environment or the secrets file; it is never printed or written."""
     path = Path(config.KEY_FILE)
     key = os.environ.get(config.KEY_ENV, "").strip()
@@ -177,19 +151,18 @@ def read_key() -> str:
 
 
 def http_transport(key: str, client: httpx.Client | None = None) -> Transport:
-    """Return a transport that posts body bytes to the chat-completions endpoint; the key is sent only in a header."""
+    """Return a transport that posts a body to the chat-completions endpoint; the key is sent only in a header."""
     http = client or httpx.Client(timeout=config.TIMEOUT_S, follow_redirects=False)
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "X-OpenRouter-Metadata": "enabled"}
+    headers = {"Authorization": f"Bearer {key}", "X-OpenRouter-Metadata": "enabled"}
 
-    def post(data: bytes) -> Reply:
+    def post(body: dict[str, JSON]) -> Reply:
         try:
-            r = http.post(config.API_URL, content=data, headers=headers)
+            r = http.post(config.API_URL, json=body, headers=headers)
         except httpx.RequestError as e:
-            return Reply(None, {}, None, type(e).__name__)  # the name only: a message could quote the request
+            return Reply(None, None, type(e).__name__)  # the name only: a message could quote the request
         try:
-            body = r.json()
+            return Reply(r.status_code, r.json())
         except ValueError:
-            body = r.text[:4000]
-        return Reply(r.status_code, {k.lower(): v for k, v in r.headers.items() if k.lower() in LOGGED_HEADERS}, body)
+            return Reply(r.status_code, r.text[:4000])
 
     return post

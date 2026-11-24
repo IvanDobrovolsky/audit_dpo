@@ -8,9 +8,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
 
+import audit_dpo.config
 from audit_dpo import sampling
-from audit_dpo.hashing import JSON, hash_rows
-from experiment_03_length_vs_hardness import config  # a bare "import config" finds Experiment 1's in the tests
+from audit_dpo.config import JSON
+from experiment_03_length_vs_hardness import config
 
 ARMS = ("easy50", "rand50", "len50", "easylen50")
 CELL_VARIABLES = ("len_group", "longer", "regime")
@@ -30,7 +31,7 @@ TABLE_COLUMNS = [
 
 
 class Config(TypedDict):
-    """The length-subset settings, as the summary and the manifest record them."""
+    """The length-subset settings, as the summary records them."""
 
     version: int
     seed: str
@@ -42,10 +43,10 @@ class Config(TypedDict):
 
 
 def settings() -> Config:
-    """Return the settings in ``config.py`` as one dict, in the order the summary records them."""
+    """Return the settings in ``config.py`` and the global seed as one dict, in the order the summary records them."""
     return {
         "version": config.VERSION,
-        "seed": config.SEED,
+        "seed": audit_dpo.config.SEED,
         "size": config.SIZE,
         "n_groups": config.N_GROUPS,
         "len50_cells": list(config.LEN50_CELLS),
@@ -255,7 +256,6 @@ def balance(t: pd.DataFrame) -> dict[str, dict[str, JSON]]:
         decided = s[(s.tie == 0) & (s.lc != s.lr)]  # Experiment 3's chosen-longer base
         out[a] = {
             "n": int(len(s)),
-            "pairs_sha256": hash_rows(sorted(s.prompt_id.tolist()))["rows_sha256"],
             "overlap": {b: int((member[a] & member[b]).sum()) for b in ARMS if b != a},
             "per_length_group": s.groupby("len_group").size().reindex(groups, fill_value=0).tolist(),
             "median_total": float(s.total.median()),

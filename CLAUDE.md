@@ -11,8 +11,8 @@ concrete. Read `docs/plan.md` first. Run `uv sync`, `make check` and `make repro
   and the team's go-ahead.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
-- **Paid runs** need a hard cap, the ledger and an approval file from the team; every raw response is logged. Never
-  print or log API keys.
+- **Paid runs** stop at the budget in the experiment's `config.py`; set the same limit on the OpenRouter key. Every
+  raw reply is logged. Never print or log API keys.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.
@@ -38,7 +38,7 @@ Agents must not:
   deviation is reported as one;
 - drop or hide failed runs, errors or unfavourable results;
 - present others' ideas or text without attribution;
-- look at census results before the authors' audit labels are in, or produce labels in the authors' place.
+- look at panel results before the authors' audit labels are in, or produce labels in the authors' place.
 
 When a request crosses one of these lines, the agent declines and offers what it can do instead (structure, data,
 checks, review).
@@ -48,15 +48,23 @@ checks, review).
 - uv only: `uv add` (`--dev` for tools); commit `uv.lock` with `pyproject.toml`. Training packages go in a `train`
   group, installed only on the GPU host.
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) via ruff with 120-character lines.
-  `make check` also enforces at most 300 lines per file and short, simple functions.
-- Flat scripts, one job each, named for the job. No command-line flags: run ids and settings live in the experiment's
-  `config.py`, and a go-ahead is a file (an approval, a label sheet).
-- Code and pins used by more than one experiment live in `audit_dpo/` (`constants.py`); code for one experiment stays
-  in its folder. Never copy code between experiments.
+  `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
+  `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
+- Flat scripts, one job each, named for the job, run as modules
+  (`nice .venv/bin/python -B -m experiment_01_judge_panel.panel`). No command-line flags: run folders and settings
+  live in the experiment's `config.py`, and the one go-ahead file is the label sheet.
+- Code and pins used by more than one experiment live in `audit_dpo/`; code for one experiment stays in its folder.
+  Never copy code between experiments.
+- Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
+  `audit_dpo.config` by full name.
+- Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, with no hash checks. Published data lives on
+  huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
+  pulls it.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
-  (`audit_dpo.hashing.JSON` for open JSON).
-- Run logs are append-only JSON lines in `runs/<run_id>/`. Small final outputs are CSV or JSON in the experiment's
-  `results/`; `make reproduce` reruns the scripts and fails on any change there.
+  (`audit_dpo.config.JSON` for open JSON).
+- Run logs are append-only JSON lines in `runs/` (one file per judge in `runs/panel/`). Small final outputs are CSV
+  or JSON in the experiment's `results/`; `make reproduce` recomputes them in memory and fails if any differs from
+  its file.
 - Sample by hash rank, not a random generator. On GPU, turn on deterministic algorithms and measure what
   nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.

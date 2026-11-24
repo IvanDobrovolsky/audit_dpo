@@ -7,9 +7,9 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from agreement import Z95
 from audit_dpo import sampling
-from audit_dpo.hashing import JSON
+from audit_dpo.config import JSON
+from experiment_01_judge_panel import config
 
 
 def hash_uniforms(keys: Sequence[str], purpose: str) -> np.ndarray:
@@ -43,10 +43,10 @@ def ppi_estimate(coef: float, f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, p
         "coef": float(coef),
         "theta": theta,
         "se": se,
-        "lo": theta - Z95 * se,
-        "hi": theta + Z95 * se,
-        "width": 2 * Z95 * se,
-        "uniform_width": 2 * Z95 * uniform_se,
+        "lo": theta - config.Z95 * se,
+        "hi": theta + config.Z95 * se,
+        "width": 2 * config.Z95 * se,
+        "uniform_width": 2 * config.Z95 * uniform_se,
     }
 
 
