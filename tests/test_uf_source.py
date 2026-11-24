@@ -154,7 +154,7 @@ def test_real_pins_are_the_six_raw_files_at_one_revision():
 
 @needs_data
 def test_frame_sources_and_regimes():
-    """Every frame prompt has a source; counts as stated in audit_dpo/uf_source.py and Experiment 3's results."""
+    """Every frame prompt has a source, with the recorded counts per source and regime."""
     fr = frame.build_frame(frame.load_uf(UF), frame.load_selector(SEL)).frame
     src = uf_source.sources(fr.instruction)
     assert src.value_counts().to_dict() == {

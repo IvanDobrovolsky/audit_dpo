@@ -12,40 +12,84 @@ length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on A
 MT-Bench. Our results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and
 investigate if Selective DPO’s gains are indeed from length bias.
 
-This is the abstract of the pre-analysis plan submitted on 2026-11-04. The design is in [`docs/plan.md`](docs/plan.md).
+## Setup
 
-## Getting started
-
-Requires [uv](https://docs.astral.sh/uv/). Run everything from the repo root.
+Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync          # create .venv with the pinned packages from uv.lock
-make data        # download the pinned public inputs into data/ (about 1.4 GB) and check their SHA-256
-make check       # lint and unit tests (about 30 s)
-make reproduce   # recompute Experiment 1 from its archived raw logs and compare with results/ (about 10 s, no API calls)
-make length      # recount Experiment 3 from released files (about 10 s, no training, no API calls)
-make subsets     # build Experiment 3's training subsets (about 15 s, no training, no API calls)
+uv sync
+make data        # pinned datasets into data/ (1.4 GB), SHA-256 checked
+make check       # lint and tests
+make reproduce   # recompute every result and compare with results/ (needs make data)
+make format
 ```
 
-No step needs an API key or a GPU. Paid API calls and training never run from `make`. Of the download, 0.9 GB is the
-six raw UltraFeedback files; `make length`, `make subsets` and the judge panel's `build` read them, to tell task
-prompts from chat prompts (and, for the judge panel's report-only splits, to read UF's own aspect ratings).
-
-The Audit DPO judge panel runs from `experiment_01_judge_panel/judge_panel.py` (see its
-[README](experiment_01_judge_panel/README.md) and [`docs/protocol.md`](docs/protocol.md)). Its `build`, `score` and
-audit steps cost $0; its `run` step spends money and needs the team's approval file. `score` of the census shows
-results, so it waits until the authors have labelled their audit sheets blind (`--unblind`).
-
-## Repository layout
+## Layout
 
 | Path | Contents |
 |---|---|
-| `audit_dpo/` | Shared code: data frame, hash sampling, judge requests, the OpenRouter caller, agreement statistics, the author audit, length subsets. `audit_dpo/constants.yaml` pins every dataset revision, checksum, seed, prompt and judge |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel): scripts, prompts, archived raw logs (`raw/`), results and [`report.md`](experiment_01_judge_panel/report.md). Also `judge_panel.py`, the Audit DPO judge panel (PAP §3.3) |
-| `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned, six arms; see [`docs/plan.md`](docs/plan.md) §5 |
-| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness): length vs difficulty, counted from released files, and the training subsets for the length arms |
-| `tests/` | Unit tests (`make test`) |
-| `docs/` | [Plan](docs/plan.md), [judge-panel protocol](docs/protocol.md), one-page [research brief](docs/research-brief.md), references, AI-use log, [code guidelines](docs/code-guidelines.md) |
-| `data/`, `runs/` | Downloaded inputs and run outputs; not tracked by git |
+| `audit_dpo/` | Shared code. `constants.yaml` pins every dataset revision, checksum, seed, prompt and judge |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel), its `report.md`, and `judge_panel.py`, the Audit DPO judge panel |
+| `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
+| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 |
+| `tests/` | Unit tests |
+| `docs/` | Plan, judge-panel protocol, `references.bib` |
+| `data/`, `runs/` | Downloaded inputs and run outputs |
 
-The paper's LaTeX source lives in Overleaf, not in this repo (`paper/` was removed on 2026-11-06).
+## Conventions
+
+**Environment**
+- uv only, never `pip`. Add packages with `uv add` (`--dev` for tools) and commit `uv.lock` with `pyproject.toml`.
+  Move `exclude-newer` forward only in its own commit.
+- Training packages (PyTorch, TRL) go in a `train` dependency group, installed only on the GPU host with
+  `uv sync --group train`.
+
+**Code**
+- Google Python Style Guide, enforced by ruff, with 120-character lines.
+- One-line docstrings ("Return ...", "Build ..."). Add `Args:`, `Returns:` or `Raises:` only for what the name and
+  type leave unclear. Never add a file to the docstring exemptions in `pyproject.toml`.
+- Comments only for a non-obvious why. Never restate the code, tell history or cite documents.
+- Type hints on every public function and no `typing.Any`. Use a precise type, a dataclass, a `TypedDict`, or
+  `audit_dpo.hashspec.JSON` for parsed JSON or YAML of open shape.
+- Code used by more than one experiment goes in `audit_dpo/`; code used by one stays in its folder. Never copy code
+  between experiments.
+- Each experiment folder holds a `README.md` (question, how to reproduce, status, findings), its scripts, `results/`
+  and `raw/` (archived logs, never edited).
+
+**Reproducibility**
+- Every pin lives in `audit_dpo/constants.yaml`: dataset revisions and SHA-256 hashes, model and judge versions,
+  tokenizers, seeds. Code never hard-codes one.
+- Prefer hash-ranked sampling (`audit_dpo/sampling.py`) to random draws. Every random step takes its seed from a
+  config, through one helper that seeds Python, NumPy and PyTorch. On GPU, set
+  `torch.use_deterministic_algorithms(True)` and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, then measure and report the
+  nondeterminism that remains.
+- Hash content, not files, with `audit_dpo/hashspec.py`: parquet bytes depend on the writer, gzip bytes on the
+  compressor.
+- Every run writes `runs/<run_id>/manifest.json`: git commit and dirty flag, config and seed, SHA-256 of each input and
+  of `uv.lock`, hardware, start and end times, cost.
+- Every number, table and figure in the paper comes from a script in its experiment folder, with a `--check` mode that
+  recomputes it and fails on any difference. The experiment README says which script makes which figure.
+- Paid steps (API calls, GPU time) need a hard spending cap, a ledger guard in the script, an explicit flag such as
+  `--i-understand-this-spends-money`, the team's go-ahead, and every raw response logged. Never re-run an archived
+  paid run.
+- Secrets are read at run time from `/etc/secrets` or the environment. Never print, log, write or commit them.
+
+**Tests**
+- `make check` passes before every commit. New logic gets a unit test.
+- Tests that need `data/` skip cleanly without it. The full suite stays under a minute.
+
+**Writing**
+- Plain, short sentences. Tables or lists to compare things. No filler or hype ("comprehensive", "robust",
+  "leverage", "crucial", "it is worth noting") and no emojis.
+- Every number has a source: a file, a script or a citation. Mark a claim **[verified]** when it was recomputed from
+  data or read in the source, **[agent-reported]** otherwise.
+- No metadiscourse: write about the subject, not about the document, the repo or its history.
+- One name per thing: "Experiment 1 (judge panel)", "Experiment 2 (label-swap training)", "Experiment 3 (length vs
+  hardness)", "Audit DPO judge panel".
+- Quote papers verbatim from the full text, with the section or page. Say "novel" or "first" only after a literature
+  check.
+
+**Git**
+- Small commits whose message says what changed and why.
+- Never commit `data/`, `runs/`, `.venv/`, secrets, or notebook outputs that contain data. Notebooks are for
+  exploration only; anything the paper uses moves into a script.

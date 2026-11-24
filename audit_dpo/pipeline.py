@@ -58,9 +58,6 @@ def verify_input(name: str) -> dict[str, str | bool | None]:
     }
 
 
-_verify_input = verify_input  # Experiment 3's build_subsets.py imports this name
-
-
 def load_frame() -> tuple[frame.FrameResult, dict[str, JSON]]:
     """Build the UltraFeedback frame from the verified pinned inputs.
 

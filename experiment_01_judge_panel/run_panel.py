@@ -1,35 +1,13 @@
-"""Experiment 1 (judge panel), run on 2026-10-04: the code that made the paid judge calls.
+"""Experiment 1 (judge panel): the runner that made the paid judge calls on 2026-10-04.
 
-DO NOT RE-RUN. The results are archived in this folder: raw logs in ``raw/`` and metrics in
-``results/``; recompute the metrics with ``analyze_panel.py`` (no API calls). The paid stages
-(``smoke``, ``main``) refuse to start unless ``--i-understand-this-spends-money`` is passed, and the
-HTTP client cannot be created otherwise. The byte-identical as-run version of this file, whose sha256
-is ``script_sha256`` in ``results/freeze_record.json``, is kept outside git as
-``data/as-run/run_panel_as_run.py.gz``. This copy
-differs in file paths, the spend guard, how the key is read, which stages write files, and comments;
-sampling, rendering, request construction, verdict parsing and caps are unchanged.
+It differs from the as-run file (``script_sha256`` in ``results/freeze_record.json``) only in file paths, the spend
+guard, how the key is read, which stages write files, and comments; sampling, rendering, request construction,
+verdict parsing and caps are the same.
 
-What the run did
-----------------
-1. Built the frame (UltraFeedback-binarized train_prefs at the pinned revision, joined with
-   Selective DPO's released Qwen2.5-7B learning order), defined E20/H20, and drew a hash-ranked
-   (no RNG) sample: H20 non-tie, E20 non-tie, RewardBench-2 Focus + Math.
-2. Rendered the frozen pairwise template (protocol section 4) in both orders.
-3. Called three judges (J1 Mistral-Small-3.2 via OpenRouter/Parasail BF16, J2 Claude Haiku 4.5
-   via OpenRouter pinned to Anthropic, J3 Llama-3.3-70B via OpenRouter/Novita BF16) at temperature 0.
-4. Enforced a hard spending cap with a reservation ledger and a kill switch
-   (create ``runs/judge-panel/KILL`` to stop).
-5. Appended every attempt to a raw JSONL log and wrote checkpoint metrics after each stage.
-
-Deviations from the protocol are listed in DEVIATIONS below and in ``results/freeze_record.json``.
-
-The OpenRouter key is read from the environment variable OPENROUTER_API_KEY, only inside this
-process, and is never printed, logged or saved.
-
-Usage (from the repo root):
-    nice .venv/bin/python experiment_01_judge_panel/run_panel.py --stage prepare   # free, prints counts
-    nice .venv/bin/python experiment_01_judge_panel/run_panel.py --stage metrics   # free, prints metrics
-    # paid (never needed again):  --stage smoke|main --i-understand-this-spends-money --protocol <file>
+Usage:
+    nice .venv/bin/python experiment_01_judge_panel/run_panel.py --stage prepare   # prints counts
+    nice .venv/bin/python experiment_01_judge_panel/run_panel.py --stage metrics   # prints metrics
+    # paid, do not re-run:  --stage smoke|main --i-understand-this-spends-money --protocol <file>
 """
 
 from __future__ import annotations
@@ -51,13 +29,13 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
-HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
+HERE = Path(__file__).resolve().parent
 ROOT = HERE  # raw/ and results/ live here
 REPO_ROOT = HERE.parent  # data/ and runs/ live at the repo root
 # Recorded identifier of the 2026-10-04 run. It is hashed into every request_key in
 # raw/panel_raw.jsonl.gz and stored in results/freeze_record.json; changing it breaks that link.
 RUN_ID = "pilot-fast-2026-10-04"
-OUT = REPO_ROOT / "runs" / "judge-panel"  # where a new (paid) run would write; git-ignored
+OUT = REPO_ROOT / "runs" / "judge-panel"
 RAW_LOG = ROOT / "raw" / "panel_raw.jsonl.gz"  # the archived log of the 2026-10-04 run
 SEED = "dpo-margin-audit|phase0|v1"
 
@@ -72,7 +50,6 @@ RB2_PARQUET = (
 SELECTOR_CSV = REPO_ROOT / "data/gao_qwen-2.5-7b.csv"
 SELECTOR_SHA256 = "dff256d2eeffb75dffb6ed99e6a66face32fdad4a9a2cd7cd05b7acdafe5ea13"
 
-# Sample sizes (protocol 2.2 / 2.4; ties and HS3 deferred, see DEVIATIONS)
 N_UF = {"H20_nontie": 200, "E20_nontie": 200}
 N_RB2 = {"Focus": 75, "Math": 75}
 N_SMOKE = {"rb2": 5, "uf": 5}
@@ -129,7 +106,6 @@ JUDGES = {
         "price_in": 0.09,
         "price_out": 0.30,
     },
-    # J2 routed through OpenRouter pinned to Anthropic's own endpoint (direct endpoint unavailable; see DEVIATIONS)
     "J2": {
         "provider": "openrouter",
         "model": "anthropic/claude-haiku-4.5",
@@ -175,7 +151,7 @@ def sha256_file(p: Path) -> str:
 
 
 def hrank(purpose: str, key: str) -> str:
-    """Hash rank used for sampling (protocol 2.3): no RNG."""
+    """Hash rank used for sampling instead of an RNG."""
     return sha256_bytes((SEED + "|" + purpose + "|" + key).encode("utf-8"))
 
 
@@ -414,7 +390,7 @@ class Caller:
         if not _PAID_CALLS_ALLOWED:
             raise RuntimeError(f"paid API calls are disabled; this run is archived (pass {SPEND_FLAG} to main)")
         self.or_key = read_key("OPENROUTER_API_KEY")
-        self.an_key = None  # direct Anthropic path unused in this run (see DEVIATIONS)
+        self.an_key = None  # unused: J2 goes through OpenRouter
         self.http = httpx.Client(timeout=120)
 
     def call(self, req: dict) -> dict:
@@ -564,7 +540,7 @@ def run_requests(reqs: list[dict], ledger: Ledger, raw_path: Path, done_keys: se
         else:
             counts["errors"] += 1
 
-    # interleave by hash so strata and judges are mixed in time (protocol 5, time confound)
+    # interleave by hash so that time does not confound strata or judges
     reqs = sorted(reqs, key=lambda r: hrank("submit", r["request_key"]))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         list(as_completed([ex.submit(one, r) for r in reqs]))

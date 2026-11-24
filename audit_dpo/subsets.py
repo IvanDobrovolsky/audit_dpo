@@ -1,30 +1,15 @@
-"""Training subsets for the length arms (docs/plan.md §3.5): Easy-50, Rand-50, Len-50 and Easy-Len-50.
-
-Every arm has ``length_subsets.size`` pairs (|Easy-50| = 30,340) and comes from the same frame
-(``frame.build_frame``, N = 60,679). The settings live in ``constants.yaml`` under ``length_subsets``.
-
-- Easy-50: Selective DPO's kept half, i.e. the frame pairs not in H50.
-- Rand-50: the first ``size`` pairs in hash order (``sampling.draw``).
-- Len-50: Easy-50's length mix without its ranking. Pairs are put into cells (by default: length group x which
-  answer is longer x chat/task). Each cell gets as many pairs as Easy-50 has there, taken in hash order from the
-  whole frame, so Len-50 may share pairs with Easy-50.
-- Easy-Len-50: in each length group, the easiest ceil(n/2) pairs by frame rank (0 = easiest).
-
-Length is the character count of the chosen plus the rejected final answer (``lc + lr``), as in Experiment 3.
-Length groups have equal counts: sort by (total, prompt_id), then the pair at position i is in group
-(n_groups * i) // N. The only randomness is hash ranking (``audit_dpo/sampling.py``) with keys ``uf:<prompt_id>``.
-"""
+"""Training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
 
 from . import constants, sampling
-from .hashspec import hash_rows
+from .hashspec import JSON, hash_rows
 
 ARMS = ("easy50", "rand50", "len50", "easylen50")
 CELL_VARIABLES = ("len_group", "longer", "regime")
@@ -43,12 +28,24 @@ TABLE_COLUMNS = [
 ]
 
 
-def config() -> dict[str, Any]:
+class Config(TypedDict):
     """The ``length_subsets`` block of ``constants.yaml``."""
+
+    version: int
+    seed: str
+    size: int
+    n_groups: int
+    len50_cells: list[str]
+    draw: int
+    purposes: dict[str, str]
+
+
+def config() -> Config:
+    """Return the ``length_subsets`` block of ``constants.yaml``."""
     return constants.load()["length_subsets"]
 
 
-def purpose(arm: str, cfg: dict[str, Any]) -> str:
+def purpose(arm: str, cfg: Config) -> str:
     """Hash purpose of a random arm: the base purpose for draw 0, ``<base>-d<k>`` for draw k >= 1."""
     base = cfg["purposes"][arm]
     k = int(cfg["draw"])
@@ -58,7 +55,7 @@ def purpose(arm: str, cfg: dict[str, Any]) -> str:
 
 
 def keys(prompt_id: pd.Series) -> pd.Series:
-    """Hash-sampling keys ``uf:<prompt_id>`` (the key form in ``constants.yaml``, sampling section)."""
+    """Return the hash-sampling keys ``uf:<prompt_id>``; hash ranking is the only randomness in the arms."""
     return "uf:" + prompt_id.astype(str)
 
 
@@ -106,8 +103,8 @@ def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: s
         seed: hash seed.
 
     Returns:
-        Boolean membership aligned with ``key``. Easy-50's pairs in a cell are part of the cell, so a quota never
-        exceeds the cell size and the arm has exactly as many pairs as Easy-50.
+        Boolean membership aligned with ``key``. Pairs are drawn from the whole frame, Easy-50's included, so a quota
+        never exceeds the cell size, the arm has exactly as many pairs as Easy-50, and Len-50 may share pairs with it.
     """
     if key.duplicated().any():
         raise ValueError("sampling keys must be unique")
@@ -134,10 +131,11 @@ def easylen50(len_group: pd.Series, rank: pd.Series) -> pd.Series:
     return pd.Series(position < (n_in_group + 1) // 2, index=rank.index, name="in_easylen50")
 
 
-def build(fr: pd.DataFrame, regime: pd.Series, cfg: dict[str, Any]) -> pd.DataFrame:
-    """One row per frame pair with the length columns and a 0/1 column per arm, sorted by prompt_id.
+def build(fr: pd.DataFrame, regime: pd.Series, cfg: Config) -> pd.DataFrame:
+    """Return one row per frame pair with the length columns and a 0/1 column per arm, sorted by prompt_id.
 
-    The rows are sorted by prompt_id, not by difficulty, so reading the file in order gives no easy-to-hard order.
+    Easy-50 is the frame pairs not in H50. Length ``total`` is the characters of the chosen plus the rejected final
+    answer (``lc + lr``). Rows are sorted by prompt_id, not by difficulty, so the file in order is not easy-to-hard.
 
     Args:
         fr: the frame from ``frame.build_frame`` (needs prompt_id, uf_row, rank, lc, lr, tie, in_h50).
@@ -178,7 +176,7 @@ def _require(ok: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def check(t: pd.DataFrame, cfg: dict[str, Any], n_frame: int, h50: int) -> dict[str, Any]:
+def check(t: pd.DataFrame, cfg: Config, n_frame: int, h50: int) -> dict[str, JSON]:
     """Check every rule on a table from ``build``; raise ``AssertionError`` on the first failure.
 
     Returns:
@@ -195,18 +193,15 @@ def check(t: pd.DataFrame, cfg: dict[str, Any], n_frame: int, h50: int) -> dict[
         _require(int(member[a].sum()) == size, f"{a} has {int(member[a].sum())} pairs, expected {size}")
     _require(set(t.loc[member["easy50"], "rank"]) == set(range(size)), "Easy-50 is not the easiest `size` pairs")
 
-    # Length groups: 0..G-1, sizes differ by at most one, and no group is longer than the next one.
     g_size = t.groupby("len_group").size()
     _require(g_size.index.tolist() == list(range(n_groups)), f"length groups are not 0..{n_groups - 1}")
     _require(int(g_size.max() - g_size.min()) <= 1, f"length group sizes are unequal: {g_size.tolist()}")
     g_lo, g_hi = t.groupby("len_group").total.min(), t.groupby("len_group").total.max()
     _require(bool((g_hi.to_numpy()[:-1] <= g_lo.to_numpy()[1:]).all()), "length groups overlap in total length")
 
-    # Rand-50: exactly the first `size` keys in hash order.
     order = sampling.ranked(keys(t.prompt_id).tolist(), purpose("rand50", cfg), cfg["seed"])
     _require(set(keys(t.prompt_id[member["rand50"]])) == set(order[:size]), "Rand-50 is not the hash-order prefix")
 
-    # Len-50: the same count per cell as Easy-50, and in every cell the taken pairs come first in hash order.
     q_easy = t[member["easy50"]].groupby(cell_vars).size()
     q_len = t[member["len50"]].groupby(cell_vars).size()
     _require(q_easy.to_dict() == q_len.to_dict(), "Len-50 cell counts differ from Easy-50's")
@@ -217,7 +212,6 @@ def check(t: pd.DataFrame, cfg: dict[str, Any], n_frame: int, h50: int) -> dict[
         if len(taken) and len(left):
             _require(taken._h.max() < left._h.min(), f"Len-50 cell {cell}: a skipped pair comes before a taken one")
 
-    # Easy-Len-50: ceil(n/2) per length group, and every kept pair is easier than every dropped one in its group.
     for grp, g in t.groupby("len_group"):
         kept, dropped = g[member["easylen50"][g.index]], g[~member["easylen50"][g.index]]
         _require(len(kept) == (len(g) + 1) // 2, f"Easy-Len-50 group {grp}: {len(kept)} kept, expected ceil(n/2)")
@@ -241,14 +235,14 @@ def _share(mask: pd.Series) -> float | None:
     return round(float(mask.mean()), 4) if len(mask) else None
 
 
-def balance(t: pd.DataFrame) -> dict[str, Any]:
-    """Per-arm numbers for reading the arms side by side (reported, not asserted)."""
+def balance(t: pd.DataFrame) -> dict[str, dict[str, JSON]]:
+    """Return per-arm numbers for reading the arms side by side (reported, not asserted)."""
     member = {a: t[f"in_{a}"].astype(bool) for a in ARMS}
     groups = range(int(t.len_group.max()) + 1)
     out = {}
     for a in ARMS:
         s = t[member[a]]
-        decided = s[(s.tie == 0) & (s.lc != s.lr)]  # Experiment 3's chosen-longer base: no score tie, unequal lengths
+        decided = s[(s.tie == 0) & (s.lc != s.lr)]  # Experiment 3's chosen-longer base
         out[a] = {
             "n": int(len(s)),
             "pairs_sha256": hash_rows(sorted(s.prompt_id.tolist()))["rows_sha256"],

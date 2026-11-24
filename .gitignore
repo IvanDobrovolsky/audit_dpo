@@ -1,23 +1,13 @@
-# Claude files (never tracked)
 CLAUDE.md
 CLAUDE.local.md
 .claude/
-
-# Large data
 data/
-
-# Python / environments
+runs/
 __pycache__/
 *.pyc
 .venv/
-venv/
 .ipynb_checkpoints/
-
-# OS
-.DS_Store
-
-# Run outputs and secrets (added 2026-10-04)
-runs/
 .env*
 *.key
 secrets/
+.DS_Store

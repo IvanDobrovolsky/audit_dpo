@@ -1,10 +1,6 @@
 """Experiment 1 (judge panel) cross-check: retest reproducibility and cross-model confirmation of panel reversals.
 
-Inputs: ``raw/crosscheck_raw.jsonl.gz`` (cross-check log), ``raw/panel_raw.jsonl.gz`` (panel verdicts),
-``results/crosscheck_plan.json`` (item plan) and the pinned data in ``data/`` (response lengths). No API calls.
-The plan is also recomputed from the panel log and must equal ``results/crosscheck_plan.json``.
-
-Usage (from the repo root):
+Usage:
     nice .venv/bin/python experiment_01_judge_panel/analyze_crosscheck.py            # print
     nice .venv/bin/python experiment_01_judge_panel/analyze_crosscheck.py --check    # compare with results/
     nice .venv/bin/python experiment_01_judge_panel/analyze_crosscheck.py --write    # overwrite results/
@@ -20,7 +16,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
+HERE = Path(__file__).resolve().parent
 ROOT = HERE  # raw/ and results/ live here
 
 
@@ -144,7 +140,7 @@ def summarize(items: list[dict], plan: dict) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Experiment 1 cross-check summary from the archived logs; no API calls.")
+    ap = argparse.ArgumentParser(description="Experiment 1 cross-check summary from the archived logs.")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--write", action="store_true", help="write results/crosscheck_summary.md")
     g.add_argument("--check", action="store_true", help="compare with results/ and exit 1 on any difference")

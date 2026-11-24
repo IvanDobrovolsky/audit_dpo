@@ -1,16 +1,6 @@
-"""Build the training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50 (no training, no API calls).
+"""Build the training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50.
 
-The rules are in ``audit_dpo/subsets.py``; the settings are in ``audit_dpo/constants.yaml`` under ``length_subsets``.
-
-Usage (from the repo root):
-    nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py           # build
-    nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py --check   # rebuild, compare, write nothing
-
-Writes:
-- ``runs/<run_id>/length_subsets.csv``: every frame pair with a 0/1 column per arm, sorted by prompt_id (git-ignored);
-- ``runs/<run_id>/manifest.json``: git commit, settings, input and code hashes, hardware, times, cost;
-- ``experiment_03_length_vs_hardness/results/length_subsets.json``: a small summary (sizes, per-arm hashes and balance
-  numbers) that ``--check`` recomputes and compares.
+Usage: nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py [--check]
 """
 
 from __future__ import annotations
@@ -24,13 +14,13 @@ import platform
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
 
 from audit_dpo import constants, frame, pipeline, subsets, uf_source
-from audit_dpo.hashspec import file_sha256
+from audit_dpo.hashspec import JSON, file_sha256
 
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
@@ -49,13 +39,20 @@ CODE_FILES = [
 ]
 
 
-def verify_inputs() -> dict[str, Any]:
+class Pins(TypedDict):
+    """Each checked input's pin record, and the selector's."""
+
+    inputs: dict[str, dict[str, str | bool | None]]
+    selector: dict[str, str | bool]
+
+
+def verify_inputs() -> Pins:
     """Check every input against its pinned SHA-256: UF-binarized, the selector and the six raw UltraFeedback files."""
     names = ["uf_binarized", *sorted(n for n in constants.load()["inputs"] if n.startswith(uf_source.PIN_PREFIX))]
-    return {"inputs": {n: pipeline._verify_input(n) for n in names}, "selector": pipeline.resolve_selector()}
+    return {"inputs": {n: pipeline.verify_input(n) for n in names}, "selector": pipeline.resolve_selector()}
 
 
-def build_all(pins: dict[str, Any]) -> tuple[pd.DataFrame, str, dict[str, Any]]:
+def build_all(pins: Pins) -> tuple[pd.DataFrame, str, dict[str, JSON]]:
     """Build the table, check it, and return (table, CSV text, summary)."""
     c = constants.load()
     cfg = subsets.config()
@@ -68,7 +65,7 @@ def build_all(pins: dict[str, Any]) -> tuple[pd.DataFrame, str, dict[str, Any]]:
     checks = subsets.check(table, cfg, n_frame=c["frame"]["n_frame"], h50=c["frame"]["h50"])
     csv_text = table.to_csv(index=False, lineterminator="\n")
     summary = {
-        "what": "Training subsets for the length arms (docs/plan.md §3.5); rules in audit_dpo/subsets.py",
+        "what": "Training subsets for the length runs; rules in audit_dpo/subsets.py",
         "settings": {**cfg, "effective_purposes": {a: subsets.purpose(a, cfg) for a in cfg["purposes"]}},
         "inputs_sha256": {n: v["sha256"] for n, v in pins["inputs"].items()} | {"selector": pins["selector"]["sha256"]},
         "checks_passed": checks,
@@ -80,14 +77,14 @@ def build_all(pins: dict[str, Any]) -> tuple[pd.DataFrame, str, dict[str, Any]]:
     return table, csv_text, json.loads(json.dumps(summary))  # plain JSON types, as read back by --check
 
 
-def _diff(a: Any, b: Any, path: str = "") -> list[str]:
+def _diff(a: JSON, b: JSON, path: str = "") -> list[str]:
     """Paths where two JSON values differ."""
     if isinstance(a, dict) and isinstance(b, dict):
         return [d for k in sorted(set(a) | set(b)) for d in _diff(a.get(k), b.get(k), f"{path}.{k}")]
     return [] if a == b else [f"{path or '.'}: {b!r} -> {a!r}"]
 
 
-def _git() -> dict[str, Any]:
+def _git() -> dict[str, str | bool | None]:
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -97,7 +94,7 @@ def _git() -> dict[str, Any]:
 
 
 def main() -> None:
-    """Build the subsets, or with ``--check`` rebuild them and compare with the saved summary."""
+    """Write the CSV and manifest to ``runs/<run_id>/`` and the summary to results/; ``--check`` compares instead."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--run-id", default="length-subsets-v1", help="output folder under runs/")
     ap.add_argument("--check", action="store_true", help="rebuild in memory and compare with results/; write nothing")

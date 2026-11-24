@@ -1,5 +1,4 @@
 {
- "note": "Deterministic; no training, no API calls. Lengths in characters. See the module docstring.",
  "uf_n": 60679,
  "uf_regime_counts": {
   "chat": 38525,

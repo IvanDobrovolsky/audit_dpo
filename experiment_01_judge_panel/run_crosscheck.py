@@ -1,25 +1,8 @@
-"""Experiment 1 (judge panel), follow-up cross-check run on 2026-10-04: reproducibility and other models.
+"""Experiment 1 (judge panel) cross-check, run on 2026-10-04: a retest (part R) and four other models (part M).
 
-DO NOT RE-RUN. The log is archived as ``raw/crosscheck_raw.jsonl.gz`` (smoke test:
-``raw/crosscheck_raw_smoke.jsonl.gz``), the item plan as ``results/crosscheck_plan.json`` and the summary
-as ``results/crosscheck_summary.md``; recompute it with ``analyze_crosscheck.py`` (no API calls).
-The paid stages refuse to start unless ``--i-understand-this-spends-money`` is passed. The free stage
-``plan`` recomputes the item plan from the panel log and compares it with ``results/crosscheck_plan.json``.
-
-Part R (retest): re-send the original three judges on 50 H20 items (25 panel-Reversed, 25 order-inconsistent)
-in both orders, and compare with the panel run (temperature 0 reproducibility).
-Part M (other models): four additional models judge 150 items in both orders: all panel-Reversed H20 items,
-up to 50 order-inconsistent H20 items, 25 Confirmed H20 items and 26 Confirmed E20 items (hash-chosen).
-Models: Claude Sonnet 5 (reasoning off; ignores temperature), GPT-4.1 (labeller family, diagnostic only),
-Gemini 3.1 Flash-Lite (minimal reasoning), GLM-4.5-Air (reasoning off, Novita BF16).
-
-Same frozen template and system prompt as the panel run (imported from ``run_panel.py``). Hard cap $2.00
-(own ledger). Full responses are logged. The OpenRouter key is read from OPENROUTER_API_KEY inside this
-process and is never printed or saved.
-
-Usage (from the repo root):
-    nice .venv/bin/python experiment_01_judge_panel/run_crosscheck.py --stage plan   # free
-    # paid (never needed again):  --stage smoke|main --i-understand-this-spends-money
+Usage:
+    nice .venv/bin/python experiment_01_judge_panel/run_crosscheck.py --stage plan   # compare the plan with results/
+    # paid, do not re-run:  --stage smoke|main --i-understand-this-spends-money
 """
 
 from __future__ import annotations
@@ -35,7 +18,7 @@ from pathlib import Path
 
 import httpx
 
-HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
+HERE = Path(__file__).resolve().parent
 ROOT = HERE  # raw/ and results/ live here
 REPO_ROOT = HERE.parent  # data/ and runs/ live at the repo root
 _spec = importlib.util.spec_from_file_location("run_panel", HERE / "run_panel.py")
@@ -44,7 +27,7 @@ _spec.loader.exec_module(R)
 
 PANEL_RAW = ROOT / "raw" / "panel_raw.jsonl.gz"
 PLAN_ARCHIVED = ROOT / "results" / "crosscheck_plan.json"
-OUT = REPO_ROOT / "runs" / "crosscheck"  # where a new (paid) run would write; git-ignored
+OUT = REPO_ROOT / "runs" / "crosscheck"
 CAP = 2.00
 SPEND_FLAG = R.SPEND_FLAG
 

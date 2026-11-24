@@ -177,9 +177,6 @@ def _class_shares(p: pd.DataFrame) -> dict[str, JSON]:
     return out
 
 
-SUBSETS = ("all", "nontie", "ties")
-
-
 def _subsets(p: pd.DataFrame) -> dict[str, pd.DataFrame]:
     tie = p.tie.astype(bool)
     return {"all": p, "nontie": p[~tie], "ties": p[tie]}

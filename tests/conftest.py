@@ -1,4 +1,4 @@
-"""Shared test fixtures: a 60-pair synthetic UltraFeedback frame and a fake judge (no data, no network)."""
+"""Shared test fixtures: a 60-pair synthetic UltraFeedback frame and a fake judge."""
 
 from __future__ import annotations
 

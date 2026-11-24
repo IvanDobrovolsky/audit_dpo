@@ -1,9 +1,4 @@
-"""Tests for the length-arm training subsets (audit_dpo/subsets.py): Easy-50, Rand-50, Len-50 and Easy-Len-50.
-
-The unit tests use small fake frames and compare against short, separate versions of each rule written out here
-(the hash is computed with hashlib, not ``sampling.h``). The last test rebuilds the real subsets from the pinned data
-and is skipped when the downloads are absent.
-"""
+"""Tests of the training subsets Easy-50, Rand-50, Len-50 and Easy-Len-50, against separate versions of each rule."""
 
 import hashlib
 import json
@@ -28,7 +23,7 @@ CELLS = ["len_group", "longer", "regime"]
 
 
 def _h(purpose, key, seed=SEED):
-    """The protocol hash sha256(seed|purpose|key), written out instead of calling sampling.h."""
+    """The sampling hash sha256(seed|purpose|key), written out instead of calling sampling.h."""
     return hashlib.sha256(f"{seed}|{purpose}|{key}".encode()).hexdigest()
 
 

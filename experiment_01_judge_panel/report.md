@@ -3,9 +3,7 @@
 An instrument test of the three-judge panel, run on 2026-10-04. It asks whether the panel gives valid, stable and
 cheap verdicts, and gives a first look at how often it reverses UltraFeedback (UF) labels among the pairs that
 Selective DPO discards as too hard. It is **exploratory**. The protocol and sample were frozen locally before the
-first paid call (hashes below) but not publicly registered, and it does not replace the registered judge-panel
-calibration in [`docs/protocol.md`](../docs/protocol.md). Experiment 1 already judged 517 items of that
-calibration's hash-ranked sample, so the calibration needs a fresh seed. That decision is still open.
+first paid call (hashes below) but not publicly registered.
 
 Everything here can be recomputed from the archived raw logs without API calls (see [Reproduce](#reproduce)).
 
@@ -135,7 +133,7 @@ conditional on which answer is longer (per verdict, both orders pooled, so the i
 | J3 | 80.0% [69.2, 87.7] (56/70) | 85.5% [79.4, 90.0] (147/172) |
 
 J1 and J3 show no lean toward longer answers on RB2. J2 is more accurate when the correct answer is longer, a
-possible lean toward length. This is exploratory [verified 2026-10-05, recomputed from `raw/panel_raw.jsonl.gz` and
+possible lean toward length. This is exploratory [verified, recomputed from `raw/panel_raw.jsonl.gz` and
 the pinned RB2 file]. The 81.6% length share among reversals still has to be separated from length bias by the
 length-matched placebo in Experiment 2.
 
@@ -166,7 +164,7 @@ length-matched placebo in Experiment 2.
 
 ### Follow-up: what Selective DPO's difficulty score measures (2026-10-12)
 
-Exploratory, $0, no API calls: `analyze_loss.py`, full output in `results/loss_vs_panel.md`. Selective DPO calls
+Exploratory: `analyze_loss.py`, full output in `results/loss_vs_panel.md`. Selective DPO calls
 a pair difficult when reference models trained on other data give it a high held-out DPO loss against its given
 label (Definition 3.1), and reads that as the pair exceeding the model's capacity. The four tests and their readout
 rules were fixed before the results were seen; a blind re-implementation reproduced every number, a code review
@@ -254,7 +252,7 @@ found no error that changes them, and a skeptic review narrowed the wording (bel
 `results/freeze_record.json` was written at 2026-10-04 21:59:28 PT, before the first main-stage call. It
 supersedes `results/freeze_record_superseded_smoke.json` (SHA-256 `f5359688…d721130`), which was written at 21:58:05
 for the direct-Anthropic J2 route and abandoned after the smoke calls failed; caps were rebalanced, total unchanged
-at $6.00. All hashes are SHA-256; "matches" was checked on 2026-10-05.
+at $6.00. All hashes are SHA-256.
 
 | Field | Hash | What it covers |
 |---|---|---|
@@ -265,7 +263,7 @@ at $6.00. All hashes are SHA-256; "matches" was checked on 2026-10-05.
 | `rb2_parquet_sha256` | `c8ec60efbd75d2f9dcba4121e6101f7a6015abc38a34e034ae2c7ae886265958` | RewardBench 2 test at `7ff08853`; matches the file in `data/hf/` |
 | `selector_sha256` | `dff256d2eeffb75dffb6ed99e6a66face32fdad4a9a2cd7cd05b7acdafe5ea13` | Selective DPO Qwen2.5-7B learning order; matches `data/gao_qwen-2.5-7b.csv` and the copy under `data/github/glorgao/` |
 | `script_sha256` | `1315669cdf6cb2e75fb07ece2e4d0b1c5b28c3b59c452ea1fab14b43a4fc8f3b` | the runner **as run**, archived byte-identical as `run_panel_as_run.py.gz`, kept outside git (`data/as-run/`, available from the team on request) |
-| `protocol_v1_sha256` | `423f7746f09922f1883165edf1ab58d06b5c1d189bfbb58cc263dfdcbf34e18e` | the v1 protocol draft in force on 2026-10-04, kept outside git as `data/as-run/protocol_v1_as_frozen.md`. `docs/protocol.md` is the later v1.1 draft and does not match |
+| `protocol_v1_sha256` | `423f7746f09922f1883165edf1ab58d06b5c1d189bfbb58cc263dfdcbf34e18e` | the v1 protocol draft in force on 2026-10-04, kept outside git as `data/as-run/protocol_v1_as_frozen.md` |
 
 The scripts in this folder were renamed and path-edited after the run (new data paths, a spend guard, archived raw
 logs as input), so their hashes no longer match `script_sha256`. Sampling, rendering, request construction and
@@ -277,10 +275,10 @@ is why the scripts keep that string.
 | Path | Contents |
 |---|---|
 | `run_panel.py` | the panel runner (path-edited copy; paid stages refuse to start without `--i-understand-this-spends-money`) |
-| `analyze_panel.py` | recomputes every panel metric from `raw/` and `data/`; no API calls |
+| `analyze_panel.py` | recomputes every panel metric from `raw/` and `data/` |
 | `run_crosscheck.py` | the cross-check runner (path-edited copy; same spend guard) |
-| `analyze_crosscheck.py` | recomputes the cross-check summary; no API calls |
-| `analyze_loss.py` | the follow-up: Selective DPO's loss vs the panel's verdicts; no API calls |
+| `analyze_crosscheck.py` | recomputes the cross-check summary |
+| `analyze_loss.py` | the follow-up: Selective DPO's loss vs the panel's verdicts |
 | `raw/panel_raw.jsonl.gz` | 3,172 records: `request_key`, `judge`, `item_key`, `set`, `stratum`, `order`, `payload_sha256`, `attempts`, `status`, `text`, `parse`, `letter`, `usage`, `cost_usd`, `served_provider`, `served_model`, `stop_reason`, `t`, `error_body` |
 | `raw/panel_ledger.jsonl.gz` | spend ledger: 3,172 reservations and 3,172 settlements |
 | `raw/panel_sample_manifest.json.gz` | the 950 drawn items (550 main + 400 UF reserve): `item_key`, `set`, `stratum`, `reserve`, `collision` |
@@ -297,19 +295,11 @@ rebuild it from the pinned files in `data/`.
 
 ## Reproduce
 
-Needs the environment (`uv sync`) and the pinned files in `data/` (`make data`). From the repo root:
+`make reproduce` (after `make data`) runs both scripts with `--check`. Every provenance check passes, and the recomputed `panel_metrics.json`, `panel_summary.md` and
+`crosscheck_summary.md` are byte-identical to the files in `results/`. The as-run script check reports `skip` when
+`data/as-run/` is absent.
 
-```bash
-make reproduce      # runs the two commands below
-nice .venv/bin/python experiment_01_judge_panel/analyze_panel.py --check        # panel metrics vs results/
-nice .venv/bin/python experiment_01_judge_panel/analyze_crosscheck.py --check   # cross-check summary vs results/
-```
-
-Checked on 2026-10-06: every provenance check passes, and the recomputed `panel_metrics.json`, `panel_summary.md` and
-`crosscheck_summary.md` are byte-identical to the files in `results/`. The as-run script check is reported as `skip`
-when `data/as-run/` is absent.
-
-Both scripts read only `raw/*.gz`, `results/` and `data/`, make no API calls and finish in seconds. Without a flag
+Both scripts read only `raw/*.gz`, `results/` and `data/`. Without a flag
 they print; `--check` compares with the files in `results/` and exits with status 1 on any difference; `--write`
 overwrites them. `analyze_panel.py` first runs provenance checks: the as-run script (if present), sample manifest, template and
 data hashes must match the freeze record, and re-rendering the requests from `data/` must reproduce every logged

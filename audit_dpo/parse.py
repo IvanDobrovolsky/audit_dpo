@@ -6,15 +6,12 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-PARSER_ID = "parse_v1"
-
 VALID_STRICT = "VALID_STRICT"
 VALID_LEAD = "VALID_LEAD"
 INVALID = "INVALID"
 REFUSAL = "REFUSAL"
 API_ERROR = "API_ERROR"
 HALT = "HALT"
-CODES = (VALID_STRICT, VALID_LEAD, INVALID, REFUSAL, API_ERROR, HALT)
 VALID_CODES = (VALID_STRICT, VALID_LEAD)
 
 _B = r"(?:\*\*)?"

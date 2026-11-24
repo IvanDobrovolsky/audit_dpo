@@ -1,9 +1,10 @@
 """Experiment 1 follow-up: does Selective DPO's difficulty score measure difficulty, or disagreement with the label?
 
-Exploratory, $0, no API calls. Joins the panel verdicts in ``raw/panel_raw.jsonl.gz`` with the per-pair validation
-losses that Selective DPO released for four model families (``data/gao_*.csv``; ``learning_order`` is the mean
-loss). A mean loss above ln 2 means the mean held-out implicit-reward margin is negative, i.e. tilted toward the
-UF-rejected response. The tests and their readout rules were fixed on 2026-10-12, before these results were seen:
+Exploratory. Joins the panel verdicts with the per-pair validation losses that Selective DPO released for four model
+families (``data/gao_*.csv``; ``learning_order`` is the mean loss). A mean loss above ln 2 means the mean held-out
+implicit-reward margin is negative, i.e. tilted toward the UF-rejected response.
+
+Tests and readout rules, fixed on 2026-10-12 before the results were seen:
 
 T1  Loss gradient. Within the H20 non-tie sample, the panel's reversal rate by tertile of the Qwen2.5-7B mean loss
     (the score that defines H20), with a Cochran-Armitage trend test; plus the share of all H20 pairs whose mean
@@ -16,20 +17,16 @@ T4  Ambiguity. The judge-contested share (a judge's two orders disagree, or the 
     and the AUROC of loss for contested vs not. Loss is blind to ambiguity if, for every selector, the AUROC lies
     in [0.40, 0.60] and the trend test gives p > 0.05.
 
-Clarified after an independent review (same day; no verdict changes under any reading): T1's "rises" is coded as
-z > 0, p < 0.05 and a higher top-tertile than bottom-tertile rate (the rates are also monotone); T2's CI must lie
-above 1; T3 uses the unadjusted odds ratio (the length-adjusted one is also reported); T4 is a point-estimate rule,
-not an equivalence test, and "contested" is mostly a judge's two orders disagreeing, so it measures judge
-uncertainty, not ambiguity in general.
+Clarified after an independent review (no verdict changes under any reading): T1's "rises" is coded as z > 0, p < 0.05
+and a higher top-tertile than bottom-tertile rate (the rates are also monotone); T2's CI must lie above 1; T3 uses the
+unadjusted odds ratio (the length-adjusted one is also reported); T4 is a point-estimate rule, not an equivalence
+test, and "contested" is mostly a judge's two orders disagreeing, so it measures judge uncertainty, not ambiguity in
+general.
 
-Added after the review, not pre-specified: Holm-adjusted p-values; CIs and split AUROCs for the contested proxy;
-the UF score gap as a covariate; UF score ties across the full frame; panels without the same-family judge; the
-size of the margin. These are reported in their own section.
+Not pre-specified: Holm-adjusted p-values; CIs and split AUROCs for the contested proxy; the UF score gap as a
+covariate; UF score ties across the full frame; panels without the same-family judge; the size of the margin.
 
-Caveats: n = 195; the Experiment 1 items overlap the judge-panel calibration sample; a panel reversal is not yet a
-verified label error (82% of reversals favour the longer response).
-
-Usage (from the repo root):
+Usage:
     nice .venv/bin/python experiment_01_judge_panel/analyze_loss.py            # print
     nice .venv/bin/python experiment_01_judge_panel/analyze_loss.py --check    # compare with results/
     nice .venv/bin/python experiment_01_judge_panel/analyze_loss.py --write    # overwrite results/
@@ -53,7 +50,7 @@ from scipy.stats import chi2_contingency, mannwhitneyu, norm, spearmanr
 from audit_dpo import constants, frame
 from audit_dpo.hashspec import file_sha256
 
-HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
+HERE = Path(__file__).resolve().parent
 ROOT = HERE  # raw/ and results/ live here
 _spec = importlib.util.spec_from_file_location("run_panel", HERE / "run_panel.py")
 runner = importlib.util.module_from_spec(_spec)
@@ -143,7 +140,7 @@ def holm(pvals: dict[str, float]) -> dict[str, float]:
 def panel_strata(judges: tuple[str, ...] = JUDGES) -> dict[str, str]:
     """Per UF item: Reversed, Confirmed, Contested or Missing under unanimity of ``judges``.
 
-    Both presentation orders count; with all three judges this is the 6/6 rule of analyze_panel.py.
+    Both presentation orders count; with all three judges this is the six-of-six rule.
     """
     latest = {}
     for r in runner.read_jsonl(RAW):
@@ -277,7 +274,7 @@ def per_selector(d: pd.DataFrame, name: str) -> dict:
         "or_reversed_per_sd_loss": logit_or(x, "rev", ["loss"])["loss"],
         "or_reversed_adjusted_for_length": logit_or(x, "rev", ["loss", "log_len_ratio"]),
         "spearman_loss_vs_log_len_ratio": float(spearmanr(x.loss, x.log_len_ratio).statistic),
-        # added after review
+        # not pre-specified
         "auroc_contested_vs_confirmed": auroc(x[x.cont].loss, x[x.conf].loss),
         "auroc_contested_vs_reversed": auroc(x[x.cont].loss, x[x.rev].loss),
         "chi2_contested_by_tertile_p": float(
@@ -331,7 +328,7 @@ def compute() -> dict:
             )
         ),
     }
-    # added after review
+    # not pre-specified
     raw_p = {}
     for name, b in bs.items():
         raw_p[f"{name}: trend reversed"] = b["trend_reversed"]["p"]
@@ -484,7 +481,7 @@ def rounded(o):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Selective DPO's loss vs the Experiment 1 panel verdicts; no API calls.")
+    ap = argparse.ArgumentParser(description="Selective DPO's loss vs the Experiment 1 panel verdicts.")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--write", action="store_true", help="write results/loss_vs_panel.json and .md")
     g.add_argument("--check", action="store_true", help="compare with results/ and exit 1 on any difference")

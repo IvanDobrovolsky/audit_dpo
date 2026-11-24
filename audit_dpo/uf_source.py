@@ -1,14 +1,4 @@
-"""Source and regime ("task" or "chat") of UltraFeedback prompts, from the six raw ``openbmb/UltraFeedback`` files.
-
-UF-binarized has no source field, so it is recovered from the raw files pinned as ``uf_raw_*`` in
-``audit_dpo/constants.yaml`` (download them with ``uv run python -m audit_dpo.fetch_data``). A prompt's source is the
-name of the raw file that holds its instruction text, for example ``flan`` or ``sharegpt``. "Task" prompts are the
-FLAN and FalseQA sources (short, objective answers); every other source is "chat".
-
-If an instruction appears in more than one raw file, the first file in alphabetical order wins. On the frame
-(N = 60,679) every instruction is found in exactly one file: 22,154 task and 38,525 chat, and none comes from
-TruthfulQA [verified 2026-11-08].
-"""
+"""Source and regime ("task" or "chat") of UF-binarized prompts, recovered from the six raw UltraFeedback files."""
 
 from __future__ import annotations
 
@@ -36,14 +26,15 @@ def raw_paths() -> dict[str, Path]:
     paths = sorted((constants.repo_path(pin["local"]) for pin in pins), key=lambda p: p.name)
     missing = [str(p) for p in paths if not p.exists()]
     if missing:
-        raise FileNotFoundError(
-            f"{len(missing)} raw UltraFeedback file(s) missing; run `uv run python -m audit_dpo.fetch_data`: {missing}"
-        )
+        raise FileNotFoundError(f"{len(missing)} raw UltraFeedback file(s) missing; run `make data`: {missing}")
     return {p.stem: p for p in paths}
 
 
 def source_map(paths: dict[str, Path] | None = None) -> dict[str, str]:
-    """Map each raw instruction text to its source; the first file in alphabetical order wins.
+    """Map each raw instruction text to its source, the name of the raw file that holds it.
+
+    The first file in alphabetical order wins. On the frame (N = 60,679) every instruction is in exactly one raw file,
+    none of them TruthfulQA [verified].
 
     Args:
         paths: ``{source: path}`` of the raw files to read. Defaults to ``raw_paths()``.
@@ -78,7 +69,7 @@ def sources(instructions: pd.Series, paths: dict[str, Path] | None = None) -> pd
 
 
 def regime(source: pd.Series) -> pd.Series:
-    """Return "task" for the FLAN and FalseQA sources and "chat" for every other source, aligned with ``source``.
+    """Return "task" for FLAN and FalseQA (short, objective answers), else "chat", aligned with ``source``.
 
     Raises:
         ValueError: If any source is missing (NaN), so a failed lookup is never counted as "chat".

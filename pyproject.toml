@@ -34,39 +34,25 @@ exclude-newer = "2026-10-02T00:00:00Z"
 testpaths = ["tests"]
 
 [tool.ruff]
-# Google Python Style Guide, enforced by ruff, with 120-character lines (Google uses 80).
 line-length = 120
 target-version = "py312"
 extend-exclude = ["data", "runs"]
 
 [tool.ruff.lint]
-select = [
-    "E", "W",  # pycodestyle
-    "F",       # pyflakes: unused names, undefined names
-    "I",       # import order
-    "N",       # pep8-naming
-    "D",       # docstrings
-    "B",       # bugbear: likely bugs
-    "UP",      # modern Python syntax
-    "SIM",     # simpler equivalent code
-]
-
+select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251"]
 ignore = [
-    "E501",  # line length is enforced by `ruff format`; long strings and URLs may exceed it
-    "N806",  # single-letter math names (L, A, N) are allowed inside functions
+    "E501",  # ruff format sets line length; long strings and URLs may exceed it
+    "N806",  # single-letter math names (L, A, N) inside functions
     "D107",  # __init__ arguments are documented in the class docstring
 ]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "use a precise type"
+
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "N812"]
-# Experiment 1's archived scripts are its finished record and are not restyled.
-"experiment_01_judge_panel/run_panel.py" = ["D1"]
-"experiment_01_judge_panel/run_crosscheck.py" = ["D1"]
-"experiment_01_judge_panel/analyze_panel.py" = ["D1"]
-"experiment_01_judge_panel/analyze_crosscheck.py" = ["D1"]
-"experiment_01_judge_panel/analyze_loss.py" = ["D1"]
-# Docstrings owed; remove the line once the file is documented.
-"experiment_03_length_vs_hardness/length_vs_hardness.py" = ["D1"]
+"experiment_01_judge_panel/run_*.py" = ["D1"]
+"experiment_01_judge_panel/analyze_*.py" = ["D1"]

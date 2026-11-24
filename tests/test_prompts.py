@@ -12,7 +12,7 @@ def test_pinned_prompts_load_and_match_their_hashes(monkeypatch):
     assert set(P) == {"system", "pairwise_main", "reword_1", "reword_2"}
     assert P["system"].kind == "system" and P["pairwise_main"].kind == "pairwise"
     freeze = json.loads(EXP01_FREEZE.read_text(encoding="utf-8"))
-    assert P["system"].sha256 == freeze["system_prompt_sha256"]  # the system prompt Experiment 1 froze
+    assert P["system"].sha256 == freeze["system_prompt_sha256"]  # same text as Experiment 1's system prompt
     monkeypatch.setitem(constants.load()["panel_prompts"]["prompts"]["system"], "sha256", "0" * 64)
     with pytest.raises(ValueError, match="pinned"):
         prompts.load_panel_prompts()

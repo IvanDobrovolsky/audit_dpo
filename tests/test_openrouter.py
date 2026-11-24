@@ -1,4 +1,4 @@
-"""Tests with a fake HTTP function; nothing is sent."""
+"""Tests of the OpenRouter pins, ledger, raw log and dispatch, with a fake HTTP function."""
 
 import pytest
 

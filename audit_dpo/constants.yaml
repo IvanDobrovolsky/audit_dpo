@@ -1,4 +1,4 @@
-# Constants of the shared code; code reads them from here. Paths are relative to the repo root.
+# Constants of the shared code. Paths are relative to the repo root.
 
 seed: "dpo-margin-audit|phase0|v1"
 
@@ -106,8 +106,8 @@ frame:
 panel_prompts:
   dir: experiment_01_judge_panel/prompts/panel_v2.0
   prompts:
-    system:        {file: system.txt,            kind: system,   role: "system message for every request (same text as Experiment 1)", sha256: 9ab11ba3323ed24d302dd6880c417805628d2c68a695fdbb937809ea445eb3fa}
-    pairwise_main: {file: pairwise_main.txt,     kind: pairwise, role: "the plan's rubric-free question (§3.3)", sha256: 6d83764f1a4caacf585b83acf2e3012eb67e946ab363ff0192fbc4a3e5896ef8}
+    system:        {file: system.txt,            kind: system,   role: "system message for every request", sha256: 9ab11ba3323ed24d302dd6880c417805628d2c68a695fdbb937809ea445eb3fa}
+    pairwise_main: {file: pairwise_main.txt,     kind: pairwise, role: "census question", sha256: 6d83764f1a4caacf585b83acf2e3012eb67e946ab363ff0192fbc4a3e5896ef8}
     reword_1:      {file: pairwise_reword_1.txt, kind: pairwise, role: "wording check, rewording 1", sha256: 17d9ad72bb7e645c65788adb6d4b8ae69e7c5c52c905ddc87c5fa8cbcc67dd49}
     reword_2:      {file: pairwise_reword_2.txt, kind: pairwise, role: "wording check, rewording 2", sha256: 979e5ed43bb4b00a97c1d86740899e37ee31ce622c2d377fded944d901c6c616}
 

@@ -1,4 +1,4 @@
-"""Tests of the judge-panel CLI on the synthetic frame, with a fake judge and no network."""
+"""Tests of the judge-panel CLI on the synthetic frame, with a fake judge."""
 
 import csv
 import datetime as dt

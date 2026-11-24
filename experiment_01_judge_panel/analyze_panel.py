@@ -1,22 +1,6 @@
-"""Experiment 1 (judge panel): protocol metrics recomputed from the archived raw log. No API calls.
+"""Experiment 1 (judge panel): recompute the panel metrics and provenance checks from the archived raw log.
 
-Inputs: ``raw/panel_raw.jsonl.gz`` (latest record per request_key), ``raw/panel_ledger.jsonl.gz`` (spend),
-and the pinned data in ``data/`` (to rebuild the sample, response lengths and request keys).
-
-Metrics (protocol sections 1 and 6):
-- validity per judge, with API errors kept separate from INVALID outputs (A1);
-- CC_j on RewardBench-2: an item counts as correct only if BOTH orders pick the reference (B1);
-- position-following rate PF_j separately on RB2 and on E20 non-tie, plus its A-vs-B direction (A2);
-- panel strata on UF (Reversed / Confirmed / judge-disagree / order-inconsistent / missing);
-- D = R_H20 - R_E20 with a Newcombe hybrid-Wilson interval;
-- length diagnostics: share of reversals where the UF-rejected response is longer vs the base rate,
-  and each judge's rate of choosing the longer response.
-
-Provenance checks (always run, printed first): the as-run script, sample, template and data hashes match
-``results/freeze_record.json``, and every logged request_key/payload hash is reproduced by re-rendering
-the requests from the pinned data.
-
-Usage (from the repo root):
+Usage:
     nice .venv/bin/python experiment_01_judge_panel/analyze_panel.py            # print
     nice .venv/bin/python experiment_01_judge_panel/analyze_panel.py --check    # compare with results/
     nice .venv/bin/python experiment_01_judge_panel/analyze_panel.py --write    # overwrite results/
@@ -34,7 +18,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
+HERE = Path(__file__).resolve().parent
 ROOT = HERE  # raw/ and results/ live here
 REPO_ROOT = HERE.parent  # data/ and runs/ live at the repo root
 _spec = importlib.util.spec_from_file_location("run_panel", HERE / "run_panel.py")
@@ -43,8 +27,8 @@ _spec.loader.exec_module(runner)
 
 RAW = ROOT / "raw" / "panel_raw.jsonl.gz"
 LEDGER = ROOT / "raw" / "panel_ledger.jsonl.gz"
-# The runner byte-identical to the freeze record's script_sha256. Kept outside git (it reads the old local layout);
-# the check is skipped when the file is absent.
+# The as-run runner, whose sha256 is the freeze record's script_sha256. Its paths do not match this repo, so it is
+# kept outside git and its check is skipped when the file is absent.
 AS_RUN_SCRIPT = REPO_ROOT / "data" / "as-run" / "run_panel_as_run.py.gz"
 SAMPLE_MANIFEST = ROOT / "raw" / "panel_sample_manifest.json.gz"
 RESULTS = ROOT / "results"
@@ -315,9 +299,7 @@ def compare_text(name: str, new: str, path: Path) -> bool:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(
-        description="Experiment 1 (judge panel) metrics from the archived raw log; no API calls."
-    )
+    ap = argparse.ArgumentParser(description="Experiment 1 (judge panel) metrics from the archived raw log.")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--write", action="store_true", help="write results/panel_metrics.json and results/panel_summary.md")
     g.add_argument("--check", action="store_true", help="compare with results/ and exit 1 on any difference")

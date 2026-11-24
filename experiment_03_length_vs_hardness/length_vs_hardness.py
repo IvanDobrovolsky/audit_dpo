@@ -1,26 +1,16 @@
-"""Length vs hardness, computed deterministically from released data (no training, no API calls, no randomness).
+"""Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference.
 
-Three notions of "hard":
-- Model-based (UltraFeedback-binarized): Selective DPO's released held-out validation loss, for all four reference
-  model families (data/gao_*.csv). Higher loss = harder. Pairs are ranked into percentiles per ordering.
-- Labeller-based (UltraFeedback-binarized): GPT-4's own score gap between the chosen and rejected answer
-  (0 = tie = hardest call).
-- Human-based (HelpSteer3 train): annotators' preference strength |overall_preference| (0 = tie, 3 = much better).
-
-Lengths are character counts of the final answers. "Task" prompts are UltraFeedback's FLAN and FalseQA sources
-(short, objective answers); "chat" prompts are Evol-Instruct, UltraChat and ShareGPT (`audit_dpo/uf_source.py`;
-TruthfulQA would also count as chat, but UF-binarized has no TruthfulQA prompts).
-
-Usage (from the repo root):  nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py
-Writes experiment_03_length_vs_hardness/results/length_vs_hardness.json.
+Usage: nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py [--check]
 """
 
 from __future__ import annotations
 
+import argparse
 import glob
 import gzip
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -28,9 +18,10 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from audit_dpo import constants, frame, uf_source
+from audit_dpo.hashspec import JSON
 
-HERE = Path(__file__).resolve().parent  # experiment_03_length_vs_hardness/
-ROOT = constants.REPO_ROOT  # data/ lives at the repo root
+HERE = Path(__file__).resolve().parent
+ROOT = constants.REPO_ROOT
 OUT = HERE / "results" / "length_vs_hardness.json"
 ORDERINGS = {
     "Qwen2.5-7B": "selector",
@@ -40,15 +31,18 @@ ORDERINGS = {
 }
 
 
-def r(x, nd=4):
+def r(x: float | None, nd: int = 4) -> float | None:
+    """Round to ``nd`` digits; None stays None and NaN becomes None."""
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), nd)
 
 
 def share(mask: pd.Series) -> float | None:
+    """Return the share of true values, rounded; None for an empty series."""
     return r(mask.mean()) if len(mask) else None
 
 
 def load_uf() -> pd.DataFrame:
+    """Load the UF-binarized frame with length, regime, and each Selective DPO ordering's margin and loss percentile."""
     c = constants.load()["inputs"]
     fr = frame.build_frame(
         frame.load_uf(constants.repo_path(c["uf_binarized"]["local"])),
@@ -71,7 +65,8 @@ def load_uf() -> pd.DataFrame:
     return fr
 
 
-def uf_model_hardness(fr: pd.DataFrame) -> dict:
+def uf_model_hardness(fr: pd.DataFrame) -> dict[str, JSON]:
+    """Return length and chosen-longer shares by model-loss percentile bin and by length decile, per ordering."""
     out = {}
     len_dec = pd.qcut(fr.total, 10, labels=False)
     for name in ORDERINGS:
@@ -124,7 +119,8 @@ def uf_model_hardness(fr: pd.DataFrame) -> dict:
     return out
 
 
-def uf_label_hardness(fr: pd.DataFrame) -> list:
+def uf_label_hardness(fr: pd.DataFrame) -> list[dict[str, JSON]]:
+    """Return length and chosen-longer shares by GPT-4's score gap, chosen minus rejected (0 = tie = hardest call)."""
     gap = fr.score_chosen - fr.score_rejected
     bins = [
         ("tie (0)", gap == 0),
@@ -153,7 +149,8 @@ def uf_label_hardness(fr: pd.DataFrame) -> list:
     return rows
 
 
-def hs3() -> dict:
+def hs3() -> dict[str, JSON]:
+    """Return longer-preferred shares in HelpSteer3 train by |overall_preference| (0 = tie, 3 = much better)."""
     p = sorted(glob.glob(str(ROOT / "data/hf/datasets/nvidia/HelpSteer3/*/preference/train.jsonl.gz")))[0]
     rows = []
     with gzip.open(p, "rt") as fh:
@@ -182,16 +179,24 @@ def hs3() -> dict:
 
 
 def main() -> None:
+    """Write results/length_vs_hardness.json, or with ``--check`` compare with it and write nothing."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--check", action="store_true", help="compare with results/ and exit 1 on any difference")
+    args = ap.parse_args()
     fr = load_uf()
     res = {
-        "note": "Deterministic; no training, no API calls. Lengths in characters. See the module docstring.",
         "uf_n": len(fr),
         "uf_regime_counts": fr.regime.value_counts().to_dict(),
         "uf_model_hardness": uf_model_hardness(fr),
         "uf_label_hardness": uf_label_hardness(fr),
         "helpsteer3": hs3(),
     }
-    OUT.write_text(json.dumps(res, indent=1) + "\n")
+    text = json.dumps(res, indent=1) + "\n"
+    if args.check:
+        same = OUT.exists() and OUT.read_text() == text
+        print(f"[{'same' if same else 'DIFF'}] length_vs_hardness.json vs results/")
+        sys.exit(0 if same else 1)
+    OUT.write_text(text)
     q = res["uf_model_hardness"]["Qwen2.5-7B"]
     print(f"wrote {OUT.relative_to(ROOT)}; Qwen Spearman(|margin|, length) = {q['spearman_abs_margin_vs_total']}")
 
