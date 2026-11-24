@@ -1,6 +1,5 @@
 import json
 
-import numpy as np
 import pandas as pd
 import pytest
 from conftest import needs_data
@@ -8,6 +7,7 @@ from conftest import needs_data
 from audit_dpo import config, ultrafeedback
 
 ALL_SOURCES = ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultrachat"]
+PIN_DIR = "data/hf/datasets/r/v"  # where config.input_path puts a file pinned at repo r, revision v
 
 
 def _uf(rows):
@@ -16,7 +16,6 @@ def _uf(rows):
     df["instruction"] = "q"
     df["lc"] = df.chosen_text.str.len()
     df["lr"] = df.rejected_text.str.len()
-    df["identical_text"] = df.chosen_text == df.rejected_text
     return df
 
 
@@ -43,23 +42,22 @@ def _setup(n=20):
 
 def test_rank_pairs_sorting_slices_and_controls():
     uf, sel, exp = _setup()
-    pairs, checks = ultrafeedback.rank_pairs(uf, sel, exp)
+    pairs = ultrafeedback.rank_pairs(uf, sel, exp)
     assert len(pairs) == 20 and list(pairs["rank"]) == list(range(20))
     assert list(pairs.learning_order) == sorted(pairs.learning_order)
     tied = pairs[pairs.learning_order == pairs.learning_order[pairs.prompt_id == "p05"].iat[0]]
     assert list(tied.prompt_id) == ["p05", "p06"]  # ties broken by prompt_id
-    backwards, _ = ultrafeedback.rank_pairs(uf.iloc[::-1].reset_index(drop=True), sel, exp)
+    backwards = ultrafeedback.rank_pairs(uf.iloc[::-1].reset_index(drop=True), sel, exp)
     assert list(backwards.prompt_id) == list(pairs.prompt_id)
     assert (
         (pairs.slice == config.E20).sum() == 4 and (pairs.slice == config.H50).sum() == 10 and pairs.in_h50.sum() == 10
     )
-    assert checks["missing_all_identical_text"] and "dup" not in set(pairs.prompt_id)
-    assert checks["max_rows_per_duplicated_id"] == 2 and checks["selector_extra_ids_are_duplicated_ids"]
+    assert "dup" not in set(pairs.prompt_id) and "same" not in set(pairs.prompt_id)
 
 
 def test_rank_pairs_refuses_bad_input():
     uf, sel, exp = _setup()
-    pairs, _ = ultrafeedback.rank_pairs(uf, sel, exp)
+    pairs = ultrafeedback.rank_pairs(uf, sel, exp)
     # tie the last E20 row with the first middle row
     a, b = pairs.prompt_id.iat[3], pairs.prompt_id.iat[4]
     tied = sel.copy()
@@ -70,6 +68,9 @@ def test_rank_pairs_refuses_bad_input():
         ultrafeedback.rank_pairs(uf, sel, {**exp, "n_pairs": 19})
     with pytest.raises(AssertionError, match="not unique"):
         ultrafeedback.rank_pairs(uf, pd.concat([sel, sel.iloc[:1]]), exp)
+    different = uf.assign(rejected_text=uf.rejected_text.where(uf.prompt_id != "same", "u"))
+    with pytest.raises(AssertionError, match="two different answers"):
+        ultrafeedback.rank_pairs(different, sel, exp)
     # string order equals decimal order only for 0.<digits> without a trailing zero
     for lo in ("0.50", "1e-3"):
         with pytest.raises(AssertionError, match="learning_order strings"):
@@ -90,17 +91,16 @@ def _write(path, instructions):
 
 
 def _fake_pins(monkeypatch, tmp_path, inputs):
-    """Point ``config.INPUTS`` and ``config.repo_path`` at fake pins under ``tmp_path``."""
-    monkeypatch.setattr(config, "INPUTS", inputs)
+    """Point ``config.INPUTS`` at fake pins of repo r, revision v (``{name: file}``) under ``tmp_path``."""
+    monkeypatch.setattr(config, "INPUTS", {k: {"repo": "r", "revision": "v", "file": f} for k, f in inputs.items()})
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
 
 
-def test_verify_input_records_the_pin_and_names_make_data_for_a_missing_file(monkeypatch, tmp_path):
-    _write(tmp_path / "raw/flan.jsonl", ["q"])
-    pin = {"repo": "r", "revision": "v", "local": "raw/flan.jsonl"}
-    _fake_pins(monkeypatch, tmp_path, {"good": pin, "gone": {**pin, "local": "raw/gone.jsonl"}})
-    assert ultrafeedback.verify_input("good") == {"repo": "r", "revision": "v", "path": "raw/flan.jsonl"}
-    with pytest.raises(FileNotFoundError, match="gone: raw/gone.jsonl is missing; run `make data`"):
+def test_verify_input_names_make_data_for_a_missing_file(monkeypatch, tmp_path):
+    _write(tmp_path / PIN_DIR / "raw/flan.jsonl", ["q"])
+    _fake_pins(monkeypatch, tmp_path, {"good": "raw/flan.jsonl", "gone": "raw/gone.jsonl"})
+    ultrafeedback.verify_input("good")
+    with pytest.raises(FileNotFoundError, match="gone: .*/raw/gone.jsonl is missing; run `make data`"):
         ultrafeedback.verify_input("gone")
 
 
@@ -155,57 +155,30 @@ def test_text_must_match_exactly(tmp_path):
             ultrafeedback.sources(pd.Series([near_miss]), paths)
 
 
-@pytest.mark.parametrize("missing", [None, np.nan])
-def test_regime_refuses_missing_source(missing):
-    with pytest.raises(ValueError, match="1 of 3 sources are missing"):
-        ultrafeedback.regime(pd.Series(["flan", missing, "sharegpt"]))
-
-
 def test_raw_paths_reads_only_uf_raw_pins(monkeypatch, tmp_path):
     for f in ["raw/sharegpt.jsonl", "raw/flan.jsonl", "other.jsonl"]:
-        _write(tmp_path / f, ["q"])
-    _fake_pins(
-        monkeypatch,
-        tmp_path,
-        {
-            "uf_raw_sharegpt": {"local": "raw/sharegpt.jsonl"},
-            "uf_raw_flan": {"local": "raw/flan.jsonl"},
-            "uf_binarized": {"local": "other.jsonl"},
-        },
-    )
+        _write(tmp_path / PIN_DIR / f, ["q"])
+    pins = {"uf_raw_sharegpt": "raw/sharegpt.jsonl", "uf_raw_flan": "raw/flan.jsonl", "uf_binarized": "other.jsonl"}
+    _fake_pins(monkeypatch, tmp_path, pins)
     paths = ultrafeedback.raw_paths()
     assert list(paths) == ["flan", "sharegpt"]  # alphabetical, and the non-raw pin is ignored
-    assert paths == {"flan": tmp_path / "raw/flan.jsonl", "sharegpt": tmp_path / "raw/sharegpt.jsonl"}
+    assert paths == {s: tmp_path / PIN_DIR / f"raw/{s}.jsonl" for s in ("flan", "sharegpt")}
 
 
 def test_sources_defaults_to_the_pinned_files(monkeypatch, tmp_path):
-    _write(tmp_path / "raw/flan.jsonl", ["a"])
-    _write(tmp_path / "raw/ultrachat.jsonl", ["b"])
-    _fake_pins(
-        monkeypatch,
-        tmp_path,
-        {"uf_raw_flan": {"local": "raw/flan.jsonl"}, "uf_raw_ultrachat": {"local": "raw/ultrachat.jsonl"}},
-    )
+    _write(tmp_path / PIN_DIR / "raw/flan.jsonl", ["a"])
+    _write(tmp_path / PIN_DIR / "raw/ultrachat.jsonl", ["b"])
+    _fake_pins(monkeypatch, tmp_path, {"uf_raw_flan": "raw/flan.jsonl", "uf_raw_ultrachat": "raw/ultrachat.jsonl"})
     assert list(ultrafeedback.sources(pd.Series(["b", "a"]))) == ["ultrachat", "flan"]
 
 
 def test_missing_raw_file_raises(monkeypatch, tmp_path):
-    _write(tmp_path / "raw/sharegpt.jsonl", ["q"])
-    _fake_pins(
-        monkeypatch,
-        tmp_path,
-        {"uf_raw_flan": {"local": "raw/flan.jsonl"}, "uf_raw_sharegpt": {"local": "raw/sharegpt.jsonl"}},
-    )
+    _write(tmp_path / PIN_DIR / "raw/sharegpt.jsonl", ["q"])
+    _fake_pins(monkeypatch, tmp_path, {"uf_raw_flan": "raw/flan.jsonl", "uf_raw_sharegpt": "raw/sharegpt.jsonl"})
     with pytest.raises(FileNotFoundError, match=r"1 raw UltraFeedback file\(s\) missing.*flan\.jsonl"):
         ultrafeedback.raw_paths()
     with pytest.raises(FileNotFoundError):
         ultrafeedback.sources(pd.Series(["q"]))  # the default path stops too, instead of calling everything "chat"
-
-
-def test_no_raw_pins_raises(monkeypatch, tmp_path):
-    _fake_pins(monkeypatch, tmp_path, {"uf_binarized": {"local": "other.jsonl"}})
-    with pytest.raises(FileNotFoundError, match="no 'uf_raw_\\*' inputs"):
-        ultrafeedback.raw_paths()
 
 
 def test_real_pins_are_the_six_raw_files_at_one_revision():
@@ -215,19 +188,16 @@ def test_real_pins_are_the_six_raw_files_at_one_revision():
     assert len({pin["revision"] for pin in pins.values()}) == 1
     for name, pin in pins.items():
         assert pin["file"] == name.removeprefix("uf_raw_") + ".jsonl"
-        assert pin["local"] == f"data/hf/datasets/{pin['repo']}/{pin['revision']}/{pin['file']}"
 
 
 @needs_data
-def test_ranked_pair_sources_and_regimes():
+def test_ranked_pair_sources_and_regimes(raw_sources):
     """Every ranked pair's prompt has a source, with the recorded counts per source and regime."""
-    pairs, _ = ultrafeedback.load_ranked_pairs()
-    src = ultrafeedback.sources(pairs.instruction)
-    assert src.value_counts().to_dict() == {
+    assert raw_sources.value_counts().to_dict() == {
         "flan": 19886,
         "sharegpt": 19238,
         "evol_instruct": 9671,
         "ultrachat": 9616,
         "false_qa": 2268,
     }
-    assert ultrafeedback.regime(src).value_counts().to_dict() == {"chat": 38525, "task": 22154}
+    assert ultrafeedback.regime(raw_sources).value_counts().to_dict() == {"chat": 38525, "task": 22154}

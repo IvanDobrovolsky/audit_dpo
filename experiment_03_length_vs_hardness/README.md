@@ -34,8 +34,8 @@ Experiment 2 trains on them: Easy-50 is the Selective DPO run, and the other thr
 The training table has one row per pair, sorted by prompt_id, with a 0/1 column per subset. It lives on Hugging Face
 at [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets), pinned by revision as
 `INPUTS["length_subsets"]` in `audit_dpo/config.py`, and `make data` downloads it.
-- `build_subsets.py` builds the table and writes its summary, `results/length_subsets.json`. Once the table is
-  pinned, it stops if the build differs from the published table in any byte.
+- `build_subsets.py` builds the table, stops if it differs from the published table in any byte, and writes its
+  summary, `results/length_subsets.json`.
 - `publish_subsets.py` builds the table, uploads it with its dataset card (token from `/etc/secrets/hf`), and prints
   the commit id and the `INPUTS` entry to paste into `audit_dpo/config.py`.
 

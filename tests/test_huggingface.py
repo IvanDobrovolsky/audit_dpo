@@ -57,18 +57,11 @@ def hub(tmp_path, monkeypatch):
 
 
 def test_download_writes_the_pinned_file_once(hub, tmp_path):
-    pin = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv", "local": "data/hf/org/ds/abc/data/t.csv"}
+    pin = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv"}
     path = huggingface.download(pin, api=hub)
-    assert path == tmp_path / pin["local"] and path.read_bytes() == b"a,b\n1,2\n"
+    assert path == tmp_path / "data/hf/datasets/org/ds/abc/data/t.csv" and path.read_bytes() == b"a,b\n1,2\n"
     assert hub.calls == [("download", "org/ds", "data/t.csv", "dataset", "abc")]
     assert huggingface.download(pin, api=hub) == path and len(hub.calls) == 1
-
-
-def test_download_refuses_a_local_path_that_does_not_end_with_the_file(hub):
-    pin = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv", "local": "data/other.csv"}
-    with pytest.raises(ValueError, match="must end with /data/t.csv"):
-        huggingface.download(pin, api=hub)
-    assert hub.calls == []
 
 
 def test_upload_creates_the_public_repo_writes_the_card_once_and_returns_the_commit(hub, tmp_path):
@@ -103,13 +96,11 @@ def test_upload_without_a_token_stops_before_any_call(hub, monkeypatch, tmp_path
 
 
 def test_main_downloads_every_missing_pin_and_skips_present_ones(tmp_path, monkeypatch, capsys):
-    pins = {
-        name: {"repo": "org/ds", "revision": "abc", "file": f"{name}.csv", "local": f"data/{name}.csv"} for name in "ab"
-    }
+    pins = {name: {"repo": "org/ds", "revision": "abc", "file": f"{name}.csv"} for name in "ab"}
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(config, "INPUTS", pins)
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "a.csv").write_text("already here\n")
+    config.input_path("a").parent.mkdir(parents=True)
+    config.input_path("a").write_text("already here\n")
     fetched = []
     monkeypatch.setattr(huggingface, "download", lambda pin: fetched.append(pin["file"]))
     huggingface.main()

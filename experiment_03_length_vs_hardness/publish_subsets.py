@@ -1,7 +1,4 @@
-"""Publish the training-subset table on Hugging Face and print the pin to paste into audit_dpo/config.py.
-
-Run: nice .venv/bin/python -B -m experiment_03_length_vs_hardness.publish_subsets
-"""
+"""Publish the training-subset table on Hugging Face and print the pin to paste into audit_dpo/config.py."""
 
 from __future__ import annotations
 
@@ -27,7 +24,7 @@ in https://github.com/IvanDobrovolsky/audit_dpo.
 def pin_entry(commit: str) -> str:
     """Return the ``config.INPUTS`` entry that pins the published table at ``commit``."""
     repo = f"{config.HF_ORG}/{REPO}"
-    pin = {"repo": repo, "revision": commit, "file": FILE, "local": f"data/hf/datasets/{repo}/{commit}/{FILE}"}
+    pin = {"repo": repo, "revision": commit, "file": FILE}
     fields = "".join(f'        "{k}": "{v}",\n' for k, v in pin.items())
     return f'    "{build_subsets.PUBLISHED}": {{\n{fields}    }},'
 

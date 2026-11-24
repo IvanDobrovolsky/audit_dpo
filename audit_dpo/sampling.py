@@ -13,9 +13,9 @@ def hash_hex(purpose: str, key: str, seed: str = SEED) -> str:
     return hashlib.sha256((seed + "|" + purpose + "|" + key).encode("utf-8")).hexdigest()
 
 
-def hash_int(purpose: str, key: str, seed: str = SEED) -> int:
+def hash_int(purpose: str, key: str) -> int:
     """Return ``hash_hex`` as an integer."""
-    return int(hash_hex(purpose, key, seed), 16)
+    return int(hash_hex(purpose, key), 16)
 
 
 def ranked(keys: Iterable[str], purpose: str, seed: str = SEED) -> list[str]:

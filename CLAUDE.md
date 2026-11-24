@@ -45,19 +45,18 @@ checks, review).
 
 ## Code
 
-- uv only: `uv add` (`--dev` for tools); commit `uv.lock` with `pyproject.toml`. Training packages go in a `train`
-  group, installed only on the GPU host.
+- uv only: `uv add` (`--dev` for tools); commit `uv.lock` with `pyproject.toml`.
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) via ruff with 120-character lines.
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules
   (`nice .venv/bin/python -B -m experiment_01_judge_panel.panel`). No command-line flags: run folders and settings
-  live in the experiment's `config.py`, and the one go-ahead file is the label sheet.
+  live in the experiment's `config.py`.
 - Code and pins used by more than one experiment live in `audit_dpo/`; code for one experiment stays in its folder.
   Never copy code between experiments.
 - Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
   `audit_dpo.config` by full name.
-- Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, with no hash checks. Published data lives on
+- Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`. Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
@@ -65,8 +64,8 @@ checks, review).
 - Run logs are append-only JSON lines in `runs/` (one file per judge in `runs/panel/`). Small final outputs are CSV
   or JSON in the experiment's `results/`; `make reproduce` recomputes them in memory and fails if any differs from
   its file.
-- Sample by hash rank, not a random generator. On GPU, turn on deterministic algorithms and measure what
-  nondeterminism remains.
+- Sample by hash rank, not a random generator; only the bootstrap and the blinded sheet ids and orders use one.
+  On GPU, turn on deterministic algorithms and measure what nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 
 ## Writing and evidence

@@ -3,15 +3,14 @@
 panel (a budget stop, a rerun, a HALT, a rerun) -> audit -> filled label sheets -> score.
 """
 
-import csv
 import json
 
 import pandas as pd
 import pytest
+from test_audit import fill
 from test_panel import KEY, fake_judge, make_pairs, wrong_model
 
 import audit_dpo.config
-from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import audit, config, openrouter, panel, score
 
 # By rank: E20 is ranks 0-19, the middle 20-49, H50 50-99.
@@ -21,14 +20,11 @@ N_CALLS = 70 * 2 * 3
 
 
 @pytest.fixture
-def study(tmp_path, monkeypatch):
+def study(runs, monkeypatch):
     """Send everything to tmp_path and serve the synthetic pairs; return the posts and the transport in use."""
-    for name in ("PANEL_DIR", "AUDIT_DIR", "RESULTS"):
-        monkeypatch.setattr(config, name, tmp_path / name.lower())
     for name, value in (("N_FLIP_CHECK", 6), ("N_ACTIVE", 8), ("BOOTSTRAP_REPLICATES", 20), ("WORKERS", 4)):
         monkeypatch.setattr(config, name, value)
-    pairs = make_pairs(KINDS)
-    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (pairs, {}))
+    runs.append(make_pairs(KINDS))
     posts, transport = [], [fake_judge([])]
     monkeypatch.setattr(openrouter, "read_api_key", lambda: KEY)
     monkeypatch.setattr(openrouter, "http_transport", lambda key: transport[0])
@@ -55,16 +51,9 @@ def run_the_panel(posts, transport, monkeypatch):
 
 def label_sheets(audit_dir):
     """Fill each author's sheet as the fake judge would answer and save it under labels/."""
-    (audit_dir / "labels").mkdir()
-    for author in config.AUTHORS:
-        with open(audit_dir / "sheets" / f"{author}.csv", encoding="utf-8", newline="") as f:
-            rows = list(csv.DictReader(f))
-        for r in rows:
-            r["label"] = "B" if "[[good]]" in r["response_B"] else "A"
-        with open(audit_dir / "labels" / f"{author}.csv", "w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=audit.SHEET_COLUMNS)
-            writer.writeheader()
-            writer.writerows(rows)
+    texts = panel.texts_of(make_pairs(KINDS))
+    # Slot B holds UF-rejected in the chosen-first order and UF-chosen in the other.
+    fill(audit_dir, lambda a, k, o: "B" if "[[good]]" in texts[k][2 if o == config.CHOSEN_FIRST else 1] else "A")
 
 
 def check_panel_results(pairs):

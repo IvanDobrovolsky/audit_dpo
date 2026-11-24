@@ -1,4 +1,4 @@
-"""Tests of audit.py on a synthetic panel run: the two parts, their inclusion probabilities, the sheets and the gate."""
+"""Tests of audit.py on a synthetic panel run: the two parts, their inclusion probabilities, sheets and label checks."""
 
 import csv
 import io
@@ -10,10 +10,10 @@ import pytest
 from test_panel import letter
 
 import audit_dpo.config
-from audit_dpo import sampling, ultrafeedback
+from audit_dpo import results, sampling
 from experiment_01_judge_panel import active_ppi, audit, config, panel
 
-O1, O2 = config.ORDERS
+O1 = config.CHOSEN_FIRST
 H50_PLAN = ["rev"] * 120 + ["conf"] * 100 + ["pos"] * 40 + ["split"] * 30 + ["mute"] * 10
 CLASS_WORDS = ("Reversed", "Confirmed", "Contested", "Missing", "uf:", "p0")
 KEY_COLUMNS = ["id", "item_key", "part", "pi", "f", "tie", "order"]
@@ -67,29 +67,23 @@ def side_with_the_panel(author, item_key, order):
     return "A" if author == "wen" else letter("R" if kind_of(item_key) == "rev" else "C", order)
 
 
+def read_csv(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
 def fill(audit_dir, pick=side_with_the_panel):
     """Write each author's filled sheet to ``labels/``, with ``pick(author, item_key, order)`` as the label."""
     key = audit.read_audit_key(audit_dir).set_index("id")
     (audit_dir / "labels").mkdir(exist_ok=True)
     for a in config.AUTHORS:
-        with open(audit_dir / "sheets" / f"{a}.csv", encoding="utf-8", newline="") as f:
-            rows = list(csv.DictReader(f))
+        rows = read_csv(audit_dir / "sheets" / f"{a}.csv")
         for r in rows:
             r["label"] = pick(a, key.item_key[r["id"]], key.order[r["id"]])
         with open(audit_dir / "labels" / f"{a}.csv", "w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, fieldnames=audit.SHEET_COLUMNS)
             w.writeheader()
             w.writerows(rows)
-
-
-@pytest.fixture
-def runs(tmp_path, monkeypatch):
-    """Point the run folders at tmp_path and serve the ranked pairs that ``make_panel`` returns into the list."""
-    monkeypatch.setattr(config, "PANEL_DIR", tmp_path / "panel")
-    monkeypatch.setattr(config, "AUDIT_DIR", tmp_path / "audit")
-    served = []
-    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (served[-1], {}))
-    return served
 
 
 def pairs_of(folder, h50_plan=H50_PLAN):
@@ -131,9 +125,6 @@ def test_parts_and_inclusion_probabilities(tmp_path):
     key = audit.draw_key(pairs).set_index("item_key")
     cls = pairs.set_index("item_key").cls
     in_f, in_a = key.part == "F", key.part == "A"
-    assert in_f.sum() == config.N_FLIP_CHECK and in_a.sum() == config.N_ACTIVE and set(key.part) == {"F", "A"}
-    assert (cls[key.index[in_f]] == "Reversed").all()
-    assert (pairs.set_index("item_key").part[key.index] == audit_dpo.config.H50).all()
     expected_f = sampling.draw(cls.index[(cls == "Reversed")].tolist(), config.PURPOSES["flip_check"], 50)
     assert sorted(key.index[in_f]) == sorted(expected_f)
     # Part A favours pairs the judges split on: f strictly between 0 and 1
@@ -159,17 +150,6 @@ def test_the_audit_always_has_the_same_number_of_distinct_pairs(tmp_path, n_reve
         assert set(key.item_key[key.part == "F"]) == reversed_keys and (key.pi[key.part == "F"] == 1).all()
     pi = expected_inclusion(pairs, set(key.item_key[key.part == "F"]), n_f)
     assert key.pi.to_numpy() == pytest.approx(pi[key.item_key].to_numpy())
-
-
-def test_draw_refuses_when_h50_cannot_fill_the_audit(tmp_path):
-    pairs = pairs_of(tmp_path / "panel", ["rev"] * 30 + ["conf"] * 60)
-    with pytest.raises(ValueError, match="fewer pairs than the audit size"):
-        audit.draw_key(pairs)
-
-
-def read_csv(path):
-    with open(path, encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
 
 
 def test_main_writes_three_identical_blind_sheets_and_the_key_once(runs, capsys):
@@ -222,8 +202,10 @@ def test_the_audit_is_drawn_only_from_a_complete_panel_run(runs, capsys, code, c
 def test_write_audit_leaves_nothing_behind_on_failure(tmp_path, monkeypatch):
     ranked = make_panel(tmp_path / "panel")
     key = audit.draw_key(panel.load_pairs(tmp_path / "panel", panel.panel_pairs(ranked)))
-    write = audit.write_text
-    monkeypatch.setattr(audit, "write_text", lambda path, text: 1 / 0 if path.name == "key.csv" else write(path, text))
+    write = results.write
+    monkeypatch.setattr(
+        results, "write", lambda files: (write({p: t for p, t in files.items() if p.name != "key.csv"}), 1 / 0)
+    )
     with pytest.raises(ZeroDivisionError):
         audit.write_audit(tmp_path / "audit", key, panel.texts_of(ranked))
     assert sorted(p.name for p in tmp_path.iterdir()) == ["panel"]

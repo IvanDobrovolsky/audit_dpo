@@ -10,7 +10,6 @@ dependencies = [
     "pandas",
     "pyarrow",
     "scipy",
-    "statsmodels",
 ]
 
 [dependency-groups]
@@ -34,15 +33,12 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
 extend-exclude = ["data", "runs"]
-src = ["."]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251", "C901", "PLR0912", "PLR0915"]
 ignore = [
     "E501",  # ruff format sets line length; long strings and URLs may exceed it
-    "N806",  # single-letter math names (L, A, N) inside functions
     "D107",  # __init__ arguments are documented in the class docstring
 ]
 

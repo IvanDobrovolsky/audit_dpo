@@ -15,20 +15,12 @@ import numpy as np
 import pandas as pd
 
 import audit_dpo.config
-from audit_dpo import sampling, ultrafeedback
+from audit_dpo import results, sampling, ultrafeedback
 from experiment_01_judge_panel import active_ppi, config, panel
 
 SHEET_COLUMNS = ["id", "instruction", "response_A", "response_B", "label"]
 LABELS = ("A", "B")
 Labels = dict[str, dict[str, str]]  # author -> sheet id -> A or B
-
-
-def complete_pairs(panel_dir: Path, items: pd.DataFrame) -> pd.DataFrame:
-    """Return the panel run's pair table; raise ValueError if a job is still open."""
-    codes = panel.load_codes(panel_dir, items.item_key.tolist())
-    if panel.open_jobs(codes):
-        raise ValueError(f"the panel run in {panel_dir} is not complete: run panel.py again, then draw the audit")
-    return panel.pair_table(items, codes)
 
 
 def draw_flip_check(h50: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -62,8 +54,6 @@ def sheet_ids(n: int) -> list[str]:
 def draw_key(pairs: pd.DataFrame) -> pd.DataFrame:
     """Draw Parts F and A from H50 and return the key, one row per drawn pair with its random order, by sheet id."""
     h50 = pairs[pairs.part == audit_dpo.config.H50].reset_index(drop=True)
-    if len(h50) < config.N_FLIP_CHECK + config.N_ACTIVE:
-        raise ValueError("H50 has fewer pairs than the audit size")
     in_f, pi_f = draw_flip_check(h50)
     in_a, pi_a = draw_active(h50, in_f)
     drawn = in_f | in_a
@@ -76,7 +66,7 @@ def draw_key(pairs: pd.DataFrame) -> pd.DataFrame:
             "pi": (1 - (1 - pi_f) * (1 - pi_a))[drawn],
             "f": rows.f.astype(float),
             "tie": rows.tie.astype(int),
-            "order": [secrets.choice(config.ORDERS) for _ in range(len(rows))],  # o1 puts UF-chosen in slot A
+            "order": [secrets.choice(config.ORDERS) for _ in range(len(rows))],
         }
     )
     return key.sort_values("id").reset_index(drop=True)
@@ -94,12 +84,6 @@ def sheet_csv(key: pd.DataFrame, texts: panel.Texts) -> str:
     return buf.getvalue()
 
 
-def write_text(path: Path, text: str) -> None:
-    """Write UTF-8 text as given, creating the folder."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="")
-
-
 def write_audit(audit_dir: Path, key: pd.DataFrame, texts: panel.Texts) -> None:
     """Write one copy of the sheet per author and the key into a new folder, then move it to ``audit_dir``."""
     audit_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -107,9 +91,8 @@ def write_audit(audit_dir: Path, key: pd.DataFrame, texts: panel.Texts) -> None:
     tmp.mkdir()
     try:
         sheet = sheet_csv(key, texts)
-        for a in config.AUTHORS:
-            write_text(tmp / "sheets" / f"{a}.csv", sheet)
-        write_text(tmp / "key" / "key.csv", key.to_csv(index=False, lineterminator="\n"))
+        sheets = {tmp / "sheets" / f"{a}.csv": sheet for a in config.AUTHORS}
+        results.write(sheets | {tmp / "key" / "key.csv": key.to_csv(index=False, lineterminator="\n")})
         tmp.rename(audit_dir)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -151,8 +134,8 @@ def main() -> None:
     try:
         if config.AUDIT_DIR.exists():
             raise ValueError(f"{config.AUDIT_DIR} exists: an audit is drawn once")
-        items = panel.panel_pairs(ultrafeedback.load_ranked_pairs()[0])
-        pairs = complete_pairs(config.PANEL_DIR, items)
+        items = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
+        pairs = panel.pair_table(items, panel.complete_codes(config.PANEL_DIR, items))
         write_audit(config.AUDIT_DIR, draw_key(pairs), panel.texts_of(items))
     except ValueError as e:
         sys.exit(f"audit: {e}")

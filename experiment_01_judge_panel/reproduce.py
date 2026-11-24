@@ -1,7 +1,4 @@
-"""Recompute Experiment 1's results from runs/ and compare them with results/; it never sends a request.
-
-Run: nice .venv/bin/python -B -m experiment_01_judge_panel.reproduce
-"""
+"""Recompute Experiment 1's results from runs/ and compare them with results/; it never sends a request."""
 
 from __future__ import annotations
 

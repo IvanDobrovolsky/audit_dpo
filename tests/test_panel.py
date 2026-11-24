@@ -14,8 +14,7 @@ from experiment_01_judge_panel import config, openrouter, panel
 KINDS = ["conf"] * 10 + ["rev"] * 6 + ["conf"] * 2 + ["pos", "tie_rev"]
 N_JOBS = 14 * 2
 KEY = "sk-or-v1-testkeynotreal0000"
-LINE_FIELDS = ["item_key", "order", "attempt", "t_utc", "code", "verdict", "text", "cost_usd", "usage"]
-LINE_FIELDS += ["served_model", "served_provider", "http_status", "error", "response"]
+LINE_FIELDS = ["item_key", "order", "attempt", "t_utc", "code", "text", "cost_usd", "http_status", "error", "response"]
 
 # The six verdict codes of each kind of written run, in VERDICT_COLUMNS order (judge by judge, o1 then o2).
 CODES = {
@@ -47,17 +46,24 @@ def make_pairs(kinds=KINDS):
         texts = {"instruction": instruction, "chosen_text": chosen, "rejected_text": rejected}
         scores = {"score_chosen": 8.0, "score_rejected": 8.0 if kind == "tie_rev" else 6.0 - i % 3}
         rows.append({"prompt_id": f"p{i:03d}", **texts, **scores})
-    uf = pd.DataFrame(rows).assign(uf_row=range(len(rows)), identical_text=False)
+    uf = pd.DataFrame(rows).assign(uf_row=range(len(rows)))
     uf["lc"], uf["lr"] = uf.chosen_text.str.len(), uf.rejected_text.str.len()
     sel = pd.DataFrame({"prompt_id": uf.prompt_id, "learning_order": [f"0.{100 + i}1" for i in range(len(uf))]})
     n = len(uf)
     expected = {"n_rows_raw": n, "n_duplicated_ids": 0, "n_duplicated_rows": 0, "n_pairs": n}
     expected |= {"n_missing_from_selector": 0, "e20": n // 5, "h50": n // 2, "strata_expected": {}}
-    return ultrafeedback.rank_pairs(uf, sel, expected)[0]
+    return ultrafeedback.rank_pairs(uf, sel, expected)
 
 
 def slot(user, letter):
     return user.split(f"<response_{letter}>")[1].split(f"</response_{letter}>")[0]
+
+
+def judge_reply(judge, text, cost):
+    """Return an HTTP 200 reply from the judge's pinned model and provider, answering ``text``."""
+    pin = config.JUDGES[judge]
+    reply = {"model": pin.returned_models[0], "provider": pin.returned_provider, "usage": {"cost": cost}}
+    return openrouter.Reply(200, reply | {"choices": [{"message": {"content": text}}]})
 
 
 def fake_judge(posts, serve=lambda judge, body: None, cost=0.25):
@@ -71,9 +77,7 @@ def fake_judge(posts, serve=lambda judge, body: None, cost=0.25):
             return reply
         text = "B" if "[[good]]" in slot(user, "B") else "A"
         text = "I cannot decide." if judge == "llama" and "[[mute]]" in user else text
-        pin = config.JUDGES[judge]
-        reply = {"model": pin.returned_models[0], "provider": pin.returned_provider, "usage": {"cost": cost}}
-        return openrouter.Reply(200, reply | {"choices": [{"message": {"content": text}}]})
+        return judge_reply(judge, text, cost)
 
     return post
 
@@ -230,7 +234,7 @@ def test_a_halt_stops_the_run_and_a_rerun_sends_that_job_again(synthetic):
     posts = []
     assert panel.run_jobs(folder, 100, jobs, message, fake_judge(posts, wrong_model("gemini"))) == "halt"
     (halted,) = read(folder, "gemini")
-    assert halted["code"] == openrouter.HALT and halted["served_model"] == "other/model" and len(posts) == 2
+    assert halted["code"] == openrouter.HALT and halted["response"]["model"] == "other/model" and len(posts) == 2
     assert panel.run_jobs(folder, 100, jobs, message, fake_judge(posts)) == "complete"
     assert len(posts) == N_JOBS * 3 + 1 and [x["attempt"] for x in read(folder, "gemini")][:2] == [1, 2]
 
@@ -265,10 +269,9 @@ def test_no_line_may_hold_the_key(tmp_path):
     assert not (tmp_path / "claude.jsonl").exists()
 
 
-def test_main_runs_the_panel_with_the_key_and_writes_no_key(tmp_path, monkeypatch):
+def test_main_runs_the_panel_with_the_key_and_writes_no_key(runs, monkeypatch):
     posts = []
-    monkeypatch.setattr(config, "PANEL_DIR", tmp_path / "panel")
-    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (make_pairs(), {}))
+    runs.append(make_pairs())
     monkeypatch.setattr(openrouter, "read_api_key", lambda: KEY)
     monkeypatch.setattr(openrouter, "http_transport", lambda key: fake_judge(posts, cost=1e-6))
     assert panel.main() == 0 and len(posts) == N_JOBS * 3

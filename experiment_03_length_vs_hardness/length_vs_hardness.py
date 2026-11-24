@@ -1,7 +1,4 @@
-"""Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference.
-
-Run: nice .venv/bin/python -B -m experiment_03_length_vs_hardness.length_vs_hardness
-"""
+"""Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference."""
 
 from __future__ import annotations
 
@@ -28,19 +25,19 @@ ORDERINGS = {
 }
 
 
-def r(x: float | None, nd: int = 4) -> float | None:
-    """Round to ``nd`` digits; None stays None and NaN becomes None."""
-    return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), nd)
+def r(x: float, nd: int = 4) -> float | None:
+    """Round to ``nd`` digits; NaN becomes None."""
+    return None if math.isnan(x) else round(float(x), nd)
 
 
 def share(mask: pd.Series) -> float | None:
     """Return the share of true values, rounded; None for an empty series."""
-    return r(mask.mean()) if len(mask) else None
+    return r(mask.mean())
 
 
 def load_pairs() -> pd.DataFrame:
     """Return the ranked pairs with length, regime, and each Selective DPO ordering's margin and loss percentile."""
-    pairs, _ = ultrafeedback.load_ranked_pairs()
+    pairs = ultrafeedback.load_ranked_pairs()
     pairs["source"] = ultrafeedback.sources(pairs.instruction)  # stops if the raw UF files are missing
     pairs["regime"] = ultrafeedback.regime(pairs.source)
     pairs["total"] = pairs.lc + pairs.lr

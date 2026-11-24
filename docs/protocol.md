@@ -44,8 +44,9 @@ TA: the course TA's advice on Ed (2026-11-08). Review: the team's prompt review
   judged and classified like every other pair. `config.FLIP_TIES` decides whether a panel-reversed H50 tie is
   flipped. It is `True`, because the PAP's flip rule has no tie exception. Keeping tie labels would be a deviation
   from the PAP; the team decides (plan §8). `score.py` writes the H50 Reversed ties as their own list either way.
-- Samples are drawn by hash, never by a random number generator: rank by sha256(seed | purpose | key) and take the
-  first n. Part A of the author audit (§8) reads the hash as a uniform number in (0, 1).
+- Samples are drawn by hash rank: rank by sha256(seed | purpose | key) and take the first n. Part A of the author
+  audit (§8) reads the hash as a uniform number in [0, 1). The sheet ids and A/B orders come from Python's `secrets`
+  (§8.1), and the bootstrap resamples from NumPy's generator with a fixed seed (§6.2).
 
 ## 3. Judges
 
@@ -111,10 +112,9 @@ Which response better answers the instruction? Answer with the single letter A o
 Each pair gets 6 verdicts (3 judges × 2 orders). Each verdict is coded by the UF answer it prefers, so the answer
 slot (A or B) drops out.
 
-- **Verdicts come from the raw text.** `panel.py` logs a verdict with each answer, but `audit.py`, `score.py` and
-  `wording.py` recompute every verdict from the answer text in
-  `runs/panel/<judge>.jsonl` with the same function, `openrouter.verdict_from_text`. A code change mid-run therefore
-  cannot code two halves of the panel run differently.
+- **Verdicts come from the raw text.** `audit.py`, `score.py` and `wording.py` compute every verdict from the answer
+  text in `runs/panel/<judge>.jsonl` with one function, `openrouter.verdict_from_text`. A code change mid-run
+  therefore cannot code two halves of the panel run differently.
 - **X** is a missing verdict: an INVALID answer or a REJECTED request (§9).
 
 | Class | Rule | Audit DPO training data | Q1 reading (H50) |
@@ -140,10 +140,7 @@ slot (A or B) drops out.
   47.7% of H50 non-tie pairs of unequal length (the base rate `score.py` reports) [verified]. Every judge
   figure is shown next to the "pick the longer answer" baseline.
 - **Invalid answers:** final parse codes per judge and slice.
-- **Not built: the reference-answer check** (the panel's pick against reference answers). FalseQA records carry none
-  ("None" in all 2,339) [verified], and FLAN's references need a matching rule that does not exist yet. Open question
-  (plan §8).
-- **Wording in results:** say *panel-reversed*, not *mislabeled*, unless the author audit agrees (§8).
+- **Not built:** the reference-answer check (plan §8, item 10).
 
 ## 6. Agreement and aggregation (CS329H Lectures 14 and 16; CS 321M Lecture 7)
 
@@ -170,8 +167,8 @@ slot (A or B) drops out.
   pairwise agreement between judges, and κ, α and AC1 across the three judges, on verdicts coded by the UF answer they
   prefer. The file states the exact coding next to the numbers. These are the PAP's "judge agreement rates for Audit
   DPO" (§3.6).
-- **Authors and judges** (`score.py`), each with a pair-level bootstrap 95% interval (2,000 resamples, seeded from
-  the study seed): κ, α and AC1 across the three authors; across the authors and the three judges, where a judge
+- **Authors and judges** (`score.py`), each with a pair-level bootstrap 95% interval (2,000 resamples, with a
+  fixed seed): κ, α and AC1 across the three authors; across the authors and the three judges, where a judge
   counts only when its two orders agree; and across the authors and the six judge × order runs. Also Cohen's κ and raw
   agreement of the author majority with each judge, and the TA's precision (§8).
 
@@ -181,11 +178,11 @@ It measures how much prompt perturbations matter here. It only reports: it never
 
 - **When:** after the authors' sheets are back and the panel run is scored (§9, step 5). `wording.py` refuses
   until all three label files are back.
-- **Pairs:** the audit pairs only (Parts F and A of §8, each pair once).
+- **Pairs:** the audit pairs only (Parts F and A of §8).
 - **Prompts:** two rewordings of the panel prompt, in `config.REWORDINGS`. Their texts are not written yet; the
   team approves them before the run, and `wording.py` refuses while fewer than two are set. They follow the text
   rules of §4 and are sent the same way: one user message, forced A or B.
-- **Calls:** each audit pair × 2 rewordings × 3 judges × 2 orders, at most 1,200 calls, sent like the panel run
+- **Calls:** each audit pair × 2 rewordings × 3 judges × 2 orders: 1,200 calls, sent like the panel run
   (§9) to `runs/wording/<judge>.jsonl`, each line with its prompt name, up to `config.WORDING_BUDGET_USD` ($1).
 - **Report:** Krippendorff's α across prompts, with each prompt as a rater: the panel prompt (its panel-run verdicts
   on these pairs) and the two rewordings, on verdicts coded by the UF answer they prefer. Also each wording's agreement
@@ -196,38 +193,36 @@ It measures how much prompt perturbations matter here. It only reports: it never
 ### 8.1 Sample, blinding and sheets
 
 - **Size:** 100 draws, 50 in Part F and 50 in Part A; Part A takes Part F's shortfall (below). All three authors
-  label every pair (Fleiss' κ needs that). A pair drawn in both parts is labelled once. A few hours each; no
-  crowdworkers.
+  label every pair (Fleiss' κ needs that). No crowdworkers.
 - **Draw:** `audit.py` draws both parts by code right after the panel run completes, without printing any panel
-  result. Each part hashes with its own purpose, so the two draws are independent.
+  result. Part A is drawn after Part F, from the H50 pairs outside it.
 - **Part F (flip check):** 50 pairs drawn uniformly by hash rank from the R H50 Reversed pairs (the flip list while
   `config.FLIP_TIES` is on). If R is below 50, Part F takes all R pairs. Its inclusion probability is
   π_F,i = min(50, R) / R for an H50 Reversed pair (1 when R is below 50) and 0 for any other pair.
-- **Part A (active):** n_A pairs from all of H50 by sequential Poisson sampling on the hash, so pairs the judges split
-  on are drawn more often. n_A = 100 − min(50, R): 50, plus Part F's shortfall when R is below 50.
+- **Part A (active):** n_A pairs from the H50 pairs outside Part F by sequential Poisson sampling on the hash, so pairs
+  the judges split on are drawn more often. n_A = 100 − min(50, R): 50, plus Part F's shortfall when R is below 50.
   - f_i = the share of pair i's valid panel verdicts that prefer UF-rejected (0.5 if none is valid);
   - s_i = √(f_i (1 − f_i));
   - size λ_i = 0.8 + 0.2 · s_i / mean(s), the mean taken over H50;
-  - u_i = the pair's hash read as a uniform number in (0, 1);
+  - u_i = the pair's hash read as a uniform number in [0, 1);
   - take the n_A pairs with the smallest u_i / λ_i.
 
-  Its inclusion probability is π_A,i ≈ min(1, n_A λ_i / Σλ), the sum taken over H50. The floor of 0.8 was set by
-  simulation on a synthetic H50 before the panel run (`tests/test_active_ppi.py`): plain PPI intervals covered 93.3% with
-  a floor of 0.5 and 95.1% with 0.8 [verified].
+  Its inclusion probability is π_A,i ≈ min(1, n_A λ_i / Σλ), the sum taken over H50 outside Part F. The floor of 0.8
+  was set by simulation on a synthetic H50 before the panel run; `tests/test_active_ppi.py` checks that the intervals
+  at 0.8 cover 92–99% there.
 - **Combined inclusion probability:** π_i = 1 − (1 − π_F,i)(1 − π_A,i).
 - **Blind** (TA): all three authors finish labelling before anyone sees panel results. In practice: when
   `panel.py` completes the panel run, run `audit.py` first. Until all three label files are back, nobody opens the
   files in `runs/panel/`. `score.py` and `wording.py` refuse until every author's `runs/audit/labels/<author>.csv`
-  has A or B on every row. `panel.py` prints no verdict. `audit.py` prints and writes no panel result, and its error
-  messages name no sample part and no class count.
+  has A or B on every row. `panel.py` prints no verdict. `audit.py` prints no panel result, writes panel-derived
+  columns (`part`, `pi`, `f`) only to `key/key.csv`, and its error messages name no sample part and no class count.
 - **Sheets:** three identical CSVs, `sheets/ivan.csv`, `sheets/keshav.csv` and `sheets/wen.csv`, with the columns
   `id`, `instruction`, `response_A`, `response_B` and an empty `label`. Each pair has one A/B order, drawn at random
   and shared by all three authors. Ids and orders are drawn with Python's `secrets` and kept only in `key/key.csv`
   (`id`, `item_key`, `part`, `pi`, `f`, `tie`, `order`), so they cannot be recomputed from the public seed. The key
   is a separate folder. Each author saves the filled sheet as `labels/<author>.csv` in the audit folder.
-- **Task** (TA): the "Author audit" section of `experiment_01_judge_panel/README.md` gives the rules. The question
-  is the panel prompt's (§4), "Which response better answers the instruction?", answered A or B, with no tie or
-  abstain option; `score.py` refuses a blank or any other label. No AI tools while labelling.
+- **Task** (TA): the rules are in the "Author audit" section of `experiment_01_judge_panel/README.md`. `score.py`
+  refuses a blank or any label other than A or B.
 
 ### 8.2 Estimation (analysis plan)
 
@@ -265,16 +260,7 @@ Report the interval either way.
 ## 9. Running the panel
 
 Run each step from the repo root; no step takes arguments. The run folders are `runs/panel/`, `runs/audit/` and
-`runs/wording/` (`PANEL_DIR`, `AUDIT_DIR` and `WORDING_DIR` in `config.py`). The only go-ahead file is the label
-sheet: `score.py` and `wording.py` wait for all three.
-
-```bash
-nice .venv/bin/python -B -m experiment_01_judge_panel.panel     # 1, paid
-nice .venv/bin/python -B -m experiment_01_judge_panel.audit     # 2
-# 3: the authors label their sheets
-nice .venv/bin/python -B -m experiment_01_judge_panel.score     # 4
-nice .venv/bin/python -B -m experiment_01_judge_panel.wording   # 5, paid
-```
+`runs/wording/` (`PANEL_DIR`, `AUDIT_DIR` and `WORDING_DIR` in `config.py`).
 
 | Step | Module | What it does |
 |---|---|---|
@@ -290,9 +276,8 @@ nice .venv/bin/python -B -m experiment_01_judge_panel.wording   # 5, paid
   pinned `max_price`, usage included and the judge's sampling, reasoning and logprobs settings (§3).
   `config.WORKERS` calls run at once.
 - **One file per judge.** `runs/panel/<judge>.jsonl` (`claude`, `gemini`, `llama`) has one line per attempt, flushed
-  and fsynced: `item_key`, `order`, `attempt`, `t_utc`, `code`, `verdict`, `text`, `cost_usd`, `usage`,
-  `served_model`, `served_provider`, `http_status`, `error` and `response` (the raw reply body). These files are the
-  checkpoints.
+  and fsynced: `item_key`, `order`, `attempt`, `t_utc`, `code`, `text`, `cost_usd`, `http_status`, `error` and
+  `response` (the raw reply body). These files are the checkpoints.
 - **Rerun to continue.** On every start, `panel.py` reads the three files and sends only the jobs whose last
   line is not final. Ctrl-C stops it: the calls in flight finish and are logged, and the next run continues from the
   files.

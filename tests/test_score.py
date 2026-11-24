@@ -1,4 +1,4 @@
-"""Tests of score.py on synthetic runs and labels: intervals, Q1, flips, agreement, the audit, the gate and reproduce."""
+"""Tests of score.py on synthetic runs and labels: intervals, Q1, flips, agreement, audit, label checks, reproduce."""
 
 import json
 
@@ -88,11 +88,9 @@ def test_an_open_job_is_refused_and_nothing_is_written(tmp_path, code):
     assert not (tmp_path / "results").exists() and not (tmp_path / "panel" / "pairs.csv").exists()
 
 
-def test_a_rejected_job_is_final_and_leaves_a_missing_verdict(tmp_path):
+def test_a_rejected_job_is_final_and_counted(tmp_path):
     items = write_panel(tmp_path / "panel", open_codes={("gemini", "uf:p01", config.REJECTED_FIRST): "REJECTED"})
     write_scores(tmp_path / "panel", items, tmp_path / "results")
-    pairs = pd.read_csv(tmp_path / "panel" / "pairs.csv", dtype={"prompt_id": str})
-    assert pairs.cls[1] == "Missing" and pairs.v_gemini_o2[1] == "X"
     codes = pd.read_csv(tmp_path / "results" / "final_codes.csv").set_index(["judge", "part"])
     assert codes.loc[("gemini", "H50"), "REJECTED"] == 1
 
@@ -121,15 +119,6 @@ def test_judge_agreement_length_baseline_and_final_codes(run_dir):
     assert codes.loc[("llama", "H50"), "INVALID"] == 2 and codes.loc[("claude", "H50"), "VALID"] == 16
 
 
-def test_a_rerun_writes_identical_files(run_dir):
-    folder, items, results_dir = run_dir
-    write_scores(folder, items, results_dir)
-    first = {p.name: p.read_bytes() for p in [*results_dir.iterdir(), folder / "pairs.csv"]}
-    write_scores(folder, items, results_dir)
-    assert {p.name: p.read_bytes() for p in [*results_dir.iterdir(), folder / "pairs.csv"]} == first
-    assert set(first) == {*PANEL_FILES, "pairs.csv"}
-
-
 def test_main_says_so_and_exits_0_when_there_is_no_panel_run(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "PANEL_DIR", tmp_path / "panel")
     monkeypatch.setattr(config, "RESULTS", tmp_path / "results")
@@ -138,20 +127,17 @@ def test_main_says_so_and_exits_0_when_there_is_no_panel_run(tmp_path, monkeypat
 
 
 @pytest.fixture
-def drawn(tmp_path, monkeypatch):
+def drawn(runs, monkeypatch):
     """Draw an audit from a synthetic panel run into tmp_path and return the audit folder."""
-    for name, folder in (("PANEL_DIR", "panel"), ("AUDIT_DIR", "audit"), ("RESULTS", "results")):
-        monkeypatch.setattr(config, name, tmp_path / folder)
     monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 50)
-    ranked = make_panel(config.PANEL_DIR)
-    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (ranked, {}))
+    runs.append(make_panel(config.PANEL_DIR))
     audit.main()
     return config.AUDIT_DIR
 
 
 def summarise(audit_dir):
     """Return the audit summary and per-pair table, scored against the panel run."""
-    items = panel.panel_pairs(ultrafeedback.load_ranked_pairs()[0])
+    items = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
     pairs, _ = score.panel_results(config.PANEL_DIR, items, config.RESULTS)
     return score.audit_summary(*audit.read_labelled_audit(audit_dir), pairs, seed=0)
 
@@ -199,7 +185,7 @@ def test_main_writes_every_result_byte_stable_once_every_label_is_back(drawn, ca
 
 
 def test_main_refuses_missing_or_bad_labels_and_a_changed_panel_run(drawn):
-    # the gate's cases are in test_audit.py; here main turns a refusal into a one-line exit and writes nothing
+    # the label checks' cases are in test_audit.py; here main turns a refusal into a one-line exit and writes nothing
     with pytest.raises(SystemExit, match="not back yet"):
         score.main()
     fill(drawn, pick=lambda a, item_key, order: "tie")

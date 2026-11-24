@@ -14,7 +14,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 
 import audit_dpo.config
-from audit_dpo import results, sampling, ultrafeedback
+from audit_dpo import results, ultrafeedback
 from audit_dpo.config import JSON
 from experiment_01_judge_panel import active_ppi, audit, config, panel, reliability
 from experiment_01_judge_panel.panel import PREFERENCES, C, R, X
@@ -146,9 +146,7 @@ def final_code_counts(codes: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
 
 def panel_results(panel_dir: Path, items: pd.DataFrame, results_dir: Path) -> tuple[pd.DataFrame, dict[Path, str]]:
     """Return the pair table and the panel's results files in ``results_dir``; raise ValueError if a job is open."""
-    codes = panel.load_codes(panel_dir, items.item_key.tolist())
-    if n_open := panel.open_jobs(codes):
-        raise ValueError(f"the panel run in {panel_dir} has {n_open} open jobs: run panel.py again")
+    codes = panel.complete_codes(panel_dir, items)
     pairs = panel.pair_table(items, codes)
     h50_reversed = (pairs.part == audit_dpo.config.H50) & (pairs.cls == panel.REVERSED)
     pairs["flip"] = (h50_reversed & (config.FLIP_TIES | (pairs.tie == 0))).astype(int)
@@ -293,10 +291,9 @@ def audit_summary(
 def compute() -> tuple[pd.DataFrame, dict[Path, str]]:
     """Return the pair table and every results file of runs/panel/ and runs/audit/; raise ValueError until ready."""
     key, labels = audit.read_labelled_audit(config.AUDIT_DIR)
-    items = panel.panel_pairs(ultrafeedback.load_ranked_pairs()[0])
+    items = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
     pairs, files = panel_results(config.PANEL_DIR, items, config.RESULTS)
-    seed = sampling.hash_int(config.PURPOSES["bootstrap"], config.AUDIT_DIR.name) % 2**63
-    summary, table = audit_summary(key, labels, pairs, seed)
+    summary, table = audit_summary(key, labels, pairs, config.BOOTSTRAP_SEED)
     return pairs, files | {
         config.RESULTS / n: results.as_text(x) for n, x in ((SUMMARY_FILE, summary), (PAIRS_FILE, table))
     }

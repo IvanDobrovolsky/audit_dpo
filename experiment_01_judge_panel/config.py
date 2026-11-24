@@ -43,7 +43,6 @@ class Judge:
     max_tokens: int
     sampling: dict[str, int | float] = field(default_factory=dict)
     reasoning: dict[str, bool | str] | None = None
-    logprobs: bool = False
     top_logprobs: int | None = None
     quantizations: tuple[str, ...] | None = None
 
@@ -76,7 +75,7 @@ JUDGES = {
     "llama": Judge(
         model="meta-llama/llama-3.3-70b-instruct",
         returned_models=("meta-llama/llama-3.3-70b-instruct",),
-        endpoint="akashml/fp8",  # ZDR and lists seed, top_k and logprobs; no bf16 endpoint is offered
+        endpoint="akashml/fp8",  # ZDR, lists seed, top_k and logprobs; the one 16-bit endpoint costs over 3x as much
         returned_provider="AkashML",
         price_prompt="0.2",
         price_completion="0.52",
@@ -90,12 +89,10 @@ JUDGES = {
             "repetition_penalty": 1,
             "seed": 20261002,
         },
-        logprobs=True,
         top_logprobs=20,
         quantizations=("fp8",),
     ),
 }
-LLAMA_HF_PIN = "meta-llama/Llama-3.3-70B-Instruct@6f6073b423013f6a7d4d9f39144961bfbfbc386b"
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 KEY_ENV = "OPENROUTER_API_KEY"
@@ -115,6 +112,7 @@ N_FLIP_CHECK = 50
 N_ACTIVE = 50
 ACTIVE_FLOOR = 0.8  # size = floor + (1 - floor) * s / mean(s); lower floors gave intervals that cover under 95%
 BOOTSTRAP_REPLICATES = 2000
+BOOTSTRAP_SEED = 7111479975638130211
 Z95 = 1.959963984540054  # the normal quantile of every 95% interval
 
 REWORDINGS: dict[str, str] = {}  # the two wording-check prompts, added once the team approves their text
@@ -124,5 +122,4 @@ WORDING_BUDGET_USD = 1
 PURPOSES = {
     "flip_check": "audit-flip-check",
     "active": "audit-active",
-    "bootstrap": "audit-bootstrap",
 }

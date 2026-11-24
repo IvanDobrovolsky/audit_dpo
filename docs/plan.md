@@ -32,7 +32,7 @@ and for the judge panel, so no scoring models are trained. After the join, N = 6
   comparison for Q1. The panel run judges all of H50 and E20 (42,474 pairs) in both orders, with a budget of $80.
 - The three authors annotate 100 pairs, and agreement is measured with Fleiss' κ. Code draws the pairs right after
   the panel run, in two parts of 50: Part F from the H50 pairs the panel reverses, for the TA's precision, and Part A
-  from all of H50, drawn more often where the judges split. If the panel reverses fewer than 50, Part A takes the
+  from the rest of H50, drawn more often where the judges split. If the panel reverses fewer than 50, Part A takes the
   rest. The labelled pairs and the panel verdicts give the share of H50 the authors reverse, by prediction-powered
   inference (CS329H Lecture 14; Angelopoulos, Duchi and Zrnic 2023; `zrnic2024active`). PPI and active sampling go
   beyond the PAP.
@@ -110,11 +110,8 @@ disclosures cost 10% of the grade).
    Ideally it is not one of the panel's models.
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
-9. **Score ties on the flip list.** 5,051 of the 30,339 H50 pairs (16.6%) are UF score ties [verified], whose
-   chosen/rejected direction was set arbitrarily. The PAP's flip rule has no tie exception, so the code flips an H50
-   tie the panel reverses (`FLIP_TIES = True` in `experiment_01_judge_panel/config.py`). Keeping tie labels would be
-   a deviation from the PAP. `score.py` writes the H50 Reversed ties as their own list, so either choice can be
-   trained without rescoring. Decide before training.
+9. **Score ties on the flip list** (protocol §2): flip H50 ties the panel reverses, as now (`FLIP_TIES = True`, the
+   PAP's rule has no tie exception), or keep their labels, a deviation from the PAP. Decide before training.
 10. **Reference-answer check:** compare the panel's pick with reference answers. FalseQA records have none
     [verified]; FLAN's need a matching rule. Build it, or drop it.
 11. **Wording-check rewordings:** the team approves the texts of the two rewordings before that run.

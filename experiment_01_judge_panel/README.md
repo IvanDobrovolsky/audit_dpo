@@ -29,24 +29,6 @@ nice .venv/bin/python -B -m experiment_01_judge_panel.score     # 4: once all th
 nice .venv/bin/python -B -m experiment_01_judge_panel.wording   # 5, paid: run again until every job is final
 ```
 
-## Rules
-
-- **One file per judge:** `runs/panel/claude.jsonl`, `gemini.jsonl` and `llama.jsonl`, one line per attempt with the
-  raw reply. A rerun of `panel.py` reads them and sends only the jobs whose last line is not final.
-- **Final codes** (protocol §9): VALID (A or B), INVALID (any other answer) and REJECTED (HTTP 400, 413 or 422) are
-  final and never sent again. INVALID and REJECTED both give a missing verdict X. HALT (the served model or provider
-  is not the pin, HTTP 401, 402, 403 or 404, or any other unlisted status) stops the run. API_ERROR (HTTP 408, 429 or
-  5xx, a transport error, or a reply with no choices or an error in its choice) is retried up to `config.MAX_ATTEMPTS`
-  times, then left for the next run.
-- **Budget:** the run stops once the logged cost of the three files reaches `config.BUDGET_USD` ($80); the same limit
-  is set on the OpenRouter key. Ctrl-C stops it at any time; the next run continues.
-- **Verdicts:** every script that scores recomputes verdicts from the raw answer text with
-  `openrouter.verdict_from_text`, the same rule the run logs.
-- **Blinding:** `audit.py` refuses until the panel run is complete; `score.py` and `wording.py` refuse until all
-  three authors' label files have A or B on every row.
-- **Author audit sample:** Part F takes up to 50 panel-reversed H50 pairs; Part A takes 50 from all of H50, plus
-  Part F's shortfall, so the audit always makes 100 draws.
-
 ## Author audit
 
 `audit.py` writes one sheet per author, `runs/audit/sheets/ivan.csv`, `keshav.csv` and `wen.csv`. The three are

@@ -9,8 +9,7 @@ import pytest
 from experiment_01_judge_panel import config, openrouter
 
 CLAUDE, GEMINI, LLAMA = config.JUDGES["claude"], config.JUDGES["gemini"], config.JUDGES["llama"]
-FIELDS = ["code", "verdict", "text", "cost_usd", "usage", "served_model", "served_provider", "http_status", "error"]
-FIELDS += ["response"]
+FIELDS = ["code", "text", "cost_usd", "http_status", "error", "response"]
 
 
 def answer(judge, text="A", model=None, provider=None, usage=None):
@@ -96,11 +95,9 @@ def no_choices(model, provider="Amazon Bedrock"):
 def test_reply_codes(reply, code):
     out = openrouter.read_reply(CLAUDE, reply)
     assert out["code"] == code and list(out) == FIELDS
-    assert (out["verdict"] is not None) == (code == openrouter.VALID)
+    assert (openrouter.verdict_from_text(out["text"]) is not None) == (code == openrouter.VALID)
     assert (out["error"] is None) == (code in (openrouter.VALID, openrouter.INVALID))
     assert out["response"] == reply.body and out["http_status"] == reply.status
-    if code in (openrouter.VALID, openrouter.INVALID):
-        assert out["verdict"] == openrouter.verdict_from_text(out["text"])
 
 
 def test_cost_is_the_reported_cost_else_the_tokens_at_the_pinned_prices():

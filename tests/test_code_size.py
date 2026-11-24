@@ -6,11 +6,11 @@ from pathlib import Path
 from audit_dpo import config
 
 MAX_LINES = 500
-SKIPPED = {".venv", "data", "runs"}
+SKIPPED = {"data", "runs"}
 
 
 def python_files() -> list[Path]:
-    """Return every .py file under the repo root, outside .venv, data, runs and hidden folders."""
+    """Return every .py file under the repo root, outside data, runs and hidden folders such as .venv."""
     found = []
     for folder, dirs, files in os.walk(config.REPO_ROOT):
         dirs[:] = sorted(d for d in dirs if d not in SKIPPED and not d.startswith("."))

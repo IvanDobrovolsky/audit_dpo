@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime
 import math
 import os
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -50,7 +49,7 @@ def request_body(judge: config.Judge, user: str) -> dict[str, JSON]:
     body["usage"] = {"include": True}
     if judge.reasoning is not None:
         body["reasoning"] = dict(judge.reasoning)
-    if judge.logprobs:
+    if judge.top_logprobs is not None:
         body |= {"logprobs": True, "top_logprobs": judge.top_logprobs}
     return body
 
@@ -110,15 +109,10 @@ def code_reply(judge: config.Judge, reply: Reply) -> tuple[str, JSON, str | None
 def read_reply(judge: config.Judge, reply: Reply) -> dict[str, JSON]:
     """Return the logged fields of one reply, from its code to the raw body."""
     code, text, error = code_reply(judge, reply)
-    body = reply.body if isinstance(reply.body, dict) else {}
     return {
         "code": code,
-        "verdict": verdict_from_text(text),
         "text": text,
         "cost_usd": cost_usd(judge, reply),
-        "usage": body.get("usage"),
-        "served_model": body.get("model"),
-        "served_provider": body.get("provider"),
         "http_status": reply.status,
         "error": error,
         "response": reply.body,
@@ -126,7 +120,7 @@ def read_reply(judge: config.Judge, reply: Reply) -> dict[str, JSON]:
 
 
 def send_with_retries(
-    judge: config.Judge, user: str, transport: Transport, wait: Callable[[float], bool | None] = time.sleep
+    judge: config.Judge, user: str, transport: Transport, wait: Callable[[float], bool | None]
 ) -> Iterator[dict[str, JSON]]:
     """Yield the logged fields of each attempt at one call; an API error is retried with backoff, at most MAX_ATTEMPTS."""
     body = request_body(judge, user)

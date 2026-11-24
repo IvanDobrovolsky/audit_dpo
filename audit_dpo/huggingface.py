@@ -14,13 +14,11 @@ CARD = "README.md"
 
 
 def download(pin: Mapping[str, str], api: Callable[..., HfApi] = HfApi) -> Path:
-    """Download a pinned dataset file to ``pin["local"]`` at its pinned revision, unless it is already there."""
-    dest = config.repo_path(pin["local"])
+    """Download a pinned dataset file into ``config.pin_dir(pin)`` at its pinned revision, unless it is there."""
+    local_dir = config.pin_dir(pin)
+    dest = local_dir / pin["file"]
     if dest.exists():
         return dest
-    if not pin["local"].endswith("/" + pin["file"]):
-        raise ValueError(f"{pin['local']} must end with /{pin['file']}: Hugging Face writes to <local_dir>/<file>")
-    local_dir = dest.parents[len(pin["file"].split("/")) - 1]
     api().hf_hub_download(pin["repo"], pin["file"], repo_type=DATASET, revision=pin["revision"], local_dir=local_dir)
     return dest
 
@@ -67,7 +65,7 @@ def upload(repo: str, local_file: Path, path_in_repo: str, card: str, api: Calla
 def main() -> None:
     """Download every input pinned in ``config.INPUTS`` into ``data/`` (``make data``)."""
     for name, pin in config.INPUTS.items():
-        present = config.repo_path(pin["local"]).exists()
+        present = config.input_path(name).exists()
         download(pin)
         print(f"[ok] {name}: {'already present' if present else 'downloaded'}")
 

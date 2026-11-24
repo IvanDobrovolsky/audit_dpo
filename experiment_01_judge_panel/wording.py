@@ -89,7 +89,7 @@ def report(items: pd.DataFrame, majority: pd.Series) -> dict[str, JSON]:
 
 def audit_items(majority: pd.Series) -> pd.DataFrame:
     """Return the panel pairs in the audit, sorted by item_key."""
-    pairs = panel.panel_pairs(ultrafeedback.load_ranked_pairs()[0])
+    pairs = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
     return pairs[pairs.item_key.isin(majority.index)].sort_values("item_key").reset_index(drop=True)
 
 

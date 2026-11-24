@@ -248,6 +248,14 @@ def open_jobs(codes: pd.DataFrame) -> int:
     return int((~codes.code.isin(openrouter.FINAL)).sum())
 
 
+def complete_codes(folder: Path, items: pd.DataFrame) -> pd.DataFrame:
+    """Return the panel run's codes, as ``load_codes``; raise ValueError if a job is still open."""
+    codes = load_codes(folder, items.item_key.tolist())
+    if n_open := open_jobs(codes):
+        raise ValueError(f"the panel run in {folder} is not complete ({n_open} open jobs): run panel.py again")
+    return codes
+
+
 def pair_table(items: pd.DataFrame, codes: pd.DataFrame) -> pd.DataFrame:
     """Return one row per pair: its item columns, the six verdict codes, ``n_valid``, ``f`` and ``cls``."""
     col = "v_" + codes.judge + "_" + codes.order
@@ -269,7 +277,7 @@ def load_pairs(folder: Path, items: pd.DataFrame, prompt: str | None = None) -> 
 
 def main() -> int:
     """Run the panel in runs/panel/ until every job is final, the budget is spent, a HALT or Ctrl-C."""
-    pairs = panel_pairs(ultrafeedback.load_ranked_pairs()[0])
+    pairs = panel_pairs(ultrafeedback.load_ranked_pairs())
     texts = texts_of(pairs)
     jobs = [{"item_key": k, "order": o} for k in pairs.item_key for o in config.ORDERS]
     api_key = openrouter.read_api_key()

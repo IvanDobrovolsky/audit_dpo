@@ -29,7 +29,6 @@ def test_main_uploads_the_built_table_and_prints_the_pin(monkeypatch, capsys):
             "repo": repo,
             "revision": COMMIT,
             "file": "length_subsets.csv",
-            "local": f"data/hf/datasets/{repo}/{COMMIT}/length_subsets.csv",
         }
     }
 

@@ -6,9 +6,8 @@ import re
 import numpy as np
 import pytest
 from test_audit import H50_PLAN, fill, make_panel, verdict
-from test_panel import letter
+from test_panel import KEY, fake_judge, judge_reply, letter, slot
 
-from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import audit, config, openrouter, panel, wording
 
 REWORDINGS = {
@@ -17,38 +16,28 @@ REWORDINGS = {
     "slot": "<instruction>\n{{INSTRUCTION}}\n</instruction>\n<response_A>\n{{RESPONSE_A}}\n</response_A>\n"
     "<response_B>\n{{RESPONSE_B}}\n</response_B>\nThe better response, A or B?",
 }
-KEY = "sk-or-v1-testkeynotreal0000"
 
 
 def judge_by_kind(posts):
     """Return a transport that answers as the synthetic panel run did; under "slot", Claude always answers A."""
-    by_model = {j.model: name for name, j in config.JUDGES.items()}
 
-    def post(body):
-        posts.append(json.dumps(body, sort_keys=True))
-        judge, user = by_model[body["model"]], body["messages"][0]["content"]
+    def serve(judge, body):
+        user = body["messages"][0]["content"]
         i = int(re.search(r"question (\d+)", user).group(1))
-        order = config.ORDERS[0 if "chosen answer" in user.split("<response_A>")[1].split("</response_A>")[0] else 1]
+        order = config.ORDERS[0 if "chosen answer" in slot(user, "A") else 1]
         code = verdict(H50_PLAN[i - 10], judge, order)
         text = "I cannot tell." if code == "X" else letter(code, order)
-        if judge == "claude" and "The better response" in user:
-            text = "A"
-        pin = config.JUDGES[judge]
-        reply = {"model": pin.returned_models[0], "provider": pin.returned_provider, "usage": {"cost": 1e-6}}
-        return openrouter.Reply(200, reply | {"choices": [{"message": {"content": text}}]})
+        return judge_reply(judge, "A" if judge == "claude" and "The better response" in user else text, 1e-6)
 
-    return post
+    return fake_judge(posts, serve)
 
 
 @pytest.fixture
-def posts(tmp_path, monkeypatch):
+def posts(runs, monkeypatch):
     """Draw a small audit from a synthetic panel run, with the rewordings set and the judges faked; return the posts."""
-    for name in ("PANEL_DIR", "AUDIT_DIR", "WORDING_DIR", "RESULTS"):
-        monkeypatch.setattr(config, name, tmp_path / name.lower())
     for name, value in (("REWORDINGS", REWORDINGS), ("N_FLIP_CHECK", 10), ("N_ACTIVE", 10), ("MAX_WAIT_S", 0)):
         monkeypatch.setattr(config, name, value)
-    ranked = make_panel(config.PANEL_DIR)
-    monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: (ranked, {}))
+    runs.append(make_panel(config.PANEL_DIR))
     audit.main()
     sent = []
     monkeypatch.setattr(openrouter, "read_api_key", lambda: KEY)
