@@ -1,88 +1,57 @@
-"""Experiment 1 end to end on synthetic ranked pairs, with a fake judge; conftest.py blocks the network.
-
-panel (a budget stop, a rerun, a HALT, a rerun) -> audit -> filled label sheets -> score.
-"""
+"""Experiment 1 end to end with fake judges: panel (a stop, a rerun) -> audit -> labels -> score -> reproduce."""
 
 import json
 
+import httpx
 import pandas as pd
 import pytest
-from test_audit import fill
-from test_panel import KEY, fake_judge, make_pairs, wrong_model
+from test_audit import CLASS_WORDS, fill
+from test_panel import fake_judges, make_pairs
 
 import audit_dpo.config
-from experiment_01_judge_panel import audit, config, openrouter, panel, score
+from experiment_01_judge_panel import audit, config, panel, reproduce, score
 
-# By rank: E20 is ranks 0-19, the middle 20-49, H50 50-99.
-H50_KINDS = ["rev"] * 12 + ["tie_rev"] * 3 + ["conf"] * 20 + ["pos"] * 10 + ["mute"] * 5
-KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS
-N_CALLS = 70 * 2 * 3
+H50_KINDS = ["rev"] * 12 + ["conf"] * 20 + ["pos"] * 10 + ["split"] * 4 + ["mute"] * 4
+KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS  # E20 is ranks 0-19, H50 50-99
+RESULT_FILES = ["pairs.csv", "q1.json", "flips.csv", "reversed_ties.csv", "agreement.json", "length_baseline.json"]
+RESULT_FILES += ["job_counts.csv", "audit.json", "audit_pairs.csv"]
 
 
 @pytest.fixture
-def study(runs, monkeypatch):
-    """Send everything to tmp_path and serve the synthetic pairs; return the posts and the transport in use."""
-    for name, value in (("N_FLIP_CHECK", 6), ("N_ACTIVE", 8), ("BOOTSTRAP_REPLICATES", 20), ("WORKERS", 4)):
+def study(exp1, monkeypatch):
+    """Serve the synthetic pairs, with a 14-pair audit and a short bootstrap."""
+    for name, value in (("N_FLIP_CHECK", 6), ("N_AUDIT", 14), ("BOOTSTRAP_REPLICATES", 20)):
         monkeypatch.setattr(config, name, value)
-    runs.append(make_pairs(KINDS))
-    posts, transport = [], [fake_judge([])]
-    monkeypatch.setattr(openrouter, "read_api_key", lambda: KEY)
-    monkeypatch.setattr(openrouter, "http_transport", lambda key: transport[0])
-    return posts, transport
-
-
-def run_the_panel(posts, transport, monkeypatch):
-    """Stop at a small budget, continue, halt on a wrong served model, then finish."""
-    monkeypatch.setattr(config, "BUDGET_USD", 0.0002)
-    transport[0] = fake_judge(posts, cost=2e-6)
-    assert panel.main() == 0 and 100 <= len(posts) < 120  # in-flight calls finish after the budget is reached
-    first = len(posts)
-    monkeypatch.setattr(config, "BUDGET_USD", 1.0)
-    transport[0] = fake_judge(posts, wrong_model("gemini"), cost=2e-6)
-    assert panel.main() == 1 and len(posts) > first
-    transport[0] = fake_judge(posts, cost=2e-6)
-    assert panel.main() == 0
-    n_halt = sum(x["code"] == "HALT" for x in panel.read_lines(config.PANEL_DIR / "gemini.jsonl"))
-    assert n_halt >= 1 and len(posts) == N_CALLS + n_halt  # only a halted job was sent twice
-    assert len(set(posts)) == N_CALLS
-    spent = sum(x["cost_usd"] for j in config.JUDGES for x in panel.read_lines(config.PANEL_DIR / f"{j}.jsonl"))
-    assert spent == pytest.approx((len(posts) - n_halt) * 2e-6)  # a reply from the wrong model reports no cost
-
-
-def label_sheets(audit_dir):
-    """Fill each author's sheet as the fake judge would answer and save it under labels/."""
-    texts = panel.texts_of(make_pairs(KINDS))
-    # Slot B holds UF-rejected in the chosen-first order and UF-chosen in the other.
-    fill(audit_dir, lambda a, k, o: "B" if "[[good]]" in texts[k][2 if o == config.CHOSEN_FIRST else 1] else "A")
-
-
-def check_panel_results(pairs):
-    """Check the flip list and the Q1 counts against the pair kinds."""
-    flips = pd.read_csv(config.RESULTS / "flips.csv", dtype={"prompt_id": str})
-    h50 = pairs[pairs.slice == audit_dpo.config.H50]
-    assert sorted(flips.prompt_id) == sorted(h50.prompt_id[[k.endswith("rev") for k in H50_KINDS]])
-    q1 = json.loads((config.RESULTS / "q1.json").read_text())
-    assert q1["jobs"] == N_CALLS
-    counts = {c: q1["q1"]["parts"][audit_dpo.config.H50]["all"][c]["k"] for c in panel.CLASSES}
-    assert counts == {"Reversed": 15, "Confirmed": 20, "Contested": 10, "Missing": 5}
-    assert q1["q1"]["parts"][audit_dpo.config.E20]["all"]["Reversed"]["k"] == 2
+    exp1.append(make_pairs(KINDS))
 
 
 def test_experiment_1_end_to_end(study, monkeypatch, capsys):
-    posts, transport = study
-    with pytest.raises(SystemExit, match="not complete"):
-        audit.main()
-    run_the_panel(posts, transport, monkeypatch)
-    with pytest.raises(SystemExit, match="not back yet"):
-        score.main()
+    no_credit = httpx.Response(402, text="Insufficient credits")
+    fake_judges(monkeypatch, lambda judge, user: no_credit if judge == "llama" else None)
+    with pytest.raises(SystemExit, match="HTTP 402"):
+        panel.main()
+    posts = fake_judges(monkeypatch)
+    panel.main()
+    assert all(len(panel.done_jobs(panel.read_answers(j))) == 70 * 2 for j in config.JUDGES) and posts
+    assert reproduce.main() == 0 and "no results yet" in capsys.readouterr().out
     audit.main()
-    label_sheets(config.AUDIT_DIR)
+    with pytest.raises(SystemExit, match="labels/ is not complete"):
+        score.main()
+    assert not any(word in capsys.readouterr().out for word in CLASS_WORDS)  # nothing is shown before the labels
+    fill()
     score.main()
-    check_panel_results(make_pairs(KINDS))
-    summary = json.loads((config.RESULTS / score.SUMMARY_FILE).read_text())
-    assert summary["precision"]["precision"]["k"] == summary["precision"]["precision"]["n"] == config.N_FLIP_CHECK
-    assert summary["pairs_by_part"] == {"F": config.N_FLIP_CHECK, "A": config.N_ACTIVE}
-    files = [p for p in config.PANEL_DIR.parent.rglob("*") if p.is_file()]
-    assert not any(KEY.encode() in p.read_bytes() for p in files)
-    out = capsys.readouterr().out
-    assert not any(word in out for word in ("Reversed", "Confirmed", "Contested", '"verdict"'))
+    assert sorted(p.name for p in config.RESULTS.iterdir()) == sorted(RESULT_FILES)
+    flips = pd.read_csv(config.RESULTS / "flips.csv", dtype={"prompt_id": str})
+    h50 = make_pairs(KINDS).query(f"slice == '{audit_dpo.config.H50}'")
+    assert list(flips.prompt_id) == list(h50.prompt_id[[k == "rev" for k in H50_KINDS]])
+    summary = json.loads((config.RESULTS / "audit.json").read_text())
+    assert summary["precision"]["precision"]["k"] == summary["precision"]["precision"]["n"] == 6
+    assert summary["pairs_by_part"] == {"F": 6, "A": 8}
+    capsys.readouterr()
+    assert reproduce.main() == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"[same] experiment_01_judge_panel/results/{n}" for n in RESULT_FILES
+    ]
+    with open(config.RESULTS / "flips.csv", "a", encoding="utf-8") as f:
+        f.write("p9999,0\n")
+    assert reproduce.main() == 1 and "[differs] experiment_01_judge_panel/results/flips.csv" in capsys.readouterr().out

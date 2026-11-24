@@ -9,100 +9,84 @@ import pytest
 from audit_dpo import config, huggingface
 
 TOKEN = "hf_test_token_never_shown"
-CARD = "---\nlicense: mit\n---\n# A card\n"
+PIN = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv"}
 
 
 class FakeHub:
-    """A stand-in for HfApi that keeps one dataset's files in memory and records every call."""
+    """A stand-in for HfApi that keeps one dataset's files in memory and records every call and token."""
 
-    def __init__(self, files=None):
-        self.files, self.calls, self.token, self.n_commits = dict(files or {}), [], None, 0
+    def __init__(self):
+        self.files, self.calls, self.tokens = {"data/t.csv": b"a,b\n1,2\n"}, [], []
 
     def __call__(self, token=None):
-        self.token = token
+        self.tokens.append(token)
         return self
 
-    def create_repo(self, repo_id, *, repo_type, private, exist_ok):
-        self.calls.append(("create_repo", repo_id, repo_type, private, exist_ok))
-
-    def file_exists(self, repo_id, filename, *, repo_type):
-        return filename in self.files
-
-    def hf_hub_download(self, repo_id, filename, *, repo_type, revision=None, local_dir=None):
+    def hf_hub_download(self, repo_id, filename, *, repo_type, revision, local_dir):
         self.calls.append(("download", repo_id, filename, repo_type, revision))
-        path = Path(local_dir or self.cache) / filename
+        path = Path(local_dir) / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(self.files[filename])
         return str(path)
 
-    def upload_file(self, *, path_or_fileobj, path_in_repo, repo_id, repo_type, commit_message):
-        data = path_or_fileobj if isinstance(path_or_fileobj, bytes) else Path(path_or_fileobj).read_bytes()
-        self.files[path_in_repo] = data
-        self.n_commits += 1
-        self.calls.append(("upload", repo_id, path_in_repo, repo_type))
-        return SimpleNamespace(oid=f"commit{self.n_commits}")
+    def create_repo(self, repo_id, *, repo_type, private, exist_ok):
+        self.calls.append(("create_repo", repo_id, repo_type, private, exist_ok))
+
+    def create_commit(self, repo_id, operations, *, commit_message, repo_type):
+        self.calls.append(("commit", repo_id, repo_type, commit_message))
+        self.files |= {op.path_in_repo: op.path_or_fileobj for op in operations}
+        return SimpleNamespace(oid=f"commit{len(self.calls)}")
 
 
 @pytest.fixture
 def hub(tmp_path, monkeypatch):
-    """Return a fake hub, with the repo root and the token file under tmp_path."""
+    """Return a fake hub in place of HfApi, with the repo root and the token file under tmp_path."""
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
     token_file = tmp_path / "secrets" / "hf"
     token_file.parent.mkdir()
     token_file.write_text(TOKEN + "\n")
     monkeypatch.setattr(config, "HF_TOKEN_FILE", str(token_file))
-    fake = FakeHub({"data/t.csv": b"a,b\n1,2\n"})
-    fake.cache = tmp_path / "cache"
+    fake = FakeHub()
+    monkeypatch.setattr(huggingface, "HfApi", fake)
     return fake
 
 
 def test_download_writes_the_pinned_file_once(hub, tmp_path):
-    pin = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv"}
-    path = huggingface.download(pin, api=hub)
+    path = huggingface.download(PIN)
     assert path == tmp_path / "data/hf/datasets/org/ds/abc/data/t.csv" and path.read_bytes() == b"a,b\n1,2\n"
-    assert hub.calls == [("download", "org/ds", "data/t.csv", "dataset", "abc")]
-    assert huggingface.download(pin, api=hub) == path and len(hub.calls) == 1
+    assert hub.calls == [("download", "org/ds", "data/t.csv", "dataset", "abc")] and hub.tokens == [None]
+    assert huggingface.download(PIN) == path and len(hub.calls) == 1
 
 
-def test_upload_creates_the_public_repo_writes_the_card_once_and_returns_the_commit(hub, tmp_path):
-    table = tmp_path / "table.csv"
-    table.write_text("prompt_id\np1\n")
-    commit = huggingface.upload("length-subsets", table, "length_subsets.csv", CARD, api=hub)
+def test_upload_commits_every_file_to_the_public_dataset_with_the_token(hub):
+    commit = huggingface.upload("length-subsets", {"README.md": "# Card\n", "t.csv": "κ\n1\n"})
     repo_id = f"{config.HF_ORG}/length-subsets"
-    assert hub.calls[0] == ("create_repo", repo_id, "dataset", False, True)
-    assert hub.files["README.md"] == CARD.encode() and hub.files["length_subsets.csv"] == b"prompt_id\np1\n"
-    assert commit == "commit2" and hub.token == TOKEN
-    hub.calls.clear()
-    assert huggingface.upload("length-subsets", table, "length_subsets.csv", CARD, api=hub) == "commit3"
-    assert [c[2] for c in hub.calls if c[0] == "upload"] == ["length_subsets.csv"]
-    huggingface.upload("length-subsets", table, "length_subsets.csv", CARD + "More.\n", api=hub)
-    assert hub.files["README.md"] == (CARD + "More.\n").encode()
+    assert hub.calls == [
+        ("create_repo", repo_id, "dataset", False, True),
+        ("commit", repo_id, "dataset", "Upload README.md, t.csv"),
+    ]
+    assert hub.files["README.md"] == b"# Card\n" and hub.files["t.csv"] == "κ\n1\n".encode()
+    assert commit == "commit2" and hub.tokens == [TOKEN]
 
 
-def test_upload_never_prints_or_logs_the_token(hub, tmp_path, capsys, caplog):
+def test_upload_never_prints_or_logs_the_token(hub, capsys, caplog):
     caplog.set_level(logging.DEBUG)
-    table = tmp_path / "table.csv"
-    table.write_text("x\n")
-    huggingface.upload("ds", table, "t.csv", CARD, api=hub)
+    huggingface.upload("ds", {"t.csv": "x\n"})
     out, err = capsys.readouterr()
     assert TOKEN not in out + err + caplog.text
 
 
-def test_upload_without_a_token_stops_before_any_call(hub, monkeypatch, tmp_path):
+def test_upload_without_a_token_file_stops_before_any_call(hub, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "HF_TOKEN_FILE", str(tmp_path / "missing"))
-    with pytest.raises(SystemExit, match="no Hugging Face token"):
-        huggingface.upload("ds", tmp_path / "t.csv", "t.csv", CARD, api=hub)
-    assert hub.calls == []
+    with pytest.raises(FileNotFoundError, match="missing"):
+        huggingface.upload("ds", {"t.csv": "x\n"})
+    assert hub.calls == [] and hub.tokens == []
 
 
-def test_main_downloads_every_missing_pin_and_skips_present_ones(tmp_path, monkeypatch, capsys):
-    pins = {name: {"repo": "org/ds", "revision": "abc", "file": f"{name}.csv"} for name in "ab"}
+def test_main_downloads_every_pin(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(config, "INPUTS", pins)
-    config.input_path("a").parent.mkdir(parents=True)
-    config.input_path("a").write_text("already here\n")
-    fetched = []
-    monkeypatch.setattr(huggingface, "download", lambda pin: fetched.append(pin["file"]))
+    monkeypatch.setattr(config, "INPUTS", {name: {**PIN, "file": f"{name}.csv"} for name in "ab"})
+    monkeypatch.setattr(huggingface, "download", lambda pin: config.pin_dir(pin) / pin["file"])
     huggingface.main()
-    assert fetched == ["a.csv", "b.csv"]
-    assert capsys.readouterr().out.splitlines() == ["[ok] a: already present", "[ok] b: downloaded"]
+    lines = ["[ok] a: data/hf/datasets/org/ds/abc/a.csv", "[ok] b: data/hf/datasets/org/ds/abc/b.csv"]
+    assert capsys.readouterr().out.splitlines() == lines

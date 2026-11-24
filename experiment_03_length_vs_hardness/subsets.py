@@ -1,237 +1,100 @@
-"""The four training subsets of the length runs: Easy-50, Rand-50, Len-50 and Easy-Len-50."""
-
-from __future__ import annotations
-
-from typing import TypedDict
+"""Pick the four training subsets of the length runs (Easy-50, Rand-50, Len-50, Easy-Len-50) and describe them."""
 
 import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
 
-import audit_dpo.config
 from audit_dpo import sampling
 from audit_dpo.config import JSON
 from experiment_03_length_vs_hardness import config, length_vs_hardness
 
-ARMS = ("easy50", "rand50", "len50", "easylen50")
-CELL_VARIABLES = ("len_group", "longer", "regime")
-TABLE_COLUMNS = [
-    "prompt_id",
-    "uf_row",
-    "rank",
-    "lc",
-    "lr",
-    "total",
-    "len_group",
-    "longer",
-    "regime",
-    "tie",
-    *[f"in_{a}" for a in ARMS],
-]
+ARMS = ["easy50", "rand50", "len50", "easylen50"]
+COLUMNS = ["prompt_id", "uf_row", "rank", "lc", "lr", "total", "len_group", "longer", "regime", "tie"]
+COLUMNS += [f"in_{arm}" for arm in ARMS]
 
 
-class Config(TypedDict):
-    """The length-subset settings, as the summary records them."""
-
-    version: int
-    seed: str
-    size: int
-    n_groups: int
-    len50_cells: list[str]
-    draw: int
-    purposes: dict[str, str]
+def purpose(subset: str) -> str:
+    """Return the sampling purpose of a random subset: its name, or ``<name>-d<k>`` for redraw k = config.DRAW."""
+    return f"{subset}-d{config.DRAW}" if config.DRAW else subset
 
 
-def settings() -> Config:
-    """Return the settings in ``config.py`` and the global seed as one dict, in the order the summary records them."""
-    return {
-        "version": config.VERSION,
-        "seed": audit_dpo.config.SEED,
-        "size": config.SIZE,
-        "n_groups": config.N_GROUPS,
-        "len50_cells": list(config.LEN50_CELLS),
-        "draw": config.DRAW,
-        "purposes": dict(config.PURPOSES),
-    }
-
-
-def purpose(subset: str, cfg: Config) -> str:
-    """Hash purpose of a random subset: the base purpose for draw 0, ``<base>-d<k>`` for draw k >= 1."""
-    base = cfg["purposes"][subset]
-    k = int(cfg["draw"])
-    if k < 0:
-        raise ValueError(f"draw must be >= 0, got {k}")
-    return base if k == 0 else f"{base}-d{k}"
-
-
-def keys(prompt_id: pd.Series) -> pd.Series:
-    """Return the hash-sampling keys ``uf:<prompt_id>``; hash ranking is the only randomness in the subsets."""
-    return "uf:" + prompt_id.astype(str)
-
-
-def length_groups(total: pd.Series, prompt_id: pd.Series, n_groups: int) -> pd.Series:
-    """Equal-count length groups 0..n_groups-1, aligned with ``total``."""
-    n = len(total)
-    if n_groups < 1 or n < n_groups:
-        raise ValueError(f"need 1 <= n_groups <= N, got n_groups={n_groups}, N={n}")
-    # Sorted by (total, prompt_id), the pair at position i gets group (n_groups * i) // N: group sizes differ by at
-    # most one, and pairs with the same total at a group edge are split by prompt_id.
-    order = (
-        pd.DataFrame({"total": total.to_numpy(), "prompt_id": prompt_id.to_numpy()})
-        .sort_values(["total", "prompt_id"], kind="mergesort")
-        .index.to_numpy()
-    )
-    groups = np.empty(n, dtype=np.int64)
-    groups[order] = (n_groups * np.arange(n, dtype=np.int64)) // n
-    return pd.Series(groups, index=total.index, name="len_group")
-
-
-def longer(lc: pd.Series, lr: pd.Series) -> pd.Series:
-    """Which answer is longer in characters: ``chosen``, ``rejected`` or ``equal``."""
-    values = np.select([lc.to_numpy() > lr.to_numpy(), lc.to_numpy() < lr.to_numpy()], ["chosen", "rejected"], "equal")
-    return pd.Series(values, index=lc.index, name="longer")
-
-
-def rand50(key: pd.Series, size: int, purpose_: str, seed: str) -> pd.Series:
-    """Rand-50 membership: the first ``size`` keys in hash order."""
-    picked = set(sampling.draw(key.tolist(), purpose_, size, seed=seed))
-    return pd.Series(key.isin(picked).to_numpy(), index=key.index, name="in_rand50")
-
-
-def len50(cells: pd.DataFrame, in_easy50: pd.Series, key: pd.Series, purpose_: str, seed: str) -> pd.Series:
-    """Len-50 membership: in each cell, as many pairs as Easy-50 has there, taken in hash order."""
-    # Drawn from all the pairs, Easy-50's included: a quota never exceeds its cell, Len-50 has exactly as many pairs
-    # as Easy-50, and the two may share pairs.
-    cols = list(cells.columns)
-    quota = cells[in_easy50.to_numpy(dtype=bool)].groupby(cols).size().rename("quota").reset_index()
-    walk = cells.reset_index(drop=True).assign(
-        _h=[sampling.hash_hex(purpose_, k, seed) for k in key], _k=key.to_numpy(), _row=np.arange(len(key))
-    )
-    walk = walk.sort_values(["_h", "_k"], kind="mergesort").merge(quota, on=cols, how="left")  # keeps hash order
-    walk["quota"] = walk["quota"].fillna(0).astype(np.int64)
-    taken = walk.groupby(cols, sort=False).cumcount().to_numpy() < walk["quota"].to_numpy()
-    mask = np.zeros(len(key), dtype=bool)
-    mask[walk["_row"].to_numpy()[taken]] = True
-    return pd.Series(mask, index=key.index, name="in_len50")
-
-
-def easylen50(len_group: pd.Series, rank: pd.Series) -> pd.Series:
-    """Easy-Len-50 membership: in each length group, the easiest ceil(n/2) pairs by rank (0 = easiest)."""
-    d = pd.DataFrame({"g": len_group.to_numpy(), "rank": rank.to_numpy()})
-    position = d.sort_values("rank", kind="mergesort").groupby("g").cumcount().sort_index().to_numpy()
-    n_in_group = d.groupby("g")["rank"].transform("size").to_numpy()
-    return pd.Series(position < (n_in_group + 1) // 2, index=rank.index, name="in_easylen50")
-
-
-def build(pairs: pd.DataFrame, regime: pd.Series, cfg: Config) -> pd.DataFrame:
-    """Return one row per ranked pair with the length columns and a 0/1 column per subset, sorted by prompt_id."""
-    cell_vars = list(cfg["len50_cells"])
-    if not cell_vars or set(cell_vars) - set(CELL_VARIABLES) or len(set(cell_vars)) != len(cell_vars):
-        raise ValueError(f"len50_cells must be distinct names from {CELL_VARIABLES}, got {cell_vars}")
-    # Easy-50 is the pairs not in H50, and total = lc + lr. Rows are sorted by prompt_id, not by difficulty, so the
-    # file in order is not easy-to-hard.
-    t = pd.DataFrame(
-        {
-            "prompt_id": pairs.prompt_id.to_numpy(),
-            "uf_row": pairs.uf_row.to_numpy(),
-            "rank": pairs["rank"].to_numpy(),
-            "lc": pairs.lc.to_numpy(),
-            "lr": pairs.lr.to_numpy(),
-            "tie": pairs.tie.to_numpy(dtype=bool),
-            "in_easy50": ~pairs.in_h50.to_numpy(dtype=bool),
-        }
-    )
-    t["total"] = t.lc + t.lr
-    t["len_group"] = length_groups(t.total, t.prompt_id, int(cfg["n_groups"]))
-    t["longer"] = longer(t.lc, t.lr)
-    t["regime"] = regime.to_numpy()
-    key = keys(t.prompt_id)
-    t["in_rand50"] = rand50(key, int(cfg["size"]), purpose("rand50", cfg), cfg["seed"])
-    t["in_len50"] = len50(t[cell_vars], t.in_easy50, key, purpose("len50", cfg), cfg["seed"])
-    t["in_easylen50"] = easylen50(t.len_group, t["rank"])
-    for col in ["tie", *[f"in_{a}" for a in ARMS]]:
-        t[col] = t[col].astype(np.int64)
-    return t.sort_values("prompt_id", kind="mergesort").reset_index(drop=True)[TABLE_COLUMNS]
-
-
-def _require(ok: bool, message: str) -> None:
-    if not ok:
-        raise AssertionError(message)
-
-
-def check(t: pd.DataFrame, cfg: Config, n_pairs: int, h50: int) -> dict[str, JSON]:
-    """Check every rule on a table from ``build`` and return the checked numbers; raise AssertionError on a failure."""
-    size, n_groups, cell_vars = int(cfg["size"]), int(cfg["n_groups"]), list(cfg["len50_cells"])
+def length_groups(t: pd.DataFrame) -> pd.Series:
+    """Return N_GROUPS equal-count length groups: pair i of n by (total, prompt_id) is in group N_GROUPS * i // n."""
     n = len(t)
-    _require(n == n_pairs, f"table has {n} rows, expected {n_pairs}")
-    _require(size == n - h50, f"size {size} != N - h50 = {n - h50}")
-    _require(t.prompt_id.is_unique, "prompt_id is not unique")
-    _require(sorted(t["rank"].tolist()) == list(range(n)), "rank is not 0..N-1")
-    member = {a: t[f"in_{a}"].astype(bool) for a in ARMS}
-    for a in ARMS:
-        _require(int(member[a].sum()) == size, f"{a} has {int(member[a].sum())} pairs, expected {size}")
-    _require(set(t.loc[member["easy50"], "rank"]) == set(range(size)), "Easy-50 is not the easiest `size` pairs")
+    by_length = t.sort_values(["total", "prompt_id"]).index
+    return pd.Series(config.N_GROUPS * np.arange(n) // n, index=by_length).reindex(t.index)
 
-    g_size = t.groupby("len_group").size()
-    _require(g_size.index.tolist() == list(range(n_groups)), f"length groups are not 0..{n_groups - 1}")
-    _require(int(g_size.max() - g_size.min()) <= 1, f"length group sizes are unequal: {g_size.tolist()}")
-    g_lo, g_hi = t.groupby("len_group").total.min(), t.groupby("len_group").total.max()
-    _require(bool((g_hi.to_numpy()[:-1] <= g_lo.to_numpy()[1:]).all()), "length groups overlap in total length")
 
-    order = sampling.ranked(keys(t.prompt_id).tolist(), purpose("rand50", cfg), cfg["seed"])
-    _require(set(keys(t.prompt_id[member["rand50"]])) == set(order[:size]), "Rand-50 is not the hash-order prefix")
+def len50(t: pd.DataFrame, key: pd.Series) -> pd.Series:
+    """Return Len-50: in each cell of config.LEN50_CELLS, as many pairs as Easy-50 has there, lowest hash first."""
+    quota = t.groupby(config.LEN50_CELLS).in_easy50.transform("sum")
+    by_hash = t.assign(h=[sampling.hash_hex(purpose("len50"), k) for k in key]).sort_values("h")
+    place = by_hash.groupby(config.LEN50_CELLS).cumcount().reindex(t.index)  # 0 = the lowest hash in the pair's cell
+    return place < quota
 
-    q_easy = t[member["easy50"]].groupby(cell_vars).size()
-    q_len = t[member["len50"]].groupby(cell_vars).size()
-    _require(q_easy.to_dict() == q_len.to_dict(), "Len-50 cell counts differ from Easy-50's")
-    h = pd.Series([sampling.hash_hex(purpose("len50", cfg), k, cfg["seed"]) for k in keys(t.prompt_id)], index=t.index)
-    d = t[cell_vars].assign(_h=h, _in=member["len50"])
-    for cell, g in d.groupby(cell_vars):
-        taken, left = g[g._in], g[~g._in]
-        if len(taken) and len(left):
-            _require(taken._h.max() < left._h.min(), f"Len-50 cell {cell}: a skipped pair comes before a taken one")
 
-    for grp, g in t.groupby("len_group"):
-        kept, dropped = g[member["easylen50"][g.index]], g[~member["easylen50"][g.index]]
-        _require(len(kept) == (len(g) + 1) // 2, f"Easy-Len-50 group {grp}: {len(kept)} kept, expected ceil(n/2)")
-        _require(kept["rank"].max() < dropped["rank"].min(), f"Easy-Len-50 group {grp}: a harder pair was kept")
+def easylen50(t: pd.DataFrame) -> pd.Series:
+    """Return Easy-Len-50: in each length group, the easiest ceil(n/2) pairs by rank."""
+    place = t.sort_values("rank").groupby("len_group").cumcount().reindex(t.index)  # 0 = the easiest in the group
+    half = (t.groupby("len_group")["rank"].transform("size") + 1) // 2
+    return place < half
 
+
+def table(pairs: pd.DataFrame) -> pd.DataFrame:
+    """Return one row per ranked pair with its length columns and a 0/1 column per subset, sorted by prompt_id."""
+    t = pairs[["prompt_id", "uf_row", "rank", "lc", "lr", "regime", "tie"]].reset_index(drop=True)
+    t["in_easy50"] = ~pairs.in_h50.to_numpy()  # Selective DPO's kept half
+    t["total"] = t.lc + t.lr
+    t["len_group"] = length_groups(t)
+    t["longer"] = np.select([t.lc > t.lr, t.lc < t.lr], ["chosen", "rejected"], "equal")
+    key = "uf:" + t.prompt_id
+    t["in_rand50"] = key.isin(sampling.draw(key, purpose("rand50"), int(t.in_easy50.sum())))
+    t["in_len50"] = len50(t, key)
+    t["in_easylen50"] = easylen50(t)
+    t = t.astype({column: np.int64 for column in ["tie", *[f"in_{arm}" for arm in ARMS]]})
+    return t.sort_values("prompt_id").reset_index(drop=True)[COLUMNS]
+
+
+def layout(t: pd.DataFrame) -> dict[str, JSON]:
+    """Return the table's size, its length groups and its Len-50 cells, as the summary records them."""
+    groups = t.groupby("len_group").total
+    cells = t.groupby(config.LEN50_CELLS).in_easy50.sum()
     return {
-        "n_frame": n,  # the key the recorded summaries use
-        "size": size,
-        "length_group_sizes": g_size.tolist(),
-        "length_group_total_min": g_lo.tolist(),
-        "length_group_total_max": g_hi.tolist(),
+        "n_frame": len(t),
+        "size": int(t.in_easy50.sum()),
+        "length_group_sizes": groups.size().tolist(),
+        "length_group_total_min": groups.min().tolist(),
+        "length_group_total_max": groups.max().tolist(),
         "len50_cells": {
-            "variables": cell_vars,
-            "n_cells_nonempty": int(len(t.groupby(cell_vars))),
-            "n_cells_zero_quota": int(len(t.groupby(cell_vars)) - len(q_easy)),
+            "variables": config.LEN50_CELLS,
+            "n_cells_nonempty": len(cells),
+            "n_cells_zero_quota": int((cells == 0).sum()),
         },
     }
 
 
-def balance(t: pd.DataFrame) -> dict[str, dict[str, JSON]]:
-    """Return per-subset numbers for reading the subsets side by side (reported, not asserted)."""
-    member = {a: t[f"in_{a}"].astype(bool) for a in ARMS}
-    groups = range(int(t.len_group.max()) + 1)
-    out = {}
-    for a in ARMS:
-        s = t[member[a]]
+def balance(t: pd.DataFrame) -> dict[str, JSON]:
+    """Return per-subset numbers for reading the subsets side by side: overlaps, lengths, regimes and ties."""
+    member = {arm: t[f"in_{arm}"] == 1 for arm in ARMS}
+    easy_total = t.total[member["easy50"]]
+    out: dict[str, JSON] = {}
+    for arm in ARMS:
+        s = t[member[arm]]
         decided = s[(s.tie == 0) & (s.lc != s.lr)]  # Experiment 3's chosen-longer base
-        out[a] = {
-            "n": int(len(s)),
-            "overlap": {b: int((member[a] & member[b]).sum()) for b in ARMS if b != a},
-            "per_length_group": s.groupby("len_group").size().reindex(groups, fill_value=0).tolist(),
+        chosen_longer = decided.lc > decided.lr
+        out[arm] = {
+            "n": len(s),
+            "overlap": {other: int((member[arm] & member[other]).sum()) for other in ARMS if other != arm},
+            "per_length_group": s.groupby("len_group").size().reindex(range(config.N_GROUPS), fill_value=0).tolist(),
             "median_total": float(s.total.median()),
             "mean_total": round(float(s.total.mean()), 1),
-            "ks_total_vs_easy50": round(float(ks_2samp(s.total, t[member["easy50"]].total).statistic), 4),
+            "ks_total_vs_easy50": round(float(ks_2samp(s.total, easy_total).statistic), 4),
             "task_share": length_vs_hardness.share(s.regime == "task"),
             "score_tie_share": length_vs_hardness.share(s.tie == 1),
             "empty_chosen": int((s.lc == 0).sum()),
             "empty_rejected": int((s.lr == 0).sum()),
             "chosen_longer_share": {
-                r: length_vs_hardness.share(decided[decided.regime == r].lc > decided[decided.regime == r].lr)
-                for r in ("chat", "task")
+                r: length_vs_hardness.share(chosen_longer[decided.regime == r]) for r in ["chat", "task"]
             },
         }
     return out

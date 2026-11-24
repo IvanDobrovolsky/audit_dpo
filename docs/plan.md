@@ -3,10 +3,14 @@
 **Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization**
 
 - **Authors:** Ivan Dobrovolskyi, Keshav Shivam, Wen Han Mei.
-- **Deliverables:** pre-analysis plan (PAP), submitted 2026-11-04; paper and code due 2026-12-03; ICLR 2027
-  workshop (deadline about 2027-02-01).
+- **Deliverables:** pre-analysis plan (PAP), submitted 2026-11-04; paper and code due 2026-12-03, with a contribution
+  statement and the three 150-word AI disclosures (missing disclosures cost 10% of the grade); ICLR 2027 workshop
+  (deadline about 2027-02-01).
+- **Sources** in brackets: [PAP §n] the submitted plan; [TA] the course TA's prompt advice on Ed, 2026-11-08;
+  [Review] the team's prompt review, 2026-11-22; [L14] CS329H Lecture 14, the PPI and Active PPI slides. A rule with
+  no PAP source goes beyond the PAP.
 
-## 1. Questions (PAP §1)
+## Questions [PAP §1]
 
 - **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
   many are actually hard?
@@ -14,70 +18,284 @@
   (DPO)?
 - **Q3:** How much of the ranking, and of the gain, comes from response length?
 
-## 2. Selective DPO (PAP §3.2)
+**Evidence so far.** An earlier panel (Mistral-Small-3.2, Claude Haiku 4.5, Llama-3.3-70B) with a rubric prompt, run
+on 2026-10-04 for $3.70 on 199 hardest-20% and 197 easiest-20% non-tie pairs; code and logs at commit `cf2ed6f`
+[verified]:
+- Unanimous reversals (6 of 6 verdicts): **24.6% [19.2, 31.1]** of hardest-20% non-tie pairs vs **0% [0, 1.9]** of
+  the easiest 20%.
+- In 82% (40 of 49) of reversals, UF-rejected is the longer answer. Length is the main rival explanation.
+- 41 of the 49 reversals are also reversed by at least 3 of 4 other models, GPT-4.1 included.
+- Reversals rise with Selective DPO's loss: 14% → 23% → 38% by tertile.
 
-Selective DPO (`gao2025principled`) scores each UltraFeedback (UF) pair by its held-out DPO validation loss and drops
-the hardest τ = 50%, as pairs that hinder alignment "by exceeding the model's capacity" [verified]. The loss is
-computed against the label, so it also rises when the label is wrong, a tie or a close call. The PAP's Easy-Len-50
-uses "Selective DPO's existing scores". The code uses Selective DPO's released Qwen2.5-7B ordering for every subset
-and for the judge panel, so no scoring models are trained. After the join, N = 60,679 pairs [verified].
+## Data [PAP §2, §3.2]
 
-## 3. Audit DPO (PAP §3.3)
+- **Selective DPO** (`gao2025principled`) scores each UltraFeedback (UF) pair by its held-out DPO validation loss and
+  drops the hardest τ = 50%, as pairs that hinder alignment "by exceeding the model's capacity" [verified]. The loss is
+  computed against the label, so it also rises when the label is wrong, a tie or a close call.
+- **Inputs:** UltraFeedback-binarized `train_prefs` and Selective DPO's released Qwen2.5-7B `learning_order`, at the
+  revisions pinned in `audit_dpo/config.py`. The panel and every training subset use this ordering, which the PAP's
+  Easy-Len-50 calls "Selective DPO's existing scores", so no scoring models are trained (open question 3).
+- **Pairs:** 61,135 rows; the 22 rows of 11 duplicated prompt_ids are dropped, and the join with the ordering gives
+  **N = 60,679** [verified]. Pairs are sorted by (learning_order, prompt_id); higher is harder.
+- **H50** = the hardest 30,339 pairs, the half Selective DPO drops and the only pairs whose labels can change: 25,288
+  non-tie pairs and 5,051 score ties [verified].
+- **E20** = the easiest 12,135 pairs, the PAP's "easiest pairs" and the Q1 comparison: 11,364 non-tie pairs and 771
+  score ties [verified].
+- **Score ties** (score_chosen = score_rejected; 16.6% of H50 [verified]): GPT-4 gave both answers the same score, so
+  UF-binarized set the direction arbitrarily, and DPO trains on it. Ties are judged and classified like every other
+  pair.
+- **UF facts** [verified]: the UF label is GPT-4's per-response critique score. It goes against GPT-4's own aspect
+  ratings in 4.9% of the easiest-20% pairs vs 37.6% of the hardest 20%. 10 of UF's 17 generators are Llama-based and
+  one (Bard) is Google, so the Llama and Gemini judges sometimes grade their own family.
+- **Samples** are drawn by hash rank on the public seed in `audit_dpo/config.py`. The audit's ids and A/B orders are
+  random, so nobody can recompute them from the seed.
 
-- Three judges, one per provider (Claude, Gemini, Llama), with a rubric-free pairwise prompt: the instruction, the
-  two responses and one question, sent as a single user message (`docs/protocol.md` §4).
-- A label is flipped only when all three agree, in both answer orders (all 6 verdicts). Pairs they disagree on are
-  contested and keep their label.
-- The audit covers only the half Selective DPO drops (H50; PAP §2). The easiest 20% (E20) are judged as the
-  comparison for Q1. The panel run judges all of H50 and E20 (42,474 pairs) in both orders, with a budget of $80.
-- The three authors annotate 100 pairs, and agreement is measured with Fleiss' κ. Code draws the pairs right after
-  the panel run, in two parts of 50: Part F from the H50 pairs the panel reverses, for the TA's precision, and Part A
-  from the rest of H50, drawn more often where the judges split. If the panel reverses fewer than 50, Part A takes the
-  rest. The labelled pairs and the panel verdicts give the share of H50 the authors reverse, by prediction-powered
-  inference (CS329H Lecture 14; Angelopoulos, Duchi and Zrnic 2023; `zrnic2024active`). PPI and active sampling go
-  beyond the PAP.
-- The TA's prompt advice (Ed, 2026-11-08) adds: the same prompt for judges and authors, a forced A/B choice, both
-  answer orders, a wording check after the main run (two rewordings, on the audit pairs), several agreement measures
-  and the TA's precision (how often the authors agree with a unanimous flip).
+## Step 1. Run the judge panel
 
-## 4. Length controls (PAP §3.4)
+Experiment 1 (judge panel), `experiment_01_judge_panel/panel.py`. All of H50 and E20, **42,474 pairs**, go to three
+judges in both answer orders: 254,844 calls [verified].
 
-| Subset | Construction |
+| Judge | Model | Endpoint | Price per M tokens (in / out), 2026-11-10 |
+|---|---|---|---|
+| Claude | `anthropic/claude-haiku-5.5` (20261007) | amazon-bedrock | $0.10 / $0.50 |
+| Gemini | `google/gemini-3.1-flash-lite` (20260507) | google-vertex/global | $0.25 / $1.50 |
+| Llama | `meta-llama/llama-3.3-70b-instruct` | akashml/fp8 | $0.20 / $0.52 |
+
+The prompt (`config.PROMPT`), sent as the only message:
+
+```text
+<instruction>
+{{INSTRUCTION}}
+</instruction>
+
+<response_A>
+{{RESPONSE_A}}
+</response_A>
+
+<response_B>
+{{RESPONSE_B}}
+</response_B>
+
+Which response better answers the instruction? Answer with the single letter A or B.
+```
+
+Rules:
+- **Three judges, one per provider** [PAP §3.3], through OpenRouter: one pinned endpoint each, zero data retention, no
+  fallbacks. Not used as judges: OpenAI models (GPT-4 wrote the UF labels) and Qwen models (the selector and policy
+  family).
+- **Decoding:** Gemini and Llama at temperature 0 with a fixed seed. Claude's endpoint accepts no temperature or seed,
+  so none is sent. Gemini's thinking cannot be turned off, so it runs at "minimal" with 256 output tokens (16 for the
+  others). Llama runs at fp8, because no 16-bit endpoint is left at the PAP's price.
+- **Rubric-free** [PAP §3.3]: the prompt "simply asks which response better answers the user prompt x". One user
+  message, no system message, no criteria; no scores, model names, ids or dataset names.
+- **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. `openrouter.verdict_from_text` reads the
+  verdict: A or B when the stripped answer is exactly A, B, A. or B.; anything else is a missing verdict.
+- **Both orders** [TA]: every pair goes once with UF-chosen in slot A and once in slot B. A judge whose two verdicts
+  differ followed the position; each judge's order consistency is the position-bias check.
+- **Fixed text:** the prompt does not change once the run starts.
+- **Every attempt is logged**: one line in `answers/<judge>.jsonl` with the answer text, the served model, the cost
+  and the status. A job is one pair in one order under one prompt (`main` or a rewording); it is done when its last
+  line is `ok` or `rejected`. A rerun sends every job not done.
+
+  | Status | When | Then |
+  |---|---|---|
+  | `ok` | HTTP 200 from the pinned model | done; the verdict is read from the text |
+  | `rejected` | HTTP 400, 413 or 422 | done; a missing verdict |
+  | `error` | 408, 429, 5xx, a timeout, or a 200 that is not JSON or holds an error | retried, then sent again next run |
+
+  Any other reply stops the run with one line and is not logged: HTTP 401, 402, 403 or 404, any other status, or a
+  served model or provider that is not the pinned one. Out of credit: top up and rerun.
+- **Commit after labelling:** the answers files and `labels/key.csv` are committed only once all three label files
+  are back, so no author can see panel results in a pull.
+- **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
+- **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
+
+## Step 2. Draw the audit
+
+`audit.py`, as soon as the panel run is complete and before anyone sees a panel result. 100 pairs from H50, all
+labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
+
+- **Part F, the flip check** [Review]: 50 pairs drawn uniformly by hash rank from the R H50 Reversed pairs (Step 4),
+  or all R if R < 50. Inclusion probability π_F,i = min(50, R) / R for an H50 Reversed pair, 0 for any other.
+- **Part A, the active sample** [L14]: n_A = 100 − min(50, R) pairs from the rest of H50 by sequential Poisson
+  sampling on the hash, so pairs the judges split on are drawn more often:
+  - f_i = the share of pair i's valid panel verdicts that prefer UF-rejected (0.5 if none is valid);
+  - s_i = √(f_i (1 − f_i));
+  - size λ_i = 0.8 + 0.2 · s_i / mean(s), the mean over H50;
+  - u_i = the pair's hash read as a uniform number in [0, 1);
+  - take the n_A pairs with the smallest u_i / λ_i.
+
+  π_A,i ≈ min(1, n_A λ_i / Σλ), the sum over H50 outside Part F. The floor of 0.8 was set by simulation on a synthetic
+  H50 before the panel run: its intervals cover 92–99% there (`tests/test_active_ppi.py`).
+- **Combined inclusion probability:** π_i = 1 − (1 − π_F,i)(1 − π_A,i).
+- **Label files:** `labels/rater1.csv`, `labels/rater2.csv` and `labels/rater3.csv` get the same rows (`id`, `instruction`,
+  `response_A`, `response_B`, an empty `label`), with random ids and one random A/B order per pair. `labels/key.csv`
+  maps each id to its pair, part, π, f, tie flag and order.
+- `audit.py` prints no panel result, and refuses if the label files already have rows, so it never overwrites the
+  authors' work.
+
+## Step 3. The authors label
+
+- **Same question as the judges** [TA: "use the same prompt for both the LLM judges and the human annotators"]:
+  "Which response better answers the instruction?" A or B in every row; no tie, no skip; nothing else changed.
+- **Blind** [TA: label "before you see any judge results so it's actually blind"]: until all three files are back,
+  nobody opens `answers/`, `labels/key.csv` or another author's file.
+- **Alone and without AI tools.** No crowdworkers.
+- The step-by-step instructions are in `experiment_01_judge_panel/README.md`.
+
+## Step 4. Score
+
+`score.py` prints one line and stops while any label is empty; then it writes `results/`.
+
+**Verdicts.** Each pair has 6 verdicts (3 judges × 2 orders), each coded by the UF answer it prefers, so the slot
+drops out. Every verdict is read from the logged text by `openrouter.verdict_from_text`. A missing verdict is an answer
+other than A or B, or a rejected request.
+
+| Class | Rule | Q1 reading in H50 | Audit DPO training data |
+|---|---|---|---|
+| Reversed | all 6 prefer UF-rejected | panel-reversed | label flipped (H50 only) |
+| Confirmed | all 6 prefer UF-chosen | actually hard: the panel backs the label | kept |
+| Contested | no missing verdict, not unanimous | contested | kept |
+| Missing | any verdict missing | contested (not unanimous); also counted on its own | kept |
+
+**Flip list** [PAP §3.3]:
+- Flip a label only when all 6 verdicts prefer UF-rejected. No 2-of-3 flips; the rule is never relaxed after seeing
+  the data.
+- Only H50 Reversed pairs are flipped. E20 reversals are counted, never flipped.
+- Reversed ties are flipped like any other pair, because the PAP's rule has no tie exception (`config.FLIP_TIES`,
+  open question 9). They are also listed on their own.
+- `results/flips.csv` is Audit DPO's flip list for Experiment 2.
+- **Why unanimity** [L14, `bernheim2009beyond`; CS329H Lecture 16]: each judge × order is a frame, and the label
+  moves only if every frame says so ("Frames don't get averaged — they get a veto."). One biased judge can block a
+  flip but cannot cause one. A bias all three share, length above all, still gets through; the author audit is the
+  check.
+
+**Q1** [PAP §3.3]:
+- Per slice (H50, E20): the count and share of each class with Wilson 95% CIs, over all pairs (the headline, because
+  the PAP counts every dropped pair), over non-tie pairs and over ties.
+- The PAP's three-way split puts Missing with Contested. Missing pairs also give a bound: the Reversed share if every
+  Missing pair whose valid verdicts all prefer UF-rejected were Reversed.
+- The difference in reversal rate, H50 − E20, with a Newcombe CI, for all pairs and for non-tie pairs, with the same
+  bound.
+- **Length baseline** [Review]: the share of Reversed pairs where UF-rejected is the longer answer, next to its base
+  rate, 47.7% of H50 non-tie pairs of unequal length [verified]. Every judge figure is shown next to the "pick the
+  longer answer" rule.
+- Missing verdicts per judge and slice.
+
+**Agreement** [PAP §3.3, §3.6; TA: "use a lot of different metrics"]:
+- Raw agreement is inflated: two raters who each say "A" 80% of the time, whatever the content, agree
+  0.8² + 0.2² = 68% of the time [L14]. A chance-corrected measure always goes next to it.
+- **Fleiss' κ** (`fleiss1971measuring`), the PAP's measure. **Krippendorff's α**, nominal (`krippendorff2004content`),
+  the TA's; it handles missing verdicts; "α ≥ 0.80 to rely on the data, α ≥ 0.667 for tentative conclusions" [L14].
+  **Gwet's AC1** (`gwet2008computing`): CS 321M Lecture 7 lists it as often the better choice for nominal labels with
+  three or more raters (p. 54), because κ over-corrects when one label dominates (the prevalence paradox, p. 56), as
+  expected in E20.
+- **Judges**, the PAP's "judge agreement rates for Audit DPO": each judge's order consistency, pairwise agreement
+  between judges, and κ, α and AC1 across the three judges.
+- **Authors and judges**, each with a pair-level bootstrap 95% interval (2,000 resamples, fixed seed): κ, α and AC1
+  across the three authors; across the authors and the three judges, a judge counting only where its two orders agree;
+  across the authors and the six judge × order runs. Cohen's κ and raw agreement of the author majority with each
+  judge. Agreement with the panel in Part F and Part A, next to the "pick the longer" rule.
+
+**Active PPI** [L14; `angelopoulos2023prediction`; Angelopoulos, Duchi and Zrnic 2023 (PPI++); `zrnic2024active`]:
+- Y_i = 1 if the author majority prefers UF-rejected, else 0.
+- **Target θ:** the share of H50 pairs whose author-majority label prefers UF-rejected. Headline: all H50 pairs
+  (N = 30,339). Secondary: the non-tie H50 pairs (N = 25,288), with every mean and sum over them only.
+- **Estimator:** θ̂(l) = l · mean_H50(f) + (1/N) · Σ over labelled i of (Y_i − l f_i) / π_i, at l = 1 (PPI, the
+  headline), l = 0 (humans only) and l* = Σ w_i f_i Y_i / Σ w_i f_i² with w_i = (1 − π_i) / π_i² (PPI++, the l that
+  minimises the estimated variance).
+- **Variance:** V̂(l) = (1/N²) · Σ over labelled i of (1 − π_i) (Y_i − l f_i)² / π_i². The 95% interval is
+  θ̂(l) ± 1.96 √V̂(l).
+- **Uniform comparison:** the interval width a uniform random sample of the same size would have given, estimated
+  from the labelled pairs.
+
+**TA's precision** [TA: "when the jury unanimously says a label is wrong, how often do humans agree?"]:
+- The share of Part F where the author majority prefers UF-rejected, with a Wilson 95% CI, next to the "pick the
+  longer" rule on the same pairs and the share of them where UF-rejected is longer.
+- Write *mislabeled* only if the lower end of that CI is above 0.5. With 50 pairs in Part F that takes at least 32
+  agreements; 35 of 50 gives 56–81% [verified]. Otherwise write *panel-reversed*. Report the interval either way.
+
+## Step 5. Wording check
+
+`wording.py` [TA: "Prompt perturbations matter a lot for LLMs"]. It reports only: it never changes a flip or the flip
+rule.
+
+- **When:** after Step 4, on the 100 audit pairs only.
+- **Prompts:** two rewordings of the panel prompt; the team approves their texts before the run (open question 11).
+  Same rules as Step 1: one user message, forced A or B, fixed text.
+- **Calls:** 100 pairs × 2 rewordings × 3 judges × 2 orders = 1,200, logged in the same `answers/<judge>.jsonl` files
+  with the rewording's name as `prompt`; a rerun continues them as in Step 1.
+- **Report:** Krippendorff's α across prompts, each prompt a rater (the panel prompt's Step 1 verdicts on these pairs
+  and the two rewordings), and each wording's agreement with the author-majority label.
+
+## Step 6. Length controls
+
+Experiment 3 (length vs hardness), `experiment_03_length_vs_hardness/` [PAP §3.4]. It counts length against
+difficulty (the ranking half of Q3) and builds four training subsets of 30,340 pairs each:
+
+| Subset | Rule |
 |---|---|
-| Rand-50 | A random half of the training data |
-| Len-50 | A random half matching the length distribution of Selective DPO's kept half |
-| Easy-Len-50 | Sort pairs into 10 total-length deciles; keep the easiest half of each by Selective DPO's scores |
+| Easy-50 | Selective DPO's kept half |
+| Rand-50 | a random half |
+| Len-50 | a random half matching Easy-50's length distribution |
+| Easy-Len-50 | sort pairs into 10 total-length deciles; keep the easiest half of each by Selective DPO's scores |
 
-Experiment 3 (length vs hardness), in `experiment_03_length_vs_hardness/`, builds these subsets and holds the length
-count that motivates them.
+- The training table (one row per pair, a 0/1 column per subset) is published at `auditdpo/length-subsets` and
+  pinned in `audit_dpo/config.py`; `make data` downloads it.
+- The subset choices still open are in `experiment_03_length_vs_hardness/README.md`.
 
-## 5. Training (PAP §3.5)
+## Step 7. Training and evaluation
 
-Qwen3 0.6B and 1.7B from SFT checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 36 runs.
+Experiment 2 (label-swap training), `experiment_02_label_swap/` [PAP §3.5, §3.6]. Qwen3 0.6B and 1.7B from SFT
+checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 36 runs.
 
 | # | Arm | Training data | Role |
 |---|---|---|---|
 | 1 | DPO | all pairs, UF labels | control |
-| 2 | Selective DPO | the easier half | control |
-| 3 | Audit DPO | all pairs, with the panel's H50 reversals flipped | ours |
+| 2 | Selective DPO | Easy-50 | control |
+| 3 | Audit DPO | all pairs, with the labels on `results/flips.csv` flipped | ours |
 | 4 | Rand-50 | a random half | control |
 | 5 | Len-50 | a length-matched random half | ours |
 | 6 | Easy-Len-50 | the easiest half of each length decile | ours |
 
-- The data, training and evaluation pipelines are written from scratch in PyTorch. An off-the-shelf trainer runs
-  first, to manage the PAP's main risk: a from-scratch pipeline that does not produce strong models (PAP §4).
-- Compute: about 60 A100 GPU hours (about $200) and about $80 of API cost for the judges. Training runs on GCP (Vast
-  as the fallback).
+- **Pipelines:** data, training and evaluation are written from scratch in PyTorch. An off-the-shelf trainer runs
+  first, to manage the PAP's main risk: a from-scratch pipeline that does not produce strong models [PAP §4].
+- **Compute:** about 60 A100 GPU hours (about $200), on GCP with Vast as the fallback; never on a laptop.
+- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80).
+- **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
+  MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two
+  sizes.
+- **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across sequence length, and the judge agreement
+  rates of Step 4.
+- **Q2 and Q3** are answered by comparing arm 3 with arms 1 and 2 (Q2), and arms 5 and 6 with arm 2 (Q3), under
+  decision rules fixed before training (open question 1).
 
-## 6. Evaluation (PAP §3.6)
+## Rules for every step
 
-- Benchmarks: AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80).
-- Primary metrics: raw and length-controlled (LC) win rate; mean and standard deviation of response length; MT-Bench
-  turn-1 and turn-2 scores. Pareto curves of each metric against average output tokens, across the two model sizes.
-- Secondary metrics: validation-loss curves, KL(π_θ ‖ π_ref) across sequence length, and judge agreement rates for
-  Audit DPO.
+- **The PAP is the design.** What goes beyond it, with its source: the TA's advice (same prompt for judges and
+  authors, forced choice, both orders, the wording check, several agreement measures, the precision), the Review's
+  (the length baseline, Part F, α and AC1 next to κ) and L14's (Part A and PPI). Anything else needs a stated reason
+  and the team's go-ahead.
+- **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above are fixed before any
+  panel result is seen. A change after that is a deviation, reported as one with its reason.
+- **Blinding.** Nobody reads `answers/`, `labels/key.csv` or a panel result until all three label files are back. No
+  script prints a verdict before Step 4.
+- **Human labels come only from the authors**: one blinded 100-pair audit. No crowdworkers, no new dataset, no AI
+  labels in the authors' place.
+- **Nothing is dropped.** Failed runs, errors, missing verdicts and unfavourable results are reported.
+- **Claims:**
+  - Say *panel-reversed* until the precision rule of Step 4 allows *mislabeled*: the panel is not the truth.
+  - "Tautological" (in-class feedback): "hard" already means the model disagrees with the label, so more reversals in
+    the hard set are expected. The result is the *size* and *makeup* of the hard set (mislabeled vs contested vs
+    hard), and whether fixing beats dropping.
+  - Prior work to cite, not claim: Self-Curation (`lee2025preference`, flip-all on UF), Yeh et al.
+    (`yeh2024reliable`, `yeh2025clean`), Skywork-Reward-V2 (`liu2026skyworkrewardv2`, flipped its discarded pool),
+    Fantastic Bugs (`truong2025fantastic`). Selective DPO itself ran a label-flipping baseline on UF (Table 1, "only
+    marginal" gains).
+  - Words to avoid: "first to flip rather than drop"; "small-margin pairs are noise"; "new theory".
+  - Before Dec 3 and Feb 1, re-check the gap against new ICLR 2027 submissions and NeurIPS 2026 workshop papers.
 
-## 7. Timeline and roles (PAP §4)
+## Timeline and roles [PAP §4]
 
 | Dates | Milestone |
 |---|---|
@@ -93,14 +311,11 @@ Qwen3 0.6B and 1.7B from SFT checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 a
 | Wen | Data ingestion; length-control experiments and analysis |
 | All | Experiments, analysis, figures, code and paper |
 
-The Dec 3 submission also needs a contribution statement and the three 150-word AI disclosures (missing
-disclosures cost 10% of the grade).
-
-## 8. Open questions for the team
+## Open questions for the team
 
 1. **Q2 and Q3 decision rules** are not in the PAP. Candidate for Q3 (Keshav): two arms are "≈" when the 90% CI of
    their LC difference lies within ±2 points. Agree on both before training.
-2. **OpenRouter top-up** before the panel run.
+2. **OpenRouter credit:** top up the key and set its credit limit before the panel run.
 3. **Which ordering defines the dropped half:** the released Qwen2.5-7B ordering (what the code uses) or one the team
    recomputes. Settle this before the panel run.
 4. **Audit DPO training data:** all pairs with the H50 reversals flipped (the code's reading of PAP §3.3), or another
@@ -110,41 +325,12 @@ disclosures cost 10% of the grade).
    Ideally it is not one of the panel's models.
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
-9. **Score ties on the flip list** (protocol §2): flip H50 ties the panel reverses, as now (`FLIP_TIES = True`, the
+9. **Score ties on the flip list:** flip the H50 ties the panel reverses, as now (`config.FLIP_TIES = True`; the
    PAP's rule has no tie exception), or keep their labels, a deviation from the PAP. Decide before training.
 10. **Reference-answer check:** compare the panel's pick with reference answers. FalseQA records have none
     [verified]; FLAN's need a matching rule. Build it, or drop it.
-11. **Wording-check rewordings:** the team approves the texts of the two rewordings before that run.
-12. **Extra beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation
-    (CS329H Lecture 14). It can be computed from the `score.py` outputs if the team wants it.
+11. **Wording-check rewordings:** the team approves the texts of the two rewordings before Step 5.
+12. **Beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation (CS329H
+    Lecture 14). It can be computed from Step 4's outputs if the team wants it.
 13. **Placebo flips** (random or length-matched flips of the same number of labels): not among the PAP's six arms.
     Add them for the workshop, or not.
-
-## 9. Results so far and cautions
-
-**The 2026-10-04 run**, $3.70, an earlier panel (Mistral-Small-3.2, Claude Haiku 4.5, Llama-3.3-70B) with a rubric
-prompt, on 199 hardest-20% and 197 easiest-20% non-tie pairs; code and logs at commit `cf2ed6f` [verified]:
-- Unanimous reversals (6 of 6 verdicts): **24.6% [19.2, 31.1]** of hardest-20% non-tie pairs vs **0% [0, 1.9]** of
-  the easiest 20%.
-- In 82% (40 of 49) of reversals, UF-rejected is the longer answer. Length is the main rival explanation.
-- 41 of the 49 reversals are also reversed by at least 3 of 4 other models, GPT-4.1 included.
-- Reversals rise with Selective DPO's loss: 14% → 23% → 38% by tertile.
-
-**UF facts** [verified]:
-- The UF label is GPT-4's per-response critique score. It goes against GPT-4's own aspect ratings in 4.9% of the
-  easiest-20% pairs vs 37.6% of the hardest 20%.
-- 10 of UF's 17 generators are Llama-based and one (Bard) is Google, so our Llama and Gemini judges sometimes grade
-  their own family.
-
-**Cautions:**
-- **"Tautological"** (in-class feedback): "hard" already means the model disagrees with the label, so more
-  reversals in the hard set is expected. The result is the *size* and *makeup* of the hard set (mislabeled vs
-  contested vs hard), and whether fixing beats dropping.
-- **Panel ≠ truth.** Say *panel-reversed* until the author audit agrees. The TA's precision depends on how many
-  labels are really wrong, which only the author audit can tell.
-- **Prior work to cite, not claim:** Self-Curation (`lee2025preference`, flip-all on UF), Yeh et al.
-  (`yeh2024reliable`, `yeh2025clean`), Skywork-Reward-V2 (`liu2026skyworkrewardv2`, flipped its discarded pool),
-  Fantastic Bugs (`truong2025fantastic`). Selective DPO itself ran a label-flipping baseline on UF (Table 1, "only
-  marginal" gains).
-- **Words to avoid:** "first to flip rather than drop"; "small-margin pairs are noise"; "new theory".
-- **Before Dec 3 and Feb 1:** re-check the gap against new ICLR 2027 submissions and NeurIPS 2026 workshop papers.

@@ -20,12 +20,8 @@ def no_network(monkeypatch):
 
 
 def pinned_data_present():
-    """Return whether UF-binarized, the selector and the raw UltraFeedback files are downloaded."""
-    try:
-        ultrafeedback.raw_paths()
-    except FileNotFoundError:
-        return False
-    return all(config.input_path(name).exists() for name in ("uf_binarized", "selector"))
+    """Return whether every pinned input is downloaded."""
+    return all(config.input_path(name).exists() for name in config.INPUTS)
 
 
 needs_data = pytest.mark.skipif(not pinned_data_present(), reason="pinned data not present")
@@ -44,10 +40,20 @@ def raw_sources(ranked):
 
 
 @pytest.fixture
-def runs(tmp_path, monkeypatch):
-    """Point Experiment 1's folders at tmp_path and serve the ranked pairs last appended to the returned list."""
-    for name in ("PANEL_DIR", "AUDIT_DIR", "WORDING_DIR", "RESULTS"):
-        monkeypatch.setattr(experiment_01_judge_panel.config, name, tmp_path / name.lower())
+def exp1(tmp_path, monkeypatch):
+    """Point Experiment 1 at empty answers files and header-only label files in tmp_path, as committed.
+
+    Return a list: the ranked pairs last appended to it are what ultrafeedback.load_ranked_pairs serves.
+    """
+    e1 = experiment_01_judge_panel.config
+    for name in ("ANSWERS", "LABELS", "RESULTS"):
+        monkeypatch.setattr(e1, name, tmp_path / name.lower())
+    e1.ANSWERS.mkdir()
+    e1.LABELS.mkdir()
+    for judge in e1.JUDGES:
+        (e1.ANSWERS / f"{judge}.jsonl").write_text("")
+    for author in e1.AUTHORS:
+        (e1.LABELS / f"{author}.csv").write_text("id,instruction,response_A,response_B,label\n")
     served = []
     monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: served[-1])
     return served

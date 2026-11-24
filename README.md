@@ -27,14 +27,27 @@ make format
 Code follows the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html), checked by ruff;
 `make check` also keeps every Python file at 500 lines or fewer.
 
+## Keys
+
+Secrets are read at run time and never printed or logged.
+
+| Step | Secret | Set in |
+|---|---|---|
+| Experiment 1 `panel` and `wording` (paid) | OpenRouter key: `OPENROUTER_API_KEY`, else `/etc/secrets/open-router` | `experiment_01_judge_panel/config.py` |
+| Publishing data to huggingface.co/auditdpo | Hugging Face token: `/etc/secrets/hf` | `audit_dpo/config.py` |
+| `make data`, `make check`, `make reproduce` | none | |
+
+`make data` only downloads the pinned public data. `make reproduce` only recomputes the numbers from that data and the
+tracked answers and labels, and sends nothing.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `audit_dpo/` | Code and pins shared by the experiments: `config.py` (pinned dataset revisions, the seed, the pair counts), `ultrafeedback.py` (the pairs ranked by Selective DPO's learning order, each prompt's source), `sampling.py`, `huggingface.py` (download every pinned input for `make data`, and publish datasets) and `results.py` (write results files and compare them with the saved copies) |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel): the Audit DPO judge panel, one script per step (`panel.py`, `audit.py`, `score.py`, `wording.py`), the OpenRouter client (`openrouter.py`), the statistics (`reliability.py`, `active_ppi.py`), `reproduce.py` (`make reproduce`) and `config.py` |
+| `audit_dpo/` | Code and pins shared by the experiments: pinned inputs, the seed and pair counts, the ranked UltraFeedback pairs, sampling, Hugging Face download and upload |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel), with its tracked answers, labels and results |
 | `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
-| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 (`subsets.py`, `build_subsets.py`, `config.py`); `reproduce.py` (`make reproduce`); `publish_subsets.py` publishes the table to huggingface.co/datasets/auditdpo/length-subsets |
+| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 |
 | `tests/` | Unit tests |
-| `docs/` | Plan, judge-panel protocol, `references.bib` |
-| `data/`, `runs/` | Downloaded inputs and run outputs |
+| `docs/` | The study plan (`plan.md`) and `references.bib` |
+| `data/`, `runs/` | Downloaded inputs and training outputs, git-ignored |

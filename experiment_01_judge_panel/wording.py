@@ -1,56 +1,28 @@
-"""Wording check (PAID): the audit pairs under config.REWORDINGS, sent like the panel run; it never changes a flip."""
-
-from __future__ import annotations
+"""Wording check (PAID): send the audit pairs under the two rewordings, then score each prompt against the authors."""
 
 import sys
-from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from audit_dpo import results, ultrafeedback
 from audit_dpo.config import JSON
-from experiment_01_judge_panel import audit, config, openrouter, panel, reliability, score
-from experiment_01_judge_panel.panel import PREFERENCES
-
-RESULT = "wording.json"
-CODING = (
-    f"{panel.VERDICT_CODING}; alpha: unit = audit pair x judge x order, raters = prompts (main = the panel run's "
-    "verdicts); agreement: share of valid verdicts that match the author majority"
-)
+from experiment_01_judge_panel import config, panel, reliability, score
 
 
-def rewording_names() -> list[str]:
-    """Return the rewording names, sorted; raise ValueError if config.REWORDINGS has fewer than two."""
-    if len(config.REWORDINGS) < 2:
-        raise ValueError("config.REWORDINGS needs the two rewordings the team approved; it has fewer")
-    return sorted(config.REWORDINGS)
-
-
-def author_majority() -> pd.Series:
-    """Return the author majority (C or R) by item_key, once every filled sheet is back."""
-    key, labels = audit.read_labelled_audit(config.AUDIT_DIR)
-    majority = score.author_codes(key, labels).majority
-    return pd.Series(majority.to_numpy(), index=key.item_key.to_numpy()).sort_index()
-
-
-def wording_jobs(item_keys: Sequence[str]) -> list[panel.Job]:
-    """Return one job per audit pair, rewording and order."""
-    return [
-        {"item_key": k, "order": o, "prompt": p} for k in item_keys for p in rewording_names() for o in config.ORDERS
-    ]
+def audit_items(key: pd.DataFrame) -> pd.DataFrame:
+    """Return the panel pairs in the audit, in the key's order."""
+    return panel.panel_pairs().set_index("item_key").loc[key.item_key].reset_index()
 
 
 def prompt_verdicts(items: pd.DataFrame) -> dict[str, np.ndarray]:
     """Return each prompt's verdict codes on the audit pairs (pairs x judge-order runs), the panel prompt first."""
-    folders = {"main": (config.PANEL_DIR, None)} | {p: (config.WORDING_DIR, p) for p in rewording_names()}
-    return {name: panel.load_pairs(d, items, p)[panel.VERDICT_COLUMNS].to_numpy() for name, (d, p) in folders.items()}
+    prompts = ["main", *sorted(config.REWORDINGS)]
+    return {p: score.pair_table(items, score.job_table(items, p))[score.VERDICT_COLUMNS].to_numpy() for p in prompts}
 
 
 def judge_columns(judge: str) -> list[int]:
     """Return the positions of a judge's two verdict columns."""
-    return [panel.VERDICT_COLUMNS.index(f"v_{judge}_{o}") for o in config.ORDERS]
+    return [score.VERDICT_COLUMNS.index(f"v_{judge}_{o}") for o in config.ORDERS]
 
 
 def alpha_across_prompts(by_prompt: dict[str, np.ndarray]) -> dict[str, JSON]:
@@ -59,7 +31,7 @@ def alpha_across_prompts(by_prompt: dict[str, np.ndarray]) -> dict[str, JSON]:
     parts = {"all": stacked} | {j: stacked[:, judge_columns(j), :] for j in config.JUDGES}
     return {
         name: reliability.krippendorff_alpha_nominal(
-            reliability.count_matrix(a.reshape(-1, len(by_prompt)), PREFERENCES)
+            reliability.count_matrix(a.reshape(-1, len(by_prompt)), score.PREFERENCES)
         )
         for name, a in parts.items()
     }
@@ -69,61 +41,39 @@ def majority_agreement(by_prompt: dict[str, np.ndarray], majority: np.ndarray) -
     """Return, per prompt, the share of valid verdicts that match the author majority, overall and per judge."""
     out: dict[str, JSON] = {}
     for prompt, v in by_prompt.items():
-        hits, valid = v == majority[:, None], v != panel.X
+        hits, valid = v == majority[:, None], v != score.X
         per_judge = {j: score.share(hits[:, judge_columns(j)], valid[:, judge_columns(j)]) for j in config.JUDGES}
         out[prompt] = {"all": score.share(hits, valid), **per_judge}
     return out
 
 
-def report(items: pd.DataFrame, majority: pd.Series) -> dict[str, JSON]:
-    """Return the wording report: alpha across prompts and each prompt's agreement with the author majority."""
-    by_prompt = prompt_verdicts(items)
-    return {
-        "prompts": ["main", *rewording_names()],
-        "pairs": len(items),
-        "coding": CODING,
+def result_files() -> dict[str, str]:
+    """Return results/wording.json: alpha across the prompts and each prompt's agreement with the author majority."""
+    key = score.labelled_key()
+    by_prompt = prompt_verdicts(audit_items(key))
+    report = {
+        "prompts": list(by_prompt),
+        "pairs": len(key),
+        "coding": f"{score.CODING}; alpha: unit = audit pair x judge x order, raters = prompts; agreement: share of "
+        "valid verdicts that match the author majority",
         "alpha_across_prompts": alpha_across_prompts(by_prompt),
-        "agreement_with_author_majority": majority_agreement(by_prompt, majority.to_numpy()),
+        "agreement_with_author_majority": majority_agreement(by_prompt, score.author_codes(key).majority.to_numpy()),
     }
+    return {"wording.json": score.json_text(report)}
 
 
-def audit_items(majority: pd.Series) -> pd.DataFrame:
-    """Return the panel pairs in the audit, sorted by item_key."""
-    pairs = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
-    return pairs[pairs.item_key.isin(majority.index)].sort_values("item_key").reset_index(drop=True)
-
-
-def compute() -> dict[Path, str]:
-    """Return results/wording.json as text from runs/wording/; raise ValueError until every label is back."""
-    majority = author_majority()
-    return {config.RESULTS / RESULT: results.as_text(report(audit_items(majority), majority))}
-
-
-def main() -> int:
-    """Send the open wording jobs to runs/wording/, then write results/wording.json once every job is final."""
-    try:
-        rewording_names()
-        majority = author_majority()
-    except ValueError as e:
-        sys.exit(f"wording: {e}")
-    items = audit_items(majority)
-    texts = panel.texts_of(items)
-    api_key = openrouter.read_api_key()
-
-    def message(job: panel.Job) -> str:
-        return panel.render(config.REWORDINGS[job["prompt"]], texts[job["item_key"]], job["order"])
-
-    jobs = wording_jobs(items.item_key)
-    reason = panel.run_jobs(
-        config.WORDING_DIR, config.WORDING_BUDGET_USD, jobs, message, openrouter.http_transport(api_key), api_key
-    )
-    if reason != "complete":
-        print(f"wording: {reason}; run it again to continue")
-        return int(reason in ("halt", "error"))
-    results.write(compute())
-    print(f"wording: report in {config.RESULTS / RESULT}")
-    return 0
+def main() -> None:
+    """Send every rewording job not done for the audit pairs, print the status, and write results/wording.json."""
+    if len(config.REWORDINGS) < 2:
+        sys.exit("wording: config.REWORDINGS needs the two rewordings the team approved")
+    items = audit_items(score.labelled_key())
+    jobs = [(key, order, prompt) for key in items.item_key for prompt in config.REWORDINGS for order in config.ORDERS]
+    panel.send(jobs, panel.texts_of(items))
+    panel.print_status(jobs)
+    config.RESULTS.mkdir(exist_ok=True)
+    (config.RESULTS / "wording.json").write_bytes(result_files()["wording.json"].encode("utf-8"))
+    print(f"wording: report in {config.RESULTS / 'wording.json'}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

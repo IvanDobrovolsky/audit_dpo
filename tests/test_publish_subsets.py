@@ -1,7 +1,5 @@
 """Tests of publish_subsets.py with a fake build and a fake upload; conftest.py blocks the network."""
 
-import ast
-
 from audit_dpo import config, huggingface
 from experiment_03_length_vs_hardness import build_subsets, publish_subsets
 
@@ -9,28 +7,16 @@ TABLE = "prompt_id,in_easy50\np1,1\n"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
-def test_main_uploads_the_built_table_and_prints_the_pin(monkeypatch, capsys):
-    monkeypatch.setattr(build_subsets, "build_all", lambda: (TABLE, {}))
+def test_main_uploads_the_table_with_its_card_and_prints_the_revision_to_pin(monkeypatch, capsys):
+    monkeypatch.setattr(build_subsets, "build", lambda: (TABLE, "{}\n"))
     sent = []
-
-    def upload(repo, local_file, path_in_repo, card):
-        sent.append((repo, local_file.read_text(encoding="utf-8"), path_in_repo, card))
-        return COMMIT
-
-    monkeypatch.setattr(huggingface, "upload", upload)
+    monkeypatch.setattr(huggingface, "upload", lambda repo, files: sent.append((repo, files)) or COMMIT)
     publish_subsets.main()
-    assert sent == [("length-subsets", TABLE, "length_subsets.csv", publish_subsets.CARD)]
+    assert sent == [("length-subsets", {"README.md": publish_subsets.CARD, "length_subsets.csv": TABLE})]
     out = capsys.readouterr().out
-    assert f"at commit {COMMIT}" in out
-    entry = ast.literal_eval("{" + out.split("config.py:\n", 1)[1] + "}")
-    repo = f"{config.HF_ORG}/length-subsets"
-    assert entry == {
-        build_subsets.PUBLISHED: {
-            "repo": repo,
-            "revision": COMMIT,
-            "file": "length_subsets.csv",
-        }
-    }
+    assert f"published {config.HF_ORG}/length-subsets at commit {COMMIT}" in out
+    assert f'INPUTS["length_subsets"]["revision"] = "{COMMIT}"' in out
+    assert config.INPUTS["length_subsets"]["repo"] == f"{config.HF_ORG}/{publish_subsets.REPO}"
 
 
 def test_the_card_names_the_license_the_columns_and_the_builder():

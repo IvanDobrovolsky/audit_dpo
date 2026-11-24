@@ -1,19 +1,29 @@
-"""Recompute Experiment 3's results and the training table; compare them with results/ and the published table."""
-
-from __future__ import annotations
+"""Recompute Experiment 3's results and training table, and compare them byte for byte with results/ and data/."""
 
 import sys
+from pathlib import Path
 
-from audit_dpo import config, results
+import audit_dpo.config
 from experiment_03_length_vs_hardness import build_subsets, length_vs_hardness
 
 
-def main() -> int:
-    """Return 0 if every recomputed file matches its copy on disk, else 1."""
-    table, summary = build_subsets.build_all()
-    files = length_vs_hardness.compute() | summary | {config.input_path(build_subsets.PUBLISHED): table}
-    return 0 if results.compare(files) else 1
+def compare(path: Path, text: str) -> bool:
+    """Print [same] or [differs] for a file, and return whether it holds exactly ``text``."""
+    same = path.read_bytes() == text.encode("utf-8")
+    print(f"[{'same' if same else 'differs'}] {path.relative_to(audit_dpo.config.REPO_ROOT)}")
+    return same
+
+
+def main() -> None:
+    """Compare the report, the summary and the training table with the files on disk; exit 1 unless all are the same."""
+    table, summary = build_subsets.build()
+    same = [
+        compare(length_vs_hardness.OUT, length_vs_hardness.report()),
+        compare(build_subsets.SUMMARY, summary),
+        compare(audit_dpo.config.input_path("length_subsets"), table),
+    ]
+    sys.exit(0 if all(same) else 1)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

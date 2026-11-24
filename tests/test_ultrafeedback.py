@@ -1,3 +1,5 @@
+"""Tests of audit_dpo/ultrafeedback.py on small fake inputs, and of the real sources when the data is downloaded."""
+
 import json
 
 import pandas as pd
@@ -6,188 +8,121 @@ from conftest import needs_data
 
 from audit_dpo import config, ultrafeedback
 
-ALL_SOURCES = ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultrachat"]
-PIN_DIR = "data/hf/datasets/r/v"  # where config.input_path puts a file pinned at repo r, revision v
+SOURCES = ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultrachat"]
 
 
-def _uf(rows):
-    df = pd.DataFrame(rows, columns=["prompt_id", "chosen_text", "rejected_text", "score_chosen", "score_rejected"])
-    df["uf_row"] = range(len(df))
-    df["instruction"] = "q"
-    df["lc"] = df.chosen_text.str.len()
-    df["lr"] = df.rejected_text.str.len()
-    return df
-
-
-def _setup(n=20):
-    rows = [(f"p{i:02d}", f"c{i}", f"r{i}", 8.0, 7.0 if i % 3 else 8.0) for i in range(n)]
-    rows += [("dup", "x", "y", 5.0, 4.0), ("dup", "x2", "y2", 5.0, 4.0), ("same", "t", "t", 6.0, 3.0)]
-    uf = _uf(rows)
-    # learning_order falls as i rises; p05 and p06 tie
-    los = {f"p{i:02d}": f"0.{900 - 10 * i}1" for i in range(n)}
-    los["p05"] = los["p06"]
-    sel = pd.DataFrame({"prompt_id": list(los) + ["dup"], "learning_order": list(los.values()) + ["0.51"]})
-    exp = {
-        "n_rows_raw": n + 3,
-        "n_duplicated_ids": 1,
-        "n_duplicated_rows": 2,
-        "n_pairs": n,
-        "n_missing_from_selector": 1,
-        "e20": int(0.2 * n),
-        "h50": n // 2,
-        "strata_expected": {},
-    }
-    return uf, sel, exp
-
-
-def test_rank_pairs_sorting_slices_and_controls():
-    uf, sel, exp = _setup()
-    pairs = ultrafeedback.rank_pairs(uf, sel, exp)
-    assert len(pairs) == 20 and list(pairs["rank"]) == list(range(20))
-    assert list(pairs.learning_order) == sorted(pairs.learning_order)
-    tied = pairs[pairs.learning_order == pairs.learning_order[pairs.prompt_id == "p05"].iat[0]]
-    assert list(tied.prompt_id) == ["p05", "p06"]  # ties broken by prompt_id
-    backwards = ultrafeedback.rank_pairs(uf.iloc[::-1].reset_index(drop=True), sel, exp)
-    assert list(backwards.prompt_id) == list(pairs.prompt_id)
-    assert (
-        (pairs.slice == config.E20).sum() == 4 and (pairs.slice == config.H50).sum() == 10 and pairs.in_h50.sum() == 10
-    )
-    assert "dup" not in set(pairs.prompt_id) and "same" not in set(pairs.prompt_id)
-
-
-def test_rank_pairs_refuses_bad_input():
-    uf, sel, exp = _setup()
-    pairs = ultrafeedback.rank_pairs(uf, sel, exp)
-    # tie the last E20 row with the first middle row
-    a, b = pairs.prompt_id.iat[3], pairs.prompt_id.iat[4]
-    tied = sel.copy()
-    tied.loc[tied.prompt_id == b, "learning_order"] = tied.loc[tied.prompt_id == a, "learning_order"].iat[0]
-    with pytest.raises(AssertionError, match="boundary"):
-        ultrafeedback.rank_pairs(uf, tied, exp)
-    with pytest.raises(AssertionError):
-        ultrafeedback.rank_pairs(uf, sel, {**exp, "n_pairs": 19})
-    with pytest.raises(AssertionError, match="not unique"):
-        ultrafeedback.rank_pairs(uf, pd.concat([sel, sel.iloc[:1]]), exp)
-    different = uf.assign(rejected_text=uf.rejected_text.where(uf.prompt_id != "same", "u"))
-    with pytest.raises(AssertionError, match="two different answers"):
-        ultrafeedback.rank_pairs(different, sel, exp)
-    # string order equals decimal order only for 0.<digits> without a trailing zero
-    for lo in ("0.50", "1e-3"):
-        with pytest.raises(AssertionError, match="learning_order strings"):
-            ultrafeedback.rank_pairs(uf, pd.DataFrame({"prompt_id": ["a"], "learning_order": [lo]}), exp)
-
-
-def _write(path, instructions):
-    """Write a fake raw UltraFeedback file: one JSON object per line, with extra fields like the real files.
-
-    Non-ASCII text is written as raw UTF-8 (not as escapes). Where the default encoding is not UTF-8 (Windows), the
-    tests therefore also check that the files are read as UTF-8.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        for ins in instructions:
-            fh.write(json.dumps({"source": "x", "instruction": ins, "completions": []}, ensure_ascii=False) + "\n")
-    return path
-
-
-def _fake_pins(monkeypatch, tmp_path, inputs):
-    """Point ``config.INPUTS`` at fake pins of repo r, revision v (``{name: file}``) under ``tmp_path``."""
-    monkeypatch.setattr(config, "INPUTS", {k: {"repo": "r", "revision": "v", "file": f} for k, f in inputs.items()})
+def fake_pins(monkeypatch, tmp_path, files):
+    """Pin each ``{name: file}`` at repo r, revision v under tmp_path; return the folder they go in."""
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(
+        config, "INPUTS", {name: {"repo": "r", "revision": "v", "file": f} for name, f in files.items()}
+    )
+    folder = tmp_path / "data/hf/datasets/r/v"
+    folder.mkdir(parents=True)
+    return folder
 
 
-def test_verify_input_names_make_data_for_a_missing_file(monkeypatch, tmp_path):
-    _write(tmp_path / PIN_DIR / "raw/flan.jsonl", ["q"])
-    _fake_pins(monkeypatch, tmp_path, {"good": "raw/flan.jsonl", "gone": "raw/gone.jsonl"})
-    ultrafeedback.verify_input("good")
-    with pytest.raises(FileNotFoundError, match="gone: .*/raw/gone.jsonl is missing; run `make data`"):
-        ultrafeedback.verify_input("gone")
+def write_raw(path, instructions):
+    """Write a fake raw UltraFeedback file: one JSON object per line, raw UTF-8, extra fields like the real ones."""
+    rows = [{"source": "x", "instruction": text, "completions": []} for text in instructions]
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
 
 
-def test_sources_and_regime_on_fake_files(tmp_path):
-    paths = {
-        "flan": _write(tmp_path / "flan.jsonl", ["translate this", "é 日本"]),
-        "false_qa": _write(tmp_path / "false_qa.jsonl", ["why is the sun cold?"]),
-        "sharegpt": _write(tmp_path / "sharegpt.jsonl", ["write me a poem", "hi"]),
+def fake_uf(n=20):
+    """Return pairs p00..p19, a duplicated prompt_id and a pair the selector lacks; every third pair is a GPT-4 tie."""
+    ids = [f"p{i:02d}" for i in range(n)] + ["dup", "dup", "unranked"]
+    rejected = [8.0 if i % 3 == 0 else 7.0 for i in range(len(ids))]
+    return pd.DataFrame({"uf_row": range(len(ids)), "prompt_id": ids, "score_chosen": 8.0, "score_rejected": rejected})
+
+
+def fake_selector(n=20):
+    """Return learning orders that fall as i rises, with p05 and p06 tied, and one for the duplicated id."""
+    orders = {f"p{i:02d}": f"0.{900 - 10 * i}1" for i in range(n)} | {"dup": "0.51"}
+    orders["p06"] = orders["p05"]
+    return pd.DataFrame({"prompt_id": list(orders), "learning_order": list(orders.values())})
+
+
+def test_read_uf_takes_the_answer_turns_and_their_lengths(monkeypatch, tmp_path):
+    folder = fake_pins(monkeypatch, tmp_path, {"uf_binarized": "train.parquet"})
+
+    def turns(prompt, answer):
+        return [{"content": prompt, "role": "user"}, {"content": answer, "role": "assistant"}]
+
+    uf = {"prompt": ["q1", "é q2"], "prompt_id": ["b", "a"], "score_chosen": [8.0, 5.0], "score_rejected": [7.0, 5.0]}
+    uf |= {
+        "chosen": [turns("q1", "long answer"), turns("é q2", " é\n")],
+        "rejected": [turns("q1", "no"), turns("é q2", "")],
     }
-    ins = pd.Series(["hi", "translate this", "why is the sun cold?", "é 日本", "hi"], index=[10, 3, 7, 0, 4])
-    src = ultrafeedback.sources(ins, paths)
-    assert src.name == "source" and list(src.index) == [10, 3, 7, 0, 4]
-    assert list(src) == ["sharegpt", "flan", "false_qa", "flan", "sharegpt"]
-    reg = ultrafeedback.regime(src)
-    assert reg.name == "regime" and list(reg.index) == [10, 3, 7, 0, 4]
-    assert list(reg) == ["chat", "task", "task", "task", "chat"]
+    pd.DataFrame(uf).to_parquet(folder / "train.parquet")
+    assert ultrafeedback.read_uf().to_dict("list") == {
+        "uf_row": [0, 1],
+        "prompt_id": ["b", "a"],
+        "instruction": ["q1", "é q2"],
+        "chosen_text": ["long answer", " é\n"],
+        "rejected_text": ["no", ""],
+        "score_chosen": [8.0, 5.0],
+        "score_rejected": [7.0, 5.0],
+        "lc": [11, 3],
+        "lr": [2, 0],
+    }
+
+
+def test_read_selector_keeps_each_learning_order_as_written(monkeypatch, tmp_path):
+    folder = fake_pins(monkeypatch, tmp_path, {"selector": "order.csv"})
+    (folder / "order.csv").write_text("prompt_id,learning_order,x\na,0.12345678901234567891,1\nNA,0.5,2\n")
+    orders = {"prompt_id": ["a", "NA"], "learning_order": ["0.12345678901234567891", "0.5"]}
+    assert ultrafeedback.read_selector().to_dict("list") == orders
+
+
+def test_rank_pairs_sorts_by_learning_order_then_prompt_id_and_adds_the_slices():
+    pairs = ultrafeedback.rank_pairs(fake_uf(), fake_selector())
+    easiest_first = [*range(19, 6, -1), 5, 6, *range(4, -1, -1)]  # p05 and p06 tie and are split by prompt_id
+    assert pairs.prompt_id.tolist() == [f"p{i:02d}" for i in easiest_first]  # no "dup", no "unranked"
+    assert pairs["rank"].tolist() == list(range(20))
+    assert pairs.slice.tolist() == [config.E20] * 4 + [config.MID] * 6 + [config.H50] * 10
+    assert pairs.in_h50.tolist() == [False] * 10 + [True] * 10
+    assert pairs.tie.tolist() == (pairs.score_chosen == pairs.score_rejected).tolist() and pairs.tie.any()
+    backwards = ultrafeedback.rank_pairs(fake_uf().iloc[::-1], fake_selector().iloc[::-1])
+    pd.testing.assert_frame_equal(backwards, pairs)
+
+
+def test_load_ranked_pairs_stops_unless_the_count_is_the_pinned_one(monkeypatch):
+    monkeypatch.setattr(ultrafeedback, "read_uf", fake_uf)
+    monkeypatch.setattr(ultrafeedback, "read_selector", fake_selector)
+    monkeypatch.setattr(config, "N_PAIRS", 20)
+    assert len(ultrafeedback.load_ranked_pairs()) == 20
+    monkeypatch.setattr(config, "N_PAIRS", 21)
+    with pytest.raises(ValueError, match="expected 21 ranked pairs, got 20"):
+        ultrafeedback.load_ranked_pairs()
+
+
+def test_sources_find_each_exact_instruction_in_the_raw_files(monkeypatch, tmp_path):
+    raw = {f"uf_raw_{s}": f"{s}.jsonl" for s in ["sharegpt", "flan", "false_qa"]}  # not in name order
+    folder = fake_pins(monkeypatch, tmp_path, raw | {"uf_binarized": "other.jsonl"})
+    write_raw(folder / "flan.jsonl", ["translate this", "é 日本", "in two files"])
+    write_raw(folder / "false_qa.jsonl", ["why is the sun cold?"])
+    write_raw(folder / "sharegpt.jsonl", ["hi", "in two files", " padded\nover two lines "])
+    write_raw(folder / "other.jsonl", ["not a raw file"])
+    asked = ["hi", "translate this", "why is the sun cold?", "é 日本", "in two files", " padded\nover two lines "]
+    asked += ["not a raw file", "Hi", "padded\nover two lines"]
+    found = ultrafeedback.sources(pd.Series(asked, index=range(10, 19)))
+    assert found.name == "source" and found.index.tolist() == list(range(10, 19))
+    expected = ["sharegpt", "flan", "false_qa", "flan", "flan", "sharegpt", "none", "none", "none"]
+    assert found.fillna("none").tolist() == expected  # exact text only; the first file in name order wins
 
 
 def test_regime_of_every_source():
-    reg = ultrafeedback.regime(pd.Series(ALL_SOURCES))
-    assert dict(zip(ALL_SOURCES, reg, strict=True)) == {
-        "evol_instruct": "chat",
-        "false_qa": "task",
-        "flan": "task",
-        "sharegpt": "chat",
-        "truthful_qa": "chat",
-        "ultrachat": "chat",
-    }
-
-
-def test_first_file_in_alphabetical_order_wins(tmp_path):
-    # the dict is deliberately not in alphabetical order; "evol_instruct.jsonl" sorts before "flan.jsonl"
-    paths = {
-        "flan": _write(tmp_path / "flan.jsonl", ["shared", "only flan"]),
-        "evol_instruct": _write(tmp_path / "evol_instruct.jsonl", ["shared"]),
-    }
-    assert list(ultrafeedback.sources(pd.Series(["shared", "only flan"]), paths)) == ["evol_instruct", "flan"]
-
-
-def test_unknown_instruction_raises(tmp_path):
-    paths = {"flan": _write(tmp_path / "flan.jsonl", ["known"])}
-    with pytest.raises(ValueError, match="1 of 3 instructions are in no raw UltraFeedback file"):
-        ultrafeedback.sources(pd.Series(["known", "unknown", "known"]), paths)
-
-
-def test_text_must_match_exactly(tmp_path):
-    exact = ["Hello world", " padded\nover two lines "]
-    paths = {"flan": _write(tmp_path / "flan.jsonl", exact)}
-    assert list(ultrafeedback.sources(pd.Series(exact), paths)) == ["flan", "flan"]  # spaces and newlines are kept
-    for near_miss in ["hello world", "Hello world ", " Hello world", "padded\nover two lines"]:
-        with pytest.raises(ValueError, match="1 of 1 instructions"):
-            ultrafeedback.sources(pd.Series([near_miss]), paths)
-
-
-def test_raw_paths_reads_only_uf_raw_pins(monkeypatch, tmp_path):
-    for f in ["raw/sharegpt.jsonl", "raw/flan.jsonl", "other.jsonl"]:
-        _write(tmp_path / PIN_DIR / f, ["q"])
-    pins = {"uf_raw_sharegpt": "raw/sharegpt.jsonl", "uf_raw_flan": "raw/flan.jsonl", "uf_binarized": "other.jsonl"}
-    _fake_pins(monkeypatch, tmp_path, pins)
-    paths = ultrafeedback.raw_paths()
-    assert list(paths) == ["flan", "sharegpt"]  # alphabetical, and the non-raw pin is ignored
-    assert paths == {s: tmp_path / PIN_DIR / f"raw/{s}.jsonl" for s in ("flan", "sharegpt")}
-
-
-def test_sources_defaults_to_the_pinned_files(monkeypatch, tmp_path):
-    _write(tmp_path / PIN_DIR / "raw/flan.jsonl", ["a"])
-    _write(tmp_path / PIN_DIR / "raw/ultrachat.jsonl", ["b"])
-    _fake_pins(monkeypatch, tmp_path, {"uf_raw_flan": "raw/flan.jsonl", "uf_raw_ultrachat": "raw/ultrachat.jsonl"})
-    assert list(ultrafeedback.sources(pd.Series(["b", "a"]))) == ["ultrachat", "flan"]
-
-
-def test_missing_raw_file_raises(monkeypatch, tmp_path):
-    _write(tmp_path / PIN_DIR / "raw/sharegpt.jsonl", ["q"])
-    _fake_pins(monkeypatch, tmp_path, {"uf_raw_flan": "raw/flan.jsonl", "uf_raw_sharegpt": "raw/sharegpt.jsonl"})
-    with pytest.raises(FileNotFoundError, match=r"1 raw UltraFeedback file\(s\) missing.*flan\.jsonl"):
-        ultrafeedback.raw_paths()
-    with pytest.raises(FileNotFoundError):
-        ultrafeedback.sources(pd.Series(["q"]))  # the default path stops too, instead of calling everything "chat"
+    regime = ultrafeedback.regime(pd.Series(SOURCES, index=range(5, 11)))
+    assert regime.name == "regime" and regime.index.tolist() == list(range(5, 11))
+    assert regime.tolist() == ["chat", "task", "task", "chat", "chat", "chat"]
 
 
 def test_real_pins_are_the_six_raw_files_at_one_revision():
     pins = {name: pin for name, pin in config.INPUTS.items() if name.startswith("uf_raw_")}
-    assert sorted(pins) == [f"uf_raw_{s}" for s in ALL_SOURCES]
+    assert list(ultrafeedback.raw_paths()) == SOURCES
     assert {pin["repo"] for pin in pins.values()} == {"openbmb/UltraFeedback"}
     assert len({pin["revision"] for pin in pins.values()}) == 1
-    for name, pin in pins.items():
-        assert pin["file"] == name.removeprefix("uf_raw_") + ".jsonl"
+    assert {pin["file"] for pin in pins.values()} == {f"{s}.jsonl" for s in SOURCES}
 
 
 @needs_data

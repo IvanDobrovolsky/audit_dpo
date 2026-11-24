@@ -1,7 +1,8 @@
+"""Tests of active_ppi.py: the sizes, the sequential Poisson draw, and the PPI estimates by formula and simulation."""
+
 import numpy as np
 import pytest
 
-from audit_dpo import sampling
 from experiment_01_judge_panel import active_ppi, config
 
 N_POP, N_F, N_A, REPS = 4000, 50, 50, 2000  # Part F never runs short here, so Part A keeps its 50
@@ -13,16 +14,6 @@ def population(rng):
     f = np.where(kind < 0.15, 1.0, np.where(kind < 0.6, 0.0, rng.integers(1, 6, N_POP) / 6))
     y = (rng.random(N_POP) < 0.05 + 0.85 * f).astype(float)
     return f, y, rng.random(N_POP) < 0.2
-
-
-def test_hash_uniforms_read_the_sampling_hash():
-    keys = [f"uf:{i}" for i in range(200)]
-    u = active_ppi.hash_uniforms(keys, "audit-active")
-    assert u[0] == sampling.hash_int("audit-active", keys[0]) / 2**256
-    assert ((u >= 0) & (u < 1)).all() and len(set(u)) == len(u)
-    assert (active_ppi.hash_uniforms(keys, "audit-active") == u).all() and (
-        active_ppi.hash_uniforms(keys, "other") != u
-    ).all()
 
 
 def test_sizes_draw_and_inclusion():

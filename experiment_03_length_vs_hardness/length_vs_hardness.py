@@ -1,18 +1,15 @@
-"""Answer length in characters against three notions of difficulty: model loss, GPT-4 score gap, human preference."""
-
-from __future__ import annotations
+"""Write results/length_vs_hardness.json: answer length against model loss, GPT-4 score gap and human preference."""
 
 import gzip
 import json
 import math
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
 import audit_dpo.config
-from audit_dpo import results, ultrafeedback
+from audit_dpo import ultrafeedback
 from audit_dpo.config import JSON
 from experiment_03_length_vs_hardness import config
 
@@ -38,20 +35,15 @@ def share(mask: pd.Series) -> float | None:
 def load_pairs() -> pd.DataFrame:
     """Return the ranked pairs with length, regime, and each Selective DPO ordering's margin and loss percentile."""
     pairs = ultrafeedback.load_ranked_pairs()
-    pairs["source"] = ultrafeedback.sources(pairs.instruction)  # stops if the raw UF files are missing
-    pairs["regime"] = ultrafeedback.regime(pairs.source)
+    pairs["regime"] = ultrafeedback.regime(ultrafeedback.sources(pairs.instruction))
     pairs["total"] = pairs.lc + pairs.lr
     pairs["chosen_longer"] = np.where(pairs.lc == pairs.lr, np.nan, (pairs.lc > pairs.lr).astype(float))
-    for name, key in ORDERINGS.items():
-        sel = pd.read_csv(audit_dpo.config.input_path(key), usecols=["prompt_id", "learning_order"]).set_index(
-            "prompt_id"
-        )
-        loss = sel.learning_order.reindex(pairs.prompt_id).to_numpy()
+    for name, pin in ORDERINGS.items():
+        selector = pd.read_csv(audit_dpo.config.input_path(pin), usecols=["prompt_id", "learning_order"])
+        loss = selector.set_index("prompt_id").learning_order.reindex(pairs.prompt_id).to_numpy()
         p = np.exp(-loss)
         pairs[f"z_{name}"] = np.log(p / (1 - p))  # beta * margin toward the label
-        pairs[f"pct_{name}"] = (
-            pd.Series(loss).rank(pct=True, method="first").to_numpy() * 100
-        )  # 0 = easiest, 100 = hardest
+        pairs[f"pct_{name}"] = pd.Series(loss).rank(pct=True, method="first").to_numpy() * 100  # 0 = easiest
     return pairs
 
 
@@ -142,8 +134,8 @@ def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JSON]]:
 def hs3() -> dict[str, JSON]:
     """Return longer-preferred shares in HelpSteer3 train by |overall_preference| (0 = tie, 3 = much better)."""
     rows = []
-    with gzip.open(audit_dpo.config.input_path("hs3_train"), "rt") as fh:
-        for line in fh:
+    with gzip.open(audit_dpo.config.input_path("hs3_train"), "rt") as lines:
+        for line in lines:
             d = json.loads(line)
             pref = int(d["overall_preference"])
             l1, l2 = len(d["response1"]), len(d["response2"])
@@ -167,8 +159,8 @@ def hs3() -> dict[str, JSON]:
     return out
 
 
-def compute() -> dict[Path, str]:
-    """Return results/length_vs_hardness.json as text."""
+def report() -> str:
+    """Return the text of results/length_vs_hardness.json."""
     pairs = load_pairs()
     res = {
         "uf_n": len(pairs),
@@ -177,16 +169,13 @@ def compute() -> dict[Path, str]:
         "uf_label_hardness": uf_label_hardness(pairs),
         "helpsteer3": hs3(),
     }
-    return {OUT: results.as_text(res)}
+    return json.dumps(res, indent=1, ensure_ascii=False) + "\n"
 
 
 def main() -> None:
-    """Write results/length_vs_hardness.json."""
-    files = compute()
-    results.write(files)
-    q = json.loads(files[OUT])["uf_model_hardness"]["Qwen2.5-7B"]
-    out = OUT.relative_to(audit_dpo.config.REPO_ROOT)
-    print(f"wrote {out}; Qwen Spearman(|margin|, length) = {q['spearman_abs_margin_vs_total']}")
+    """Compute the report and write it to results/."""
+    OUT.write_text(report(), encoding="utf-8")
+    print(f"wrote {OUT.relative_to(audit_dpo.config.REPO_ROOT)}")
 
 
 if __name__ == "__main__":

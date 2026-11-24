@@ -1,15 +1,9 @@
-"""Publish the training-subset table on Hugging Face and print the pin to paste into audit_dpo/config.py."""
-
-from __future__ import annotations
-
-import tempfile
-from pathlib import Path
+"""Publish the training-subset table on Hugging Face (token in /etc/secrets/hf) and print the revision to pin."""
 
 from audit_dpo import config, huggingface
 from experiment_03_length_vs_hardness import build_subsets
 
 REPO = "length-subsets"
-FILE = "length_subsets.csv"
 CARD = """---
 license: mit
 ---
@@ -21,24 +15,12 @@ in https://github.com/IvanDobrovolsky/audit_dpo.
 """
 
 
-def pin_entry(commit: str) -> str:
-    """Return the ``config.INPUTS`` entry that pins the published table at ``commit``."""
-    repo = f"{config.HF_ORG}/{REPO}"
-    pin = {"repo": repo, "revision": commit, "file": FILE}
-    fields = "".join(f'        "{k}": "{v}",\n' for k, v in pin.items())
-    return f'    "{build_subsets.PUBLISHED}": {{\n{fields}    }},'
-
-
 def main() -> None:
-    """Build the table, upload it with its card, and print the commit id and the pin."""
-    csv_text, _ = build_subsets.build_all()
-    with tempfile.TemporaryDirectory() as tmp:
-        table = Path(tmp) / FILE
-        table.write_bytes(csv_text.encode("utf-8"))
-        commit = huggingface.upload(REPO, table, FILE, CARD)
+    """Build the table, upload it with its card in one commit, and print the commit to pin."""
+    table, _ = build_subsets.build()
+    commit = huggingface.upload(REPO, {"README.md": CARD, config.INPUTS["length_subsets"]["file"]: table})
     print(f"published {config.HF_ORG}/{REPO} at commit {commit}")
-    print("paste into INPUTS in audit_dpo/config.py:")
-    print(pin_entry(commit))
+    print(f'set INPUTS["length_subsets"]["revision"] = "{commit}" in audit_dpo/config.py, then run make data')
 
 
 if __name__ == "__main__":

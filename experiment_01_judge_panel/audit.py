@@ -1,148 +1,85 @@
-"""Draw the author audit from the complete panel run into identical blinded sheets and a key; read the labels back."""
+"""Draw the 100 audit pairs from the panel run into the three blank label files and the key, labels/key.csv."""
 
-from __future__ import annotations
-
-import csv
-import io
 import secrets
-import shutil
 import sys
-from collections import Counter
-from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-import audit_dpo.config
-from audit_dpo import results, sampling, ultrafeedback
-from experiment_01_judge_panel import active_ppi, config, panel
-
-SHEET_COLUMNS = ["id", "instruction", "response_A", "response_B", "label"]
-LABELS = ("A", "B")
-Labels = dict[str, dict[str, str]]  # author -> sheet id -> A or B
+from audit_dpo import sampling
+from audit_dpo.config import H50
+from experiment_01_judge_panel import active_ppi, config, panel, score
 
 
 def draw_flip_check(h50: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """Return Part F as a mask over H50, drawn uniformly by hash rank from the Reversed pairs, and each pair's pi_F."""
-    is_reversed = (h50.cls == panel.REVERSED).to_numpy()
+    """Return Part F as a mask over H50, drawn by hash rank from the Reversed pairs, and each pair's pi_F."""
+    is_reversed = (h50.cls == "Reversed").to_numpy()
     pool = h50.item_key[is_reversed].tolist()
     n = min(config.N_FLIP_CHECK, len(pool))
-    drawn = sampling.draw(pool, config.PURPOSES["flip_check"], n)
-    return h50.item_key.isin(drawn).to_numpy(), np.where(is_reversed, n / len(pool) if pool else 0.0, 0.0)
+    drawn = sampling.draw(pool, "audit-flip-check", n)
+    return h50.item_key.isin(drawn).to_numpy(), np.where(is_reversed, n / max(len(pool), 1), 0.0)
 
 
 def draw_active(h50: pd.DataFrame, in_f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Return Part A as a mask over H50, a sequential Poisson draw outside Part F that fills the audit, and each pi_A."""
-    n_a = config.N_FLIP_CHECK + config.N_ACTIVE - int(in_f.sum())
-    lam = active_ppi.poisson_sizes(h50.f.to_numpy(dtype=np.float64), config.ACTIVE_FLOOR)
-    u = active_ppi.hash_uniforms(h50.item_key.tolist(), config.PURPOSES["active"])
+    """Return Part A as a mask over H50, the sequential Poisson draw outside Part F that fills the audit, and pi_A."""
+    sizes = active_ppi.poisson_sizes(h50.f.to_numpy(np.float64), config.ACTIVE_FLOOR)
+    u = np.array([sampling.hash_int("audit-active", key) / 2**256 for key in h50.item_key])
     # Every Reversed pair has f = 1 and so the same size: the sum outside Part F is the same whichever pairs it took.
-    return active_ppi.poisson_draw(u, lam, n_a, ~in_f)
-
-
-def sheet_ids(n: int) -> list[str]:
-    """Return ``n`` distinct random sheet ids; they are kept only in the key."""
-    ids: list[str] = []
-    while len(ids) < n:
-        i = "x" + secrets.token_hex(6)
-        if i not in ids:
-            ids.append(i)
-    return ids
+    return active_ppi.poisson_draw(u, sizes, config.N_AUDIT - int(in_f.sum()), ~in_f)
 
 
 def draw_key(pairs: pd.DataFrame) -> pd.DataFrame:
-    """Draw Parts F and A from H50 and return the key, one row per drawn pair with its random order, by sheet id."""
-    h50 = pairs[pairs.part == audit_dpo.config.H50].reset_index(drop=True)
+    """Draw Parts F and A from H50 and return the key: one row per pair, with a random id and a random A/B order."""
+    h50 = pairs[pairs.slice == H50].reset_index(drop=True)
     in_f, pi_f = draw_flip_check(h50)
     in_a, pi_a = draw_active(h50, in_f)
     drawn = in_f | in_a
     rows = h50[drawn].reset_index(drop=True)
     key = pd.DataFrame(
         {
-            "id": sheet_ids(len(rows)),
+            "id": [f"x{i:06d}" for i in secrets.SystemRandom().sample(range(10**6), len(rows))],
             "item_key": rows.item_key,
             "part": np.where(in_f[drawn], "F", "A"),
             "pi": (1 - (1 - pi_f) * (1 - pi_a))[drawn],
-            "f": rows.f.astype(float),
-            "tie": rows.tie.astype(int),
+            "f": rows.f,
+            "tie": rows.tie,
             "order": [secrets.choice(config.ORDERS) for _ in range(len(rows))],
         }
     )
     return key.sort_values("id").reset_index(drop=True)
 
 
-def sheet_csv(key: pd.DataFrame, texts: panel.Texts) -> str:
-    """Return the blinded sheet as CSV text, each pair in its order from the key."""
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow(SHEET_COLUMNS)
-    for item_key, sheet_id, order in zip(key.item_key, key.id, key.order, strict=True):
-        instruction, chosen, rejected = texts[item_key]
-        a, b = (chosen, rejected) if order == config.CHOSEN_FIRST else (rejected, chosen)
-        w.writerow([sheet_id, instruction, a, b, ""])
-    return buf.getvalue()
-
-
-def write_audit(audit_dir: Path, key: pd.DataFrame, texts: panel.Texts) -> None:
-    """Write one copy of the sheet per author and the key into a new folder, then move it to ``audit_dir``."""
-    audit_dir.parent.mkdir(parents=True, exist_ok=True)
-    tmp = audit_dir.parent / f".{audit_dir.name}-{secrets.token_hex(4)}"
-    tmp.mkdir()
-    try:
-        sheet = sheet_csv(key, texts)
-        sheets = {tmp / "sheets" / f"{a}.csv": sheet for a in config.AUTHORS}
-        results.write(sheets | {tmp / "key" / "key.csv": key.to_csv(index=False, lineterminator="\n")})
-        tmp.rename(audit_dir)
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        raise
-
-
-def read_audit_key(audit_dir: Path) -> pd.DataFrame:
-    """Return the audit key: each pair's sheet id, item_key, part, inclusion probability, f, tie and order."""
-    return pd.read_csv(audit_dir / "key" / "key.csv", dtype={"id": str, "item_key": str, "part": str})
-
-
-def read_author_labels(path: Path, ids: Sequence[str]) -> dict[str, str]:
-    """Return an author's label by sheet id; raise ValueError unless every sheet id has exactly one A or B."""
-    if not path.exists():
-        raise ValueError(f"{path} is not back yet: every author's labels are needed")
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
-    if Counter(r.get("id") for r in rows) != Counter(ids):
-        raise ValueError(f"{path}: the ids differ from the sheet's (a row is missing, extra or repeated)")
-    labels = {r["id"]: r.get("label") or "" for r in rows}
-    bad = sorted(i for i, v in labels.items() if v not in LABELS)
-    if bad:
-        raise ValueError(f"{path}: {len(bad)} rows need a label of exactly A or B (ids {bad[:5]})")
-    return labels
-
-
-def read_labelled_audit(audit_dir: Path) -> tuple[pd.DataFrame, Labels]:
-    """Return the key and every author's labels once each filled sheet is in labels/; else raise ValueError."""
-    key_file = audit_dir / "key" / "key.csv"
-    if not key_file.exists():
-        raise ValueError(f"the audit labels are not back yet: {key_file} not found, so draw the audit first")
-    key = read_audit_key(audit_dir)
-    ids = key.id.tolist()
-    return key, {a: read_author_labels(audit_dir / "labels" / f"{a}.csv", ids) for a in config.AUTHORS}
+def label_rows(key: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
+    """Return the rows every author labels: the id, the instruction, the two answers in the key's order, no label."""
+    p = items.set_index("item_key").loc[key.item_key]
+    a_is_chosen = (key.order == config.CHOSEN_FIRST).to_numpy()
+    chosen, rejected = p.chosen_text.to_numpy(), p.rejected_text.to_numpy()
+    return pd.DataFrame(
+        {
+            "id": key.id,
+            "instruction": p.instruction.to_numpy(),
+            "response_A": np.where(a_is_chosen, chosen, rejected),
+            "response_B": np.where(a_is_chosen, rejected, chosen),
+            "label": "",
+        }
+    )
 
 
 def main() -> None:
-    """Draw the audit from runs/panel/ into runs/audit/; no panel result is printed."""
-    try:
-        if config.AUDIT_DIR.exists():
-            raise ValueError(f"{config.AUDIT_DIR} exists: an audit is drawn once")
-        items = panel.panel_pairs(ultrafeedback.load_ranked_pairs())
-        pairs = panel.pair_table(items, panel.complete_codes(config.PANEL_DIR, items))
-        write_audit(config.AUDIT_DIR, draw_key(pairs), panel.texts_of(items))
-    except ValueError as e:
-        sys.exit(f"audit: {e}")
-    print(
-        f"audit: the sheets are in {config.AUDIT_DIR}/sheets/; label them as experiment_01_judge_panel/README.md says"
-    )
-    print(f"audit: nobody opens {config.AUDIT_DIR}/key/ before all three sheets are labelled")
+    """Draw the audit and write the label files and the key, unless the label files already have rows."""
+    if not score.read_labels().empty:
+        sys.exit("audit: the label files already have rows, so the audit was drawn; it is drawn once")
+    items = panel.panel_pairs()
+    jobs = score.job_table(items)
+    if not jobs.status.isin(["ok", "rejected"]).all():
+        sys.exit("audit: the panel run is not complete; run panel.py again first (the audit is drawn once)")
+    key = draw_key(score.pair_table(items, jobs))
+    sheet = label_rows(key, items).to_csv(index=False, lineterminator="\n")
+    for author in config.AUTHORS:
+        (config.LABELS / f"{author}.csv").write_bytes(sheet.encode("utf-8"))
+    key.to_csv(config.LABELS / "key.csv", index=False, lineterminator="\n")
+    print(f"audit: {len(key)} pairs drawn from the complete panel run")
+    print(f"audit: each author labels labels/<name>.csv; nobody opens {config.LABELS / 'key.csv'} until all are back")
 
 
 if __name__ == "__main__":

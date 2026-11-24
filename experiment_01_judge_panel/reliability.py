@@ -1,7 +1,5 @@
 """Inter-rater reliability: Fleiss' kappa, Krippendorff's alpha, Gwet's AC1, Cohen's kappa and bootstrap intervals."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Hashable, Sequence
 

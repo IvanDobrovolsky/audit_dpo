@@ -37,7 +37,7 @@ at [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-sub
 - `build_subsets.py` builds the table, stops if it differs from the published table in any byte, and writes its
   summary, `results/length_subsets.json`.
 - `publish_subsets.py` builds the table, uploads it with its dataset card (token from `/etc/secrets/hf`), and prints
-  the commit id and the `INPUTS` entry to paste into `audit_dpo/config.py`.
+  the commit id to set as `INPUTS["length_subsets"]["revision"]` in `audit_dpo/config.py`.
 
 ```bash
 nice .venv/bin/python -B -m experiment_03_length_vs_hardness.build_subsets
@@ -46,9 +46,9 @@ nice .venv/bin/python -B -m experiment_03_length_vs_hardness.publish_subsets  # 
 
 ## Reproduce
 
-`make reproduce` runs `reproduce.py`. It recomputes both files in `results/` and the training table in memory and
-compares them byte for byte with the files on disk and the published table. It prints `[same]`, `[differs]` or
-`[missing]` for each and exits 1 unless all are the same. It writes nothing.
+`make reproduce` runs `reproduce.py`. It recomputes both files in `results/` and the training table in memory,
+compares them byte for byte with the files on disk and the published table, and exits 1 unless all match. It writes
+nothing and needs no token.
 
 ## Open questions for the team
 

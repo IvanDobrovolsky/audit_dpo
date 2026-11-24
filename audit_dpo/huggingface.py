@@ -1,73 +1,36 @@
-"""Hugging Face datasets: download a pinned file, and publish a file under the team's organization."""
+"""Download every pinned input into data/ (make data, no token), and publish files under the team's Hugging Face org."""
 
-from __future__ import annotations
-
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 
-from huggingface_hub import HfApi
+from huggingface_hub import CommitOperationAdd, HfApi
 
 from . import config
 
-DATASET = "dataset"
-CARD = "README.md"
 
-
-def download(pin: Mapping[str, str], api: Callable[..., HfApi] = HfApi) -> Path:
-    """Download a pinned dataset file into ``config.pin_dir(pin)`` at its pinned revision, unless it is there."""
-    local_dir = config.pin_dir(pin)
-    dest = local_dir / pin["file"]
-    if dest.exists():
-        return dest
-    api().hf_hub_download(pin["repo"], pin["file"], repo_type=DATASET, revision=pin["revision"], local_dir=local_dir)
-    return dest
-
-
-def read_token() -> str:
-    """Return the Hugging Face token from ``config.HF_TOKEN_FILE``; it is never printed or written."""
-    path = Path(config.HF_TOKEN_FILE)
-    token = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
-    if not token:
-        raise SystemExit(f"no Hugging Face token: provide {config.HF_TOKEN_FILE}")
-    return token
-
-
-def current_card(hub: HfApi, repo_id: str) -> str | None:
-    """Return the text of the dataset's README.md, or None if it has none."""
-    if not hub.file_exists(repo_id, CARD, repo_type=DATASET):
-        return None
-    return Path(hub.hf_hub_download(repo_id, CARD, repo_type=DATASET)).read_text(encoding="utf-8")
-
-
-def upload(repo: str, local_file: Path, path_in_repo: str, card: str, api: Callable[..., HfApi] = HfApi) -> str:
-    """Upload a file to the public dataset ``HF_ORG/repo``, creating it and its card as needed; return the commit id."""
-    hub = api(token=read_token())
-    repo_id = f"{config.HF_ORG}/{repo}"
-    hub.create_repo(repo_id, repo_type=DATASET, private=False, exist_ok=True)
-    if current_card(hub, repo_id) != card:
-        hub.upload_file(
-            path_or_fileobj=card.encode("utf-8"),
-            path_in_repo=CARD,
-            repo_id=repo_id,
-            repo_type=DATASET,
-            commit_message="Write the dataset card",
+def download(pin: Mapping[str, str]) -> Path:
+    """Download a pinned dataset file into ``config.pin_dir(pin)`` unless it is already there; return its path."""
+    path = config.pin_dir(pin) / pin["file"]
+    if not path.exists():
+        HfApi().hf_hub_download(
+            pin["repo"], pin["file"], repo_type="dataset", revision=pin["revision"], local_dir=config.pin_dir(pin)
         )
-    commit = hub.upload_file(
-        path_or_fileobj=str(local_file),
-        path_in_repo=path_in_repo,
-        repo_id=repo_id,
-        repo_type=DATASET,
-        commit_message=f"Upload {path_in_repo}",
-    )
-    return commit.oid
+    return path
+
+
+def upload(repo: str, files: Mapping[str, str]) -> str:
+    """Upload texts ``{path in repo: text}`` in one commit to the public dataset HF_ORG/repo; return the commit id."""
+    hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())
+    repo_id = f"{config.HF_ORG}/{repo}"
+    hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
+    added = [CommitOperationAdd(path, text.encode("utf-8")) for path, text in files.items()]
+    return hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
 
 
 def main() -> None:
-    """Download every input pinned in ``config.INPUTS`` into ``data/`` (``make data``)."""
+    """Download every input pinned in ``config.INPUTS``."""
     for name, pin in config.INPUTS.items():
-        present = config.input_path(name).exists()
-        download(pin)
-        print(f"[ok] {name}: {'already present' if present else 'downloaded'}")
+        print(f"[ok] {name}: {download(pin).relative_to(config.REPO_ROOT)}")
 
 
 if __name__ == "__main__":

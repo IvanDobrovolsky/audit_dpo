@@ -10,37 +10,21 @@ from conftest import needs_data
 
 import audit_dpo.config
 from audit_dpo import ultrafeedback
-from experiment_03_length_vs_hardness import config, subsets
+from experiment_03_length_vs_hardness import build_subsets, config, subsets
 
-SUMMARY = config.RESULTS / "length_subsets.json"
-
-SEED = "test-seed"
-CELLS = ["len_group", "longer", "regime"]
+IN_COLUMNS = [f"in_{arm}" for arm in subsets.ARMS]
 
 
-def _h(purpose, key, seed=SEED):
+def h(purpose, key):
     """The sampling hash sha256(seed|purpose|key), written out instead of calling sampling.hash_hex."""
-    return hashlib.sha256(f"{seed}|{purpose}|{key}".encode()).hexdigest()
+    return hashlib.sha256(f"{audit_dpo.config.SEED}|{purpose}|{key}".encode()).hexdigest()
 
 
-def _cfg(n, **over):
-    return {
-        "version": 1,
-        "seed": SEED,
-        "size": n - n // 2,
-        "n_groups": 10,
-        "len50_cells": CELLS,
-        "draw": 0,
-        "purposes": {"rand50": "rand50", "len50": "len50"},
-        **over,
-    }
-
-
-def _fake(n=201, rng_seed=0):
-    """Fake ranked pairs like ``ultrafeedback.rank_pairs``': unique ranks, H50 = the hardest n // 2, many equal totals."""
-    rng = np.random.default_rng(rng_seed)
+def fake_pairs(n=201, seed=0):
+    """Fake ranked pairs: unique ranks, H50 = the hardest n // 2, many equal totals, and a regime per pair."""
+    rng = np.random.default_rng(seed)
     rank = rng.permutation(n)
-    pairs = pd.DataFrame(
+    return pd.DataFrame(
         {
             "prompt_id": [f"p{i:04d}" for i in rng.permutation(n)],
             "uf_row": np.arange(n),
@@ -49,314 +33,172 @@ def _fake(n=201, rng_seed=0):
             "lr": rng.integers(0, 60, n),
             "tie": rng.random(n) < 0.2,
             "in_h50": rank >= n - n // 2,
+            "regime": np.where(rng.random(n) < 0.4, "task", "chat"),
         }
     )
-    regime = pd.Series(np.where(rng.random(n) < 0.4, "task", "chat"))
-    return pairs, regime
 
 
-def _len50_reference(cells, in_easy50, key, purpose):
+def len50_reference(cells, in_easy50, key):
     """Per cell: sort the cell's keys by hash and take as many as Easy-50 has in the cell."""
     picked = set()
     for _, cell in cells.groupby(list(cells.columns)):
         quota = int(in_easy50.loc[cell.index].sum())
-        picked |= set(sorted(key.loc[cell.index], key=lambda k: _h(purpose, k))[:quota])
+        picked |= set(sorted(key.loc[cell.index], key=lambda k: h("len50", k))[:quota])
     return key.isin(picked)
-
-
-def _first(mask):
-    return mask[mask].index[0]
 
 
 @pytest.fixture(scope="module")
 def fake_table():
-    pairs, regime = _fake()
-    return subsets.build(pairs, regime, _cfg(len(pairs)))
+    return subsets.table(fake_pairs())
 
 
 # ----------------------------------------------------------------------------------------------- the pieces
 
 
-def test_purpose_and_keys():
-    cfg = _cfg(10)
-    assert subsets.purpose("rand50", cfg) == "rand50"
-    assert subsets.purpose("len50", {**cfg, "draw": 2}) == "len50-d2"
-    with pytest.raises(ValueError):
-        subsets.purpose("rand50", {**cfg, "draw": -1})
-    assert subsets.keys(pd.Series(["a", "b"])).tolist() == ["uf:a", "uf:b"]
+def test_purpose_is_the_name_unless_redrawn(monkeypatch):
+    assert subsets.purpose("rand50") == "rand50"
+    monkeypatch.setattr(config, "DRAW", 2)
+    assert subsets.purpose("len50") == "len50-d2"
 
 
-def test_length_groups_sort_by_total_then_prompt_id():
+def test_length_groups_sort_by_total_then_prompt_id(monkeypatch):
     # sorted: (1,a) (2,c) (3,b) (3,d) (3,f) (4,e) (5,g); position i -> group (3 * i) // 7 = 0 0 0 1 1 2 2
-    idx = [70, 10, 30, 40, 50, 20, 60]
-    total = pd.Series([5, 1, 3, 3, 3, 2, 4], index=idx)
-    pid = pd.Series(["g", "a", "d", "b", "f", "c", "e"], index=idx)
-    g = subsets.length_groups(total, pid, 3)
-    assert g.index.tolist() == idx
-    assert g.tolist() == [2, 0, 1, 0, 1, 0, 2]  # the three pairs with total 3 are split at the edge by prompt_id
-    rev = subsets.length_groups(total[::-1], pid[::-1], 3)
-    assert rev.sort_index().equals(g.sort_index())  # input order does not matter
+    monkeypatch.setattr(config, "N_GROUPS", 3)
+    t = pd.DataFrame({"total": [5, 1, 3, 3, 3, 2, 4], "prompt_id": list("gadbfce")}, index=[70, 10, 30, 40, 50, 20, 60])
+    groups = subsets.length_groups(t)
+    assert groups.index.tolist() == t.index.tolist()
+    assert groups.tolist() == [2, 0, 1, 0, 1, 0, 2]  # the three pairs with total 3 are split at the edge by prompt_id
 
 
 def test_length_groups_have_equal_counts():
     n = 60679
-    g = subsets.length_groups(pd.Series(np.zeros(n, dtype=np.int64)), pd.Series([f"p{i:05d}" for i in range(n)]), 10)
-    assert np.bincount(g).tolist() == [6068] * 9 + [6067]
+    t = pd.DataFrame({"total": np.zeros(n, dtype=np.int64), "prompt_id": [f"p{i:05d}" for i in range(n)]})
+    assert np.bincount(subsets.length_groups(t)).tolist() == [6068] * 9 + [6067]
 
 
-def test_length_groups_refuse_bad_input():
-    for n_groups in (0, 3):
-        with pytest.raises(ValueError):
-            subsets.length_groups(pd.Series([1, 2]), pd.Series(["a", "b"]), n_groups)
-
-
-def test_longer():
-    idx = [5, 6, 7, 8]
-    out = subsets.longer(pd.Series([3, 1, 2, 0], index=idx), pd.Series([1, 3, 2, 0], index=idx))
-    assert out.tolist() == ["chosen", "rejected", "equal", "equal"] and out.index.tolist() == idx
-
-
-def test_rand50_is_the_hash_order_prefix():
-    key = pd.Series([f"uf:p{i:03d}" for i in range(100)], index=range(100, 200))
-    expected = set(sorted(key, key=lambda k: _h("rand50", k))[:30])
-    got = subsets.rand50(key, 30, "rand50", SEED)
-    assert got.index.equals(key.index) and int(got.sum()) == 30 and set(key[got]) == expected
-    rev = key[::-1]
-    assert set(rev[subsets.rand50(rev, 30, "rand50", SEED)]) == expected  # input order does not matter
-    assert set(key[subsets.rand50(key, 30, "rand50-d1", SEED)]) != expected  # another purpose is another draw
-
-
-@pytest.mark.parametrize("cell_vars", [CELLS, ["len_group"], ["regime", "longer"]])
-def test_len50_takes_easy50s_count_per_cell_in_hash_order(cell_vars):
+@pytest.mark.parametrize("cells", [["len_group", "longer", "regime"], ["len_group"], ["regime", "longer"]])
+def test_len50_takes_easy50s_count_per_cell_in_hash_order(monkeypatch, cells):
+    monkeypatch.setattr(config, "LEN50_CELLS", cells)
     rng = np.random.default_rng(1)
     n = 300
-    idx = rng.permutation(n) + 1000  # a shuffled, non-default index
-    cells = pd.DataFrame(
+    t = pd.DataFrame(
         {
             "len_group": rng.integers(0, 5, n),
             "longer": rng.choice(["chosen", "rejected", "equal"], n),
             "regime": rng.choice(["chat", "task"], n),
+            "in_easy50": rng.random(n) < 0.5,
         },
-        index=idx,
-    )[cell_vars]
-    in_easy50 = pd.Series(rng.random(n) < 0.5, index=idx)
-    key = pd.Series([f"uf:p{i:03d}" for i in range(n)], index=idx)
-    got = subsets.len50(cells, in_easy50, key, "len50", SEED)
-    assert got.index.equals(key.index) and int(got.sum()) == int(in_easy50.sum())
-    assert got.tolist() == _len50_reference(cells, in_easy50, key, "len50").tolist()
+        index=rng.permutation(n) + 1000,  # a shuffled, non-default index
+    )
+    key = pd.Series([f"uf:p{i:03d}" for i in range(n)], index=t.index)
+    got = subsets.len50(t, key)
+    assert got.index.equals(t.index) and int(got.sum()) == int(t.in_easy50.sum())
+    assert got.tolist() == len50_reference(t[cells], t.in_easy50, key).tolist()
 
 
-def test_len50_hand_example():
+def test_len50_hand_example(monkeypatch):
     # cell A: 4 pairs, 2 in Easy-50 -> the 2 lowest hashes in A, Easy-50 or not; cell B: no Easy-50 pairs -> none
+    monkeypatch.setattr(config, "LEN50_CELLS", ["regime"])
     key = pd.Series([f"uf:{c}" for c in "abcdef"])
-    cells = pd.DataFrame({"regime": ["A", "A", "A", "A", "B", "B"]})
-    in_easy50 = pd.Series([True, True, False, False, False, False])
-    got = subsets.len50(cells, in_easy50, key, "len50", SEED)
-    lowest = set(sorted(key[:4], key=lambda k: _h("len50", k))[:2])
-    assert set(key[got]) == lowest
-    full = subsets.len50(cells, pd.Series([True] * 4 + [False] * 2), key, "len50", SEED)
-    assert full.tolist() == [True] * 4 + [False] * 2  # a quota never exceeds its cell
+    t = pd.DataFrame({"regime": list("AAAABB"), "in_easy50": [True, True, False, False, False, False]})
+    assert set(key[subsets.len50(t, key)]) == set(sorted(key[:4], key=lambda k: h("len50", k))[:2])
+    full = t.assign(in_easy50=[True] * 4 + [False] * 2)
+    assert subsets.len50(full, key).tolist() == [True] * 4 + [False] * 2  # a quota never exceeds its cell
 
 
 def test_easylen50_keeps_the_easiest_half_of_each_group_rounding_up():
     # group 0: ranks 5, 0, 3 -> keep ceil(3/2) = 2 (ranks 0, 3); group 1: ranks 6, 1, 2, 4 -> keep 2 (ranks 1, 2)
-    idx = [9, 8, 7, 6, 5, 4, 3]
-    g = pd.Series([0, 0, 0, 1, 1, 1, 1], index=idx)
-    out = subsets.easylen50(g, pd.Series([5, 0, 3, 6, 1, 2, 4], index=idx))
-    assert out.index.tolist() == idx
-    assert out.tolist() == [False, True, True, False, True, True, False]
+    t = pd.DataFrame({"len_group": [0, 0, 0, 1, 1, 1, 1], "rank": [5, 0, 3, 6, 1, 2, 4]}, index=[9, 8, 7, 6, 5, 4, 3])
+    kept = subsets.easylen50(t)
+    assert kept.index.tolist() == t.index.tolist()
+    assert kept.tolist() == [False, True, True, False, True, True, False]
 
 
 # ----------------------------------------------------------------------------------------------- the whole table
 
 
-def test_build_on_fake_pairs(fake_table):
-    pairs, regime = _fake()
-    n, cfg = len(pairs), _cfg(len(pairs))
-    t = fake_table
-    checks = subsets.check(t, cfg, n_pairs=n, h50=n // 2)
-    assert checks["length_group_sizes"] == [21] + [20] * 9  # one odd group, as in the real pairs (6,067)
-    assert list(t.columns) == subsets.TABLE_COLUMNS
+def test_table_on_fake_pairs(fake_table):
+    pairs = fake_pairs()
+    t, n, size = fake_table, len(pairs), len(pairs) - len(pairs) // 2
+    assert list(t.columns) == subsets.COLUMNS
     assert t.prompt_id.tolist() == sorted(pairs.prompt_id)  # sorted by prompt_id, not by difficulty
-    for col in ["tie", *[f"in_{a}" for a in subsets.ARMS]]:
-        assert t[col].dtype == np.int64 and set(t[col]) <= {0, 1}
+    for column in ["tie", *IN_COLUMNS]:
+        assert t[column].dtype == np.int64 and set(t[column]) <= {0, 1}
 
     # every row still belongs to its own pair
-    m = t.merge(pairs.assign(regime=regime), on="prompt_id", suffixes=("", "_pair"))
-    for col in ["uf_row", "rank", "lc", "lr", "regime"]:
-        assert (m[col] == m[f"{col}_pair"]).all(), col
+    m = t.merge(pairs, on="prompt_id", suffixes=("", "_pair"))
+    for column in ["uf_row", "rank", "lc", "lr", "regime"]:
+        assert (m[column] == m[f"{column}_pair"]).all(), column
     assert (m.tie == m.tie_pair.astype(int)).all() and (m.total == m.lc + m.lr).all()
     assert (m.in_easy50 == (~m.in_h50).astype(int)).all()
-    sign = np.sign(m.lc - m.lr).map({1: "chosen", -1: "rejected", 0: "equal"})
-    assert (m.longer == sign).all()
+    assert (m.longer == np.sign(m.lc - m.lr).map({1: "chosen", -1: "rejected", 0: "equal"})).all()
 
     # each subset against the separate versions above
-    size = cfg["size"]
-    ordered = t.sort_values(["total", "prompt_id"])
-    assert (ordered.len_group.to_numpy() == (10 * np.arange(n)) // n).all()
+    assert (t.sort_values(["total", "prompt_id"]).len_group.to_numpy() == (10 * np.arange(n)) // n).all()
     key = "uf:" + t.prompt_id
-    assert set(key[t.in_rand50 == 1]) == set(sorted(key, key=lambda k: _h("rand50", k))[:size])
-    assert (t.in_len50 == _len50_reference(t[CELLS], t.in_easy50 == 1, key, "len50").astype(int)).all()
-    for _, grp in t.groupby("len_group"):
-        keep = set(grp.nsmallest((len(grp) + 1) // 2, "rank").prompt_id)
-        assert set(grp.prompt_id[grp.in_easylen50 == 1]) == keep
-    assert all(int(t[f"in_{a}"].sum()) == size for a in subsets.ARMS)
+    assert set(key[t.in_rand50 == 1]) == set(sorted(key, key=lambda k: h("rand50", k))[:size])
+    assert (t.in_len50 == len50_reference(t[config.LEN50_CELLS], t.in_easy50 == 1, key).astype(int)).all()
+    for _, group in t.groupby("len_group"):
+        easiest = group.nsmallest((len(group) + 1) // 2, "rank").prompt_id
+        assert set(group.prompt_id[group.in_easylen50 == 1]) == set(easiest)
+    assert [int(t[column].sum()) for column in IN_COLUMNS] == [size] * 4
 
 
-def test_build_does_not_depend_on_row_order(fake_table):
-    pairs, regime = _fake()
-    perm = np.random.default_rng(2).permutation(len(pairs))
-    shuffled = subsets.build(pairs.iloc[perm], regime.iloc[perm], _cfg(len(pairs)))
-    pd.testing.assert_frame_equal(shuffled, fake_table)
+def test_table_does_not_depend_on_row_order(fake_table):
+    pairs = fake_pairs()
+    shuffled = pairs.iloc[np.random.default_rng(2).permutation(len(pairs))]
+    pd.testing.assert_frame_equal(subsets.table(shuffled), fake_table)
 
 
-def test_switches_length_only_cells_and_redraw(fake_table):
-    pairs, regime = _fake()
-    n = len(pairs)
-    length_only = _cfg(n, len50_cells=["len_group"])
-    t = subsets.build(pairs, regime, length_only)
-    subsets.check(t, length_only, n_pairs=n, h50=n // 2)
-    redraw = _cfg(n, draw=1)
-    t1 = subsets.build(pairs, regime, redraw)
-    subsets.check(t1, redraw, n_pairs=n, h50=n // 2)
-    for col in ["in_easy50", "in_easylen50"]:
-        assert t1[col].equals(fake_table[col])  # no randomness in these two
-    for col in ["in_rand50", "in_len50"]:
-        assert not t1[col].equals(fake_table[col])
+def test_a_redraw_changes_only_the_random_subsets(monkeypatch, fake_table):
+    monkeypatch.setattr(config, "DRAW", 1)
+    redrawn = subsets.table(fake_pairs())
+    for column in ["in_easy50", "in_easylen50"]:
+        assert redrawn[column].equals(fake_table[column])
+    for column in ["in_rand50", "in_len50"]:
+        assert not redrawn[column].equals(fake_table[column]) and redrawn[column].sum() == fake_table[column].sum()
 
 
-def test_build_refuses_bad_settings():
-    pairs, regime = _fake(40)
-    for cells in ([], ["foo"], ["regime", "regime"]):
-        with pytest.raises(ValueError, match="len50_cells"):
-            subsets.build(pairs, regime, _cfg(40, len50_cells=cells))
+def test_length_only_cells(monkeypatch):
+    monkeypatch.setattr(config, "LEN50_CELLS", ["len_group"])
+    t = subsets.table(fake_pairs())
+    key = "uf:" + t.prompt_id
+    assert (t.in_len50 == len50_reference(t[["len_group"]], t.in_easy50 == 1, key).astype(int)).all()
 
 
-# ----------------------------------------------------------------------------------------------- a broken table
+def test_layout_and_balance_describe_the_table(fake_table):
+    t, cells = fake_table, config.LEN50_CELLS
+    layout = subsets.layout(t)
+    assert layout["n_frame"] == 201 and layout["size"] == 101
+    assert layout["length_group_sizes"] == [21] + [20] * 9  # one odd group, as in the real pairs (6,067)
+    lows, highs = layout["length_group_total_min"], layout["length_group_total_max"]
+    assert all(high <= low for high, low in zip(highs[:-1], lows[1:], strict=True))  # groups do not overlap
+    n_cells = len(t[cells].drop_duplicates())
+    zero_quota = n_cells - len(t[t.in_easy50 == 1][cells].drop_duplicates())
+    assert layout["len50_cells"] == {"variables": cells, "n_cells_nonempty": n_cells, "n_cells_zero_quota": zero_quota}
 
-
-def _swap(t, col, take_out, put_in):
-    """Move one pair out of an arm and another one in, so the arm keeps its size."""
-    t.loc[[_first(take_out), _first(put_in)], col] = [0, 1]
-
-
-def _drop_one(t):
-    t.loc[_first(t.in_rand50 == 1), "in_rand50"] = 0
-
-
-def _duplicate_prompt_id(t):
-    t.loc[1, "prompt_id"] = t.prompt_id[0]
-
-
-def _swap_easy50(t):
-    _swap(t, "in_easy50", t.in_easy50 == 1, t.in_easy50 == 0)
-
-
-def _overlap_groups(t):
-    i, j = t[t.len_group == 0].total.idxmin(), t[t.len_group == 9].total.idxmax()
-    t.loc[[i, j], "len_group"] = [9, 0]
-
-
-def _swap_rand50(t):
-    _swap(t, "in_rand50", t.in_rand50 == 1, t.in_rand50 == 0)
-
-
-def _len50_across_cells(t):
-    out = _first(t.in_len50 == 1)
-    _swap(
-        t,
-        "in_len50",
-        pd.Series(t.index == out, index=t.index),
-        (t.in_len50 == 0) & (t.len_group != t.len_group[out]),
-    )
-
-
-def _len50_within_a_cell(t):
-    for _, g in t.groupby(CELLS):
-        if 0 < g.in_len50.sum() < len(g):
-            return _swap(t, "in_len50", g.in_len50 == 1, g.in_len50 == 0)
-    raise RuntimeError("no cell to break")
-
-
-def _easylen50_across_groups(t):
-    _swap(t, "in_easylen50", (t.in_easylen50 == 1) & (t.len_group == 0), (t.in_easylen50 == 0) & (t.len_group == 1))
-
-
-def _easylen50_within_a_group(t):
-    g = t[t.len_group == 0]
-    _swap(t, "in_easylen50", g.in_easylen50 == 1, g.in_easylen50 == 0)
-
-
-BREAKS = [
-    (_drop_one, "rand50 has"),
-    (_duplicate_prompt_id, "not unique"),
-    (_swap_easy50, "Easy-50 is not"),
-    (_overlap_groups, "overlap"),
-    (_swap_rand50, "Rand-50 is not"),
-    (_len50_across_cells, "cell counts"),
-    (_len50_within_a_cell, "skipped pair comes before"),
-    (_easylen50_across_groups, "expected ceil"),
-    (_easylen50_within_a_group, "harder pair was kept"),
-]
-
-
-@pytest.mark.parametrize(("breaker", "message"), BREAKS, ids=[b.__name__.strip("_") for b, _ in BREAKS])
-def test_check_catches_a_broken_table(fake_table, breaker, message):
-    t = fake_table.copy()
-    breaker(t)
-    with pytest.raises(AssertionError, match=message):
-        subsets.check(t, _cfg(201), n_pairs=201, h50=100)
-
-
-def test_check_catches_wrong_pair_count(fake_table):
-    with pytest.raises(AssertionError, match="table has 201 rows, expected 202"):
-        subsets.check(fake_table, _cfg(201), n_pairs=202, h50=100)
-
-
-def test_check_stops_when_rounding_up_overshoots():
-    """Easy-Len-50 rounds up in each group, so it has exactly ``size`` pairs only if one group is odd (N odd).
-
-    The real pairs have one odd group (6,067). With 203 fake pairs, three of the ten groups are odd and the arm would
-    get 103 pairs instead of 102: the build must stop, not hand out a subset of the wrong size.
-    """
-    pairs, regime = _fake(203)
-    t = subsets.build(pairs, regime, _cfg(203))
-    with pytest.raises(AssertionError, match="easylen50 has 103 pairs, expected 102"):
-        subsets.check(t, _cfg(203), n_pairs=203, h50=101)
+    arms = subsets.balance(t)
+    assert list(arms) == subsets.ARMS and json.loads(json.dumps(arms)) == arms
+    for arm, numbers in arms.items():
+        assert numbers["n"] == sum(numbers["per_length_group"]) == 101
+        assert all(arms[other]["overlap"][arm] == shared for other, shared in numbers["overlap"].items())
+    assert arms["easy50"]["ks_total_vs_easy50"] == 0.0
+    assert arms["len50"]["per_length_group"] == arms["easy50"]["per_length_group"]
 
 
 # ----------------------------------------------------------------------------------------------- the real data
 
-V1_SETTINGS = {
-    "version": 1,
-    "seed": "dpo-margin-audit|phase0|v1",
-    "size": 30340,
-    "n_groups": 10,
-    "len50_cells": CELLS,
-    "draw": 0,
-    "purposes": {"rand50": "rand50", "len50": "len50"},
-}
-
 
 def test_settings_are_v1():
-    cfg = subsets.settings()
-    assert cfg == V1_SETTINGS, "length_subsets settings changed: rebuild, then update the pins in this file"
-    assert cfg["size"] == audit_dpo.config.PAIR_COUNTS["n_pairs"] - audit_dpo.config.PAIR_COUNTS["h50"]
+    settings = (config.N_GROUPS, config.LEN50_CELLS, config.DRAW)
+    assert settings == (10, ["len_group", "longer", "regime"], 0), "rebuild and republish the table, then update this"
 
 
 @needs_data
-def test_real_subsets_match_the_recorded_build(ranked, raw_sources):
-    """Rebuild the real subsets; compare them with the summary and, once it is downloaded, the published table."""
-    cfg = subsets.settings()
-    t = subsets.build(ranked, ultrafeedback.regime(raw_sources), cfg)
-    checks = subsets.check(
-        t, cfg, n_pairs=audit_dpo.config.PAIR_COUNTS["n_pairs"], h50=audit_dpo.config.PAIR_COUNTS["h50"]
-    )
-    assert checks["length_group_sizes"] == [6068] * 9 + [6067]
-    if audit_dpo.config.input_path("length_subsets").exists():
-        published = audit_dpo.config.input_path("length_subsets").read_bytes()
-        assert t.to_csv(index=False, lineterminator="\n").encode("utf-8") == published
-
+def test_real_subsets_match_the_published_table_and_the_summary(ranked, raw_sources):
+    t = subsets.table(ranked.assign(regime=ultrafeedback.regime(raw_sources)))
+    published = audit_dpo.config.input_path("length_subsets").read_bytes()
+    assert t.to_csv(index=False, lineterminator="\n").encode("utf-8") == published
     arms = subsets.balance(t)
     assert arms["easy50"]["overlap"] == {"rand50": 15075, "len50": 16873, "easylen50": 26951}
     assert arms["rand50"]["overlap"] == {"easy50": 15075, "len50": 15270, "easylen50": 15093}
@@ -364,4 +206,5 @@ def test_real_subsets_match_the_recorded_build(ranked, raw_sources):
     easy_groups = [1306, 2047, 2558, 2836, 3073, 3384, 3659, 3741, 3854, 3882]
     assert arms["easy50"]["per_length_group"] == arms["len50"]["per_length_group"] == easy_groups
     assert arms["easylen50"]["per_length_group"] == [3034] * 10
-    assert json.loads(SUMMARY.read_text(encoding="utf-8"))["arms"] == json.loads(json.dumps(arms))
+    summary = json.loads(build_subsets.SUMMARY.read_text(encoding="utf-8"))
+    assert summary["arms"] == arms and summary["checks_passed"] == subsets.layout(t)

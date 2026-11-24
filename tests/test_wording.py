@@ -1,14 +1,13 @@
-"""Tests of wording.py on a synthetic panel run and audit, with a fake judge; conftest.py blocks the network."""
+"""Tests of wording.py on a fake panel run and audit: the rewordings are sent, logged under their names and scored."""
 
 import json
-import re
 
 import numpy as np
 import pytest
-from test_audit import H50_PLAN, fill, make_panel, verdict
-from test_panel import KEY, fake_judge, judge_reply, letter, slot
+from test_audit import fill
+from test_panel import fake_judges, make_pairs, reply
 
-from experiment_01_judge_panel import audit, config, openrouter, panel, wording
+from experiment_01_judge_panel import audit, config, panel, wording
 
 REWORDINGS = {
     "plain": "Instruction:\n{{INSTRUCTION}}\n\n<response_A>\n{{RESPONSE_A}}\n</response_A>\n\n<response_B>\n"
@@ -18,79 +17,45 @@ REWORDINGS = {
 }
 
 
-def judge_by_kind(posts):
-    """Return a transport that answers as the synthetic panel run did; under "slot", Claude always answers A."""
-
-    def serve(judge, body):
-        user = body["messages"][0]["content"]
-        i = int(re.search(r"question (\d+)", user).group(1))
-        order = config.ORDERS[0 if "chosen answer" in slot(user, "A") else 1]
-        code = verdict(H50_PLAN[i - 10], judge, order)
-        text = "I cannot tell." if code == "X" else letter(code, order)
-        return judge_reply(judge, "A" if judge == "claude" and "The better response" in user else text, 1e-6)
-
-    return fake_judge(posts, serve)
-
-
 @pytest.fixture
-def posts(runs, monkeypatch):
-    """Draw a small audit from a synthetic panel run, with the rewordings set and the judges faked; return the posts."""
-    for name, value in (("REWORDINGS", REWORDINGS), ("N_FLIP_CHECK", 10), ("N_ACTIVE", 10), ("MAX_WAIT_S", 0)):
+def posts(exp1, monkeypatch):
+    """Run the fake panel and draw a 10-pair audit; then fake judges where Claude always answers A under "slot"."""
+    for name, value in (("REWORDINGS", REWORDINGS), ("N_FLIP_CHECK", 4), ("N_AUDIT", 10)):
         monkeypatch.setattr(config, name, value)
-    runs.append(make_panel(config.PANEL_DIR))
+    exp1.append(make_pairs())
+    fake_judges(monkeypatch)
+    panel.main()
     audit.main()
-    sent = []
-    monkeypatch.setattr(openrouter, "read_api_key", lambda: KEY)
-    monkeypatch.setattr(openrouter, "http_transport", lambda key: judge_by_kind(sent))
-    return sent
+    return fake_judges(monkeypatch, lambda j, user: reply(j, "A") if j == "claude" and "The better" in user else None)
 
 
-def test_refuses_with_fewer_than_two_rewordings(posts, monkeypatch):
+def test_refuses_without_two_rewordings_and_waits_for_every_label(posts, monkeypatch):
+    with pytest.raises(SystemExit, match="labels/ is not complete"):
+        wording.main()
     monkeypatch.setattr(config, "REWORDINGS", {"plain": REWORDINGS["plain"]})
-    with pytest.raises(SystemExit, match="fewer"):
+    with pytest.raises(SystemExit, match="needs the two rewordings"):
         wording.main()
-    assert not config.WORDING_DIR.exists() and not posts
+    assert posts == []
 
 
-def test_waits_for_every_label(posts):
-    with pytest.raises(SystemExit, match="not back yet"):
-        wording.main()
-    fill(config.AUDIT_DIR, pick=lambda a, item_key, order: "a")
-    with pytest.raises(SystemExit, match="exactly A or B"):
-        wording.main()
-    assert not config.WORDING_DIR.exists() and not posts
-
-
-def test_send_and_score(posts, capsys):
-    fill(config.AUDIT_DIR)
-    assert wording.main() == 0
-    n_pairs = len(audit.read_audit_key(config.AUDIT_DIR))
-    assert n_pairs == config.N_FLIP_CHECK + config.N_ACTIVE and len(posts) == len(set(posts)) == n_pairs * 12
-    lines = list(panel.read_lines(config.WORDING_DIR / "claude.jsonl"))
-    assert {x["prompt"] for x in lines} == set(REWORDINGS)
-    assert list(lines[0])[:4] == ["item_key", "order", "prompt", "attempt"]
-    assert "complete claude" in capsys.readouterr().out
-    report = (config.RESULTS / wording.RESULT).read_bytes()
-    s = json.loads(report)
-    assert s["pairs"] == n_pairs and s["prompts"] == ["main", *sorted(REWORDINGS)]
-    alpha = s["alpha_across_prompts"]
-    assert alpha["gemini"]["value"] == 1.0 and alpha["llama"]["value"] == 1.0 and alpha["claude"]["value"] < 1
-    agree = s["agreement_with_author_majority"]
+def test_sends_logs_and_scores_the_rewordings_and_a_rerun_sends_nothing(posts, capsys):
+    fill()
+    wording.main()
+    assert len(posts) == len({json.dumps(p) for p in posts}) == 10 * 2 * 2 * 3
+    reworded = panel.read_answers("claude").query("prompt != 'main'")
+    assert reworded.prompt.value_counts().to_dict() == {"plain": 20, "slot": 20}
+    assert "claude: 40 of 40 jobs done" in capsys.readouterr().out
+    report = json.loads((config.RESULTS / "wording.json").read_text())
+    assert report["prompts"] == ["main", "plain", "slot"] and report["pairs"] == 10
+    alpha = report["alpha_across_prompts"]
+    assert alpha["gemini"]["value"] == 1.0 and alpha["claude"]["value"] < 1
+    agree = report["agreement_with_author_majority"]
     assert agree["main"] == agree["plain"] and agree["slot"]["gemini"] == agree["main"]["gemini"]
-    assert agree["slot"]["claude"]["p"] == 0.5  # always A: one order per pair matches the majority
-    assert wording.main() == 0 and len(posts) == n_pairs * 12  # a rerun scores again and sends nothing
-    assert (config.RESULTS / wording.RESULT).read_bytes() == report
-    assert wording.compute() == {config.RESULTS / wording.RESULT: report.decode()}
-
-
-def test_stops_at_its_budget_and_continues_on_a_rerun(posts, monkeypatch):
-    fill(config.AUDIT_DIR)
-    monkeypatch.setattr(config, "WORDING_BUDGET_USD", 5e-6)
-    monkeypatch.setattr(config, "WORKERS", 1)
-    assert wording.main() == 0 and 5 <= len(posts) < 12 and not (config.RESULTS / wording.RESULT).exists()
-    monkeypatch.setattr(config, "WORDING_BUDGET_USD", 1)
-    assert wording.main() == 0 and len(posts) == len(set(posts)) == 20 * 12
-    assert (config.RESULTS / wording.RESULT).exists()
+    assert agree["slot"]["claude"]["p"] == 0.5  # always A: one order of each pair matches the majority
+    written = (config.RESULTS / "wording.json").read_bytes()
+    wording.main()
+    assert len(posts) == 120 and (config.RESULTS / "wording.json").read_bytes() == written
+    assert wording.result_files() == {"wording.json": written.decode()}
 
 
 def test_alpha_and_agreement_by_hand():

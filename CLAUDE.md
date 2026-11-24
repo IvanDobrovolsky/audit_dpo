@@ -2,8 +2,17 @@
 
 "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization", a Stanford
 CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadline about 2027-02-01). The submitted
-pre-analysis plan (PAP) is the design. `docs/plan.md` follows it, and `docs/protocol.md` makes the judge panel
-concrete. Read `docs/plan.md` first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
+pre-analysis plan (PAP) is the design. `docs/plan.md`, the one study plan, turns it into steps with their rules; read
+it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
+
+## Layout
+
+- `audit_dpo/`: code and pins shared by the experiments.
+- `experiment_01_judge_panel/`, `experiment_02_label_swap/`, `experiment_03_length_vs_hardness/`: one folder per
+  experiment, with its `config.py`, one script per step and its tracked `results/`. Experiment 1 also tracks
+  `answers/<judge>.jsonl` (every judge answer) and `labels/` (the authors' label files and `key.csv`).
+- `tests/`; `docs/plan.md` and `docs/references.bib`.
+- `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
 ## Rules
 
@@ -11,8 +20,10 @@ concrete. Read `docs/plan.md` first. Run `uv sync`, `make check` and `make repro
   and the team's go-ahead.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
-- **Paid runs** stop at the budget in the experiment's `config.py`; set the same limit on the OpenRouter key. Every
-  raw reply is logged. Never print or log API keys.
+- **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
+  answer is logged in `answers/<judge>.jsonl`. Keys: OpenRouter from `OPENROUTER_API_KEY` or
+  `/etc/secrets/open-router` (panel and wording only), Hugging Face from `/etc/secrets/hf` (publishing only);
+  `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.
@@ -34,7 +45,7 @@ Agents must not:
   that point to a problem without rewriting it;
 - fabricate or alter data, results, quotes or citations, or present a number, quote or reference they have not
   checked;
-- change an analysis after seeing results to get a better number; the protocol is fixed before results, and any
+- change an analysis after seeing results to get a better number; `docs/plan.md` is fixed before results, and any
   deviation is reported as one;
 - drop or hide failed runs, errors or unfavourable results;
 - present others' ideas or text without attribution;
@@ -50,8 +61,11 @@ checks, review).
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules
-  (`nice .venv/bin/python -B -m experiment_01_judge_panel.panel`). No command-line flags: run folders and settings
-  live in the experiment's `config.py`.
+  (`nice .venv/bin/python -B -m experiment_01_judge_panel.panel`). No command-line arguments: settings live in the
+  experiment's `config.py`.
+- Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
+  value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
+  one line that says plainly what it does.
 - Code and pins used by more than one experiment live in `audit_dpo/`; code for one experiment stays in its folder.
   Never copy code between experiments.
 - Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
@@ -61,11 +75,15 @@ checks, review).
   pulls it.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
   (`audit_dpo.config.JSON` for open JSON).
-- Run logs are append-only JSON lines in `runs/` (one file per judge in `runs/panel/`). Small final outputs are CSV
-  or JSON in the experiment's `results/`; `make reproduce` recomputes them in memory and fails if any differs from
-  its file.
-- Sample by hash rank, not a random generator; only the bootstrap and the blinded sheet ids and orders use one.
-  On GPU, turn on deterministic algorithms and measure what nondeterminism remains.
+- Judge answers are append-only JSON lines, one per call attempt, in `answers/<judge>.jsonl`; the answer and label
+  files exist from the start, so code never checks whether they are there. A rerun sends only the jobs not done.
+- Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes
+  them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
+  lineterminator="\n")`); there is no results module. `make reproduce` recomputes them in memory and fails if any
+  differs from its file.
+- Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
+  label-file ids and orders use a random generator. On GPU, turn on deterministic algorithms and measure what
+  nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 
 ## Writing and evidence
@@ -77,4 +95,4 @@ checks, review).
   another paper from its own paper and repository.
 - Before calling anything new, search adjacent fields too: noisy-label learning, data pruning, psychometrics,
   crowdsourcing.
-- Brainstorm a protocol and review it adversarially before it runs.
+- Brainstorm each step's rules and review them adversarially before the step runs; record them in `docs/plan.md`.

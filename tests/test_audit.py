@@ -1,263 +1,114 @@
-"""Tests of audit.py on a synthetic panel run: the two parts, their inclusion probabilities, sheets and label checks."""
-
-import csv
-import io
-import json
+"""Tests of audit.py: the two parts, their inclusion probabilities, the label files, the key and the one-draw rule."""
 
 import numpy as np
 import pandas as pd
 import pytest
-from test_panel import letter
+from test_panel import fake_judges, make_pairs
 
 import audit_dpo.config
-from audit_dpo import results, sampling
+from audit_dpo import sampling
 from experiment_01_judge_panel import active_ppi, audit, config, panel
 
-O1 = config.CHOSEN_FIRST
-H50_PLAN = ["rev"] * 120 + ["conf"] * 100 + ["pos"] * 40 + ["split"] * 30 + ["mute"] * 10
-CLASS_WORDS = ("Reversed", "Confirmed", "Contested", "Missing", "uf:", "p0")
+H50, E20 = audit_dpo.config.H50, audit_dpo.config.E20
+F_OF = {"rev": 1.0, "conf": 0.0, "pos": 0.5, "split": 1 / 3}
+CLASS_OF = {"rev": "Reversed", "conf": "Confirmed", "pos": "Contested", "split": "Contested"}
 KEY_COLUMNS = ["id", "item_key", "part", "pi", "f", "tie", "order"]
-IDS = ["x1", "x2", "x3"]
+SHEET_COLUMNS = ["id", "instruction", "response_A", "response_B", "label"]
+CLASS_WORDS = ("Reversed", "Confirmed", "Contested", "Missing")
 
 
-def verdict(kind, judge, order):
-    """Return a judge's verdict code (C, R or X) on a pair of the given kind."""
-    if kind == "pos":  # follows slot A, whatever is in it
-        return "C" if order == O1 else "R"
-    if kind == "split":
-        return "R" if judge == "claude" else "C"
-    if kind == "mute" and judge == "llama":
-        return "X"
-    return "R" if kind == "rev" else "C"
+def pair_table(n_reversed=120):
+    """Return a pair table: 300 H50 pairs, n_reversed of them Reversed, and 10 E20 Reversed pairs never drawn."""
+    plan = ["rev"] * n_reversed + ["conf"] * (220 - n_reversed) + ["pos"] * 40 + ["split"] * 40
+    h50 = pd.DataFrame({"item_key": [f"h{i:04d}" for i in range(len(plan))], "slice": H50})
+    h50 = h50.assign(f=[F_OF[k] for k in plan], cls=[CLASS_OF[k] for k in plan], tie=[i % 4 == 0 for i in h50.index])
+    e20 = pd.DataFrame({"item_key": [f"e{i:04d}" for i in range(10)], "slice": E20, "f": 1.0, "cls": "Reversed"})
+    return pd.concat([e20.assign(tie=False), h50], ignore_index=True)
 
 
-def make_panel(folder, h50_plan=H50_PLAN, n_open=0, open_code="API_ERROR"):
-    """Write a panel run whose judges answer by each pair's kind; the first ``n_open`` Claude jobs end in ``open_code``.
-
-    Return the ranked pairs: 10 E20 pairs, then one H50 pair per kind of ``h50_plan``.
-    """
-    plan = [(audit_dpo.config.E20, "conf")] * 10 + [(audit_dpo.config.H50, k) for k in h50_plan]
-    rows, lines = [], {j: [] for j in config.JUDGES}
-    for i, (part, kind) in enumerate(plan):
-        chosen, rejected = f"chosen answer {i} " + "c" * (i % 5), f"rejected answer {i} " + "r" * (i % 3)
-        texts = {"instruction": f"question {i}", "chosen_text": chosen, "rejected_text": rejected}
-        rows.append({"prompt_id": f"p{i:04d}", "slice": part, "rank": i, "tie": i % 4 == 0, **texts})
-        for judge in config.JUDGES:
-            for order in config.ORDERS:
-                code = verdict(kind, judge, order)
-                text = "I cannot tell." if code == "X" else letter(code, order)
-                answer = "INVALID" if code == "X" else "VALID"
-                lines[judge].append({"item_key": f"uf:p{i:04d}", "order": order, "code": answer, "text": text})
-    for line in lines["claude"][:n_open]:
-        line.update(code=open_code, text=None)
-    folder.mkdir(parents=True)
-    for judge, judge_lines in lines.items():
-        text = "".join(json.dumps({**x, "attempt": 1, "cost_usd": 0}) + "\n" for x in judge_lines)
-        (folder / f"{judge}.jsonl").write_text(text, encoding="utf-8")
-    pairs = pd.DataFrame(rows)
-    return pairs.assign(lc=pairs.chosen_text.str.len(), lr=pairs.rejected_text.str.len())
+def side_with_the_panel(author, kind, chosen, rejected):
+    """Return rater1's and rater2's letter, UF-rejected's slot exactly on the reversed kinds; rater3 always answers A."""
+    return "A" if author == "rater3" else rejected if "rev" in kind else chosen
 
 
-def kind_of(item_key):
-    return H50_PLAN[int(item_key[4:]) - 10]  # make_panel puts 10 E20 pairs first
+def fill(label=side_with_the_panel):
+    """Fill every author's label file in place with ``label(author, kind, chosen slot, rejected slot)``."""
+    for author in config.AUTHORS:
+        path = config.LABELS / f"{author}.csv"
+        rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+        kinds = rows.instruction.str.extract(r"\[(\w+)\]")[0]
+        chosen = np.where(rows.response_A.str.startswith("chosen answer"), "A", "B")
+        rejected = np.where(chosen == "A", "B", "A")
+        rows["label"] = [label(author, *x) for x in zip(kinds, chosen, rejected, strict=True)]
+        rows.to_csv(path, index=False, lineterminator="\n")
 
 
-def side_with_the_panel(author, item_key, order):
-    """Ivan and Keshav prefer UF-rejected exactly on the pairs all judges reverse; Wen always answers A."""
-    return "A" if author == "wen" else letter("R" if kind_of(item_key) == "rev" else "C", order)
-
-
-def read_csv(path):
-    with open(path, encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
-
-
-def fill(audit_dir, pick=side_with_the_panel):
-    """Write each author's filled sheet to ``labels/``, with ``pick(author, item_key, order)`` as the label."""
-    key = audit.read_audit_key(audit_dir).set_index("id")
-    (audit_dir / "labels").mkdir(exist_ok=True)
-    for a in config.AUTHORS:
-        rows = read_csv(audit_dir / "sheets" / f"{a}.csv")
-        for r in rows:
-            r["label"] = pick(a, key.item_key[r["id"]], key.order[r["id"]])
-        with open(audit_dir / "labels" / f"{a}.csv", "w", encoding="utf-8", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=audit.SHEET_COLUMNS)
-            w.writeheader()
-            w.writerows(rows)
-
-
-def pairs_of(folder, h50_plan=H50_PLAN):
-    ranked = make_panel(folder, h50_plan)
-    return panel.load_pairs(folder, panel.panel_pairs(ranked))
-
-
-def test_parts_follow_the_seed_and_ids_and_orders_are_random(tmp_path):
-    pairs = pairs_of(tmp_path / "panel")
-    key = audit.draw_key(pairs)
-    assert key.id.is_unique and key.item_key.is_unique and list(key.id) == sorted(key.id)
-    assert key.id.str.fullmatch("x[0-9a-f]{12}").all() and list(key.columns) == KEY_COLUMNS
-    other = audit.draw_key(pairs)
+def test_parts_follow_the_seed_and_ids_and_orders_are_random():
+    key, other = audit.draw_key(pair_table()), audit.draw_key(pair_table())
+    assert list(key.columns) == KEY_COLUMNS and list(key.id) == sorted(key.id) and key.id.is_unique
+    assert key.id.str.fullmatch(r"x\d{6}").all() and key.item_key.str.startswith("h").all()
     a, b = (k.sort_values("item_key").reset_index(drop=True) for k in (key, other))
-    fixed = ["item_key", "part", "pi", "f", "tie"]
-    assert a[fixed].equals(b[fixed]) and set(other.id).isdisjoint(key.id)
-    assert set(key.order) == set(config.ORDERS) and (a.order != b.order).any()
+    assert a[KEY_COLUMNS[1:-1]].equals(b[KEY_COLUMNS[1:-1]])
+    assert (a.id != b.id).any() and (a.order != b.order).any() and set(key.order) == set(config.ORDERS)
 
 
-def test_sheet_ids_are_distinct_even_when_a_draw_repeats(monkeypatch):
-    tokens = iter(["aa" * 6, "aa" * 6, "bb" * 6])
-    monkeypatch.setattr(audit.secrets, "token_hex", lambda n: next(tokens))
-    assert audit.sheet_ids(2) == ["x" + "aa" * 6, "x" + "bb" * 6]
-
-
-def expected_inclusion(pairs, in_f, n_f):
-    """Return pi = 1 - (1 - pi_F)(1 - pi_A) for every H50 pair, with Part A drawn outside Part F to fill the audit."""
-    h50 = pairs[pairs.part == audit_dpo.config.H50]
-    cls = h50.set_index("item_key").cls
-    lam = pd.Series(active_ppi.poisson_sizes(h50.f.to_numpy(), config.ACTIVE_FLOOR), index=h50.item_key)
-    n_a = config.N_FLIP_CHECK + config.N_ACTIVE - n_f
-    pi_a = (n_a * lam / lam[~lam.index.isin(in_f)].sum()).clip(upper=1)
-    pi_f = (cls == "Reversed") * n_f / max((cls == "Reversed").sum(), 1)
-    return 1 - (1 - pi_f) * (1 - pi_a)
-
-
-def test_parts_and_inclusion_probabilities(tmp_path):
-    pairs = pairs_of(tmp_path / "panel")
+def test_part_f_and_part_a_and_their_inclusion_probabilities():
+    pairs = pair_table()
     key = audit.draw_key(pairs).set_index("item_key")
-    cls = pairs.set_index("item_key").cls
-    in_f, in_a = key.part == "F", key.part == "A"
-    expected_f = sampling.draw(cls.index[(cls == "Reversed")].tolist(), config.PURPOSES["flip_check"], 50)
-    assert sorted(key.index[in_f]) == sorted(expected_f)
-    # Part A favours pairs the judges split on: f strictly between 0 and 1
-    assert key.f[in_a].between(0, 1, inclusive="neither").mean() > 0.25
-    # Part A is the first pairs outside Part F in the u / lambda ranking over H50
-    h50 = pairs[pairs.part == audit_dpo.config.H50].reset_index(drop=True)
-    u = active_ppi.hash_uniforms(h50.item_key.tolist(), config.PURPOSES["active"])
-    lam = active_ppi.poisson_sizes(h50.f.to_numpy(), config.ACTIVE_FLOOR)
-    ranked = [k for k in h50.item_key.to_numpy()[np.argsort(u / lam)] if k not in set(key.index[in_f])]
-    assert sorted(key.index[in_a]) == sorted(ranked[: config.N_ACTIVE])
+    h50 = pairs[pairs.slice == H50].reset_index(drop=True)
+    in_f = sorted(key.index[key.part == "F"])
+    assert in_f == sorted(sampling.draw(h50.item_key[h50.cls == "Reversed"], "audit-flip-check", 50))
+    sizes = active_ppi.poisson_sizes(h50.f.to_numpy(), config.ACTIVE_FLOOR)
+    u = np.array([sampling.hash_int("audit-active", k) / 2**256 for k in h50.item_key])
+    ranked = [k for k in h50.item_key.to_numpy()[np.argsort(u / sizes)] if k not in in_f]
+    assert sorted(key.index[key.part == "A"]) == sorted(ranked[:50])
+    lam = pd.Series(sizes, index=h50.item_key)
+    pi_a = (50 * lam / lam.drop(in_f).sum()).clip(upper=1)
+    pi_f = (h50.set_index("item_key").cls == "Reversed") * 50 / 120
+    assert key.pi.to_numpy() == pytest.approx((1 - (1 - pi_f) * (1 - pi_a))[key.index].to_numpy())
 
 
 @pytest.mark.parametrize("n_reversed", [0, 20, 49, 50, 120])
-def test_the_audit_always_has_the_same_number_of_distinct_pairs(tmp_path, n_reversed):
-    plan = ["rev"] * n_reversed + ["conf"] * (220 - n_reversed) + ["pos"] * 30 + ["split"] * 30
-    pairs = pairs_of(tmp_path / "panel", plan)
-    key = audit.draw_key(pairs)
+def test_the_audit_always_has_100_distinct_pairs(n_reversed):
+    key = audit.draw_key(pair_table(n_reversed))
     n_f = min(n_reversed, config.N_FLIP_CHECK)
-    assert len(key) == key.item_key.nunique() == config.N_FLIP_CHECK + config.N_ACTIVE
-    assert (key.part == "F").sum() == n_f and (key.part == "A").sum() == config.N_FLIP_CHECK + config.N_ACTIVE - n_f
-    reversed_keys = set(pairs.item_key[(pairs.part == audit_dpo.config.H50) & (pairs.cls == "Reversed")])
-    if n_reversed <= config.N_FLIP_CHECK:
-        assert set(key.item_key[key.part == "F"]) == reversed_keys and (key.pi[key.part == "F"] == 1).all()
-    pi = expected_inclusion(pairs, set(key.item_key[key.part == "F"]), n_f)
-    assert key.pi.to_numpy() == pytest.approx(pi[key.item_key].to_numpy())
+    assert len(key) == key.item_key.nunique() == config.N_AUDIT and (key.part == "F").sum() == n_f
+    assert (key.pi[key.part == "F"] == 1).all() == (n_reversed <= config.N_FLIP_CHECK)
 
 
-def test_main_writes_three_identical_blind_sheets_and_the_key_once(runs, capsys):
-    ranked = make_panel(config.PANEL_DIR)
-    runs.append(ranked)
+def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1, monkeypatch, capsys):
+    monkeypatch.setattr(config, "N_FLIP_CHECK", 4)
+    monkeypatch.setattr(config, "N_AUDIT", 10)
+    exp1.append(make_pairs())
+    fake_judges(monkeypatch)
+    panel.main()
+    capsys.readouterr()
     audit.main()
-    folder = config.AUDIT_DIR
-    assert sorted(p.name for p in folder.iterdir()) == ["key", "sheets"]
-    assert sorted(p.name for p in (folder / "key").iterdir()) == ["key.csv"]
-    assert sorted(p.name for p in (folder / "sheets").iterdir()) == sorted(f"{a}.csv" for a in config.AUTHORS)
-    key = audit.read_audit_key(folder)
-    assert list(key.columns) == KEY_COLUMNS and len(key) == config.N_FLIP_CHECK + config.N_ACTIVE
-    sheets = {a: (folder / "sheets" / f"{a}.csv").read_bytes() for a in config.AUTHORS}
-    assert len(set(sheets.values())) == 1
-    sheet = next(iter(sheets.values())).decode()
-    for text in [sheet, capsys.readouterr().out]:
-        assert not any(word in text for word in CLASS_WORDS)
-    assert list(csv.reader(io.StringIO(sheet)))[0] == audit.SHEET_COLUMNS
-    rows = read_csv(folder / "sheets" / "ivan.csv")
-    assert [r["id"] for r in rows] == list(key.id) and all(r["label"] == "" for r in rows)
-    texts = panel.texts_of(ranked)
-    for r, item_key, order in zip(rows, key.item_key, key.order, strict=True):
+    files = {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS}
+    assert len(set(files.values())) == 1
+    out, sheet = capsys.readouterr().out, files["rater1"].decode()
+    assert "10 pairs drawn from the complete panel run" in out
+    assert not any(word in text for text in (out, sheet) for word in CLASS_WORDS)
+    key = pd.read_csv(config.LABELS / "key.csv", dtype={"id": str})
+    rows = pd.read_csv(config.LABELS / "rater1.csv", dtype=str, keep_default_na=False)
+    assert list(key.columns) == KEY_COLUMNS and list(rows.columns) == SHEET_COLUMNS
+    assert list(rows.id) == list(key.id) and set(rows.label) == {""} and (key.part == "F").sum() == 4
+    texts = panel.texts_of(panel.panel_pairs())
+    for row, item_key, order in zip(rows.itertuples(), key.item_key, key.order, strict=True):
         instruction, chosen, rejected = texts[item_key]
-        expected = (instruction, chosen, rejected) if order == O1 else (instruction, rejected, chosen)
-        assert (r["instruction"], r["response_A"], r["response_B"]) == expected
-    with pytest.raises(SystemExit, match="exists"):
+        expected = (chosen, rejected) if order == config.CHOSEN_FIRST else (rejected, chosen)
+        assert (row.instruction, row.response_A, row.response_B) == (instruction, *expected)
+    with pytest.raises(SystemExit, match="already have rows"):
+        audit.main()  # even before anyone has labelled
+    assert {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS} == files
+
+
+def test_the_audit_waits_for_a_complete_panel_run(exp1):
+    exp1.append(make_pairs())
+    with pytest.raises(SystemExit, match="panel run is not complete"):
         audit.main()
+    assert score_labels_are_empty()
 
 
-@pytest.mark.parametrize(
-    "code,complete", [("REJECTED", True), ("INVALID", True), ("HALT", False), ("API_ERROR", False)]
-)
-def test_the_audit_is_drawn_only_from_a_complete_panel_run(runs, capsys, code, complete):
-    runs.append(make_panel(config.PANEL_DIR, n_open=3, open_code=code))
-    if complete:
-        audit.main()
-        assert config.AUDIT_DIR.exists()
-        return
-    with pytest.raises(SystemExit, match="not complete") as e:
-        audit.main()
-    assert not any(word in str(e.value) for word in CLASS_WORDS)
-    assert not config.AUDIT_DIR.exists() and capsys.readouterr().out == ""
-    with open(config.PANEL_DIR / "claude.jsonl", "a") as f:  # a rerun's last line closes each open job
-        for line in list(panel.read_lines(config.PANEL_DIR / "claude.jsonl"))[:3]:
-            f.write(json.dumps({**line, "attempt": 2, "code": "VALID", "text": "A"}) + "\n")
-    audit.main()
-    assert config.AUDIT_DIR.exists()
-
-
-def test_write_audit_leaves_nothing_behind_on_failure(tmp_path, monkeypatch):
-    ranked = make_panel(tmp_path / "panel")
-    key = audit.draw_key(panel.load_pairs(tmp_path / "panel", panel.panel_pairs(ranked)))
-    write = results.write
-    monkeypatch.setattr(
-        results, "write", lambda files: (write({p: t for p, t in files.items() if p.name != "key.csv"}), 1 / 0)
-    )
-    with pytest.raises(ZeroDivisionError):
-        audit.write_audit(tmp_path / "audit", key, panel.texts_of(ranked))
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["panel"]
-
-
-def write_labelled_audit(audit_dir, labels=None):
-    """Write a minimal drawn audit (the key) and each author's label file (default all A)."""
-    (audit_dir / "key").mkdir(parents=True)
-    key = pd.DataFrame({"id": IDS, "item_key": [f"uf:p{i}" for i in range(len(IDS))], "part": "F"})
-    key.to_csv(audit_dir / "key" / "key.csv", index=False)
-    write_label_files(audit_dir, labels or {})
-
-
-def write_label_files(audit_dir, labels):
-    """Write labels/<author>.csv for every author; ``labels`` maps an author to its CSV text (default all A)."""
-    (audit_dir / "labels").mkdir(exist_ok=True)
-    for a in config.AUTHORS:
-        text = labels.get(a, "id,label\n" + "".join(f"{i},A\n" for i in IDS))
-        (audit_dir / "labels" / f"{a}.csv").write_bytes(text.encode())
-
-
-def test_a_whole_audit_passes_and_returns_its_labels(tmp_path):
-    write_labelled_audit(tmp_path / "audit", {"wen": "﻿id,label\r\nx3,B\r\nx1,A\r\nx2,B\r\n"})
-    key, labels = audit.read_labelled_audit(tmp_path / "audit")
-    assert list(key.id) == IDS and set(labels) == set(config.AUTHORS)
-    assert labels["wen"] == {"x1": "A", "x2": "B", "x3": "B"}
-
-
-def test_refuses_an_audit_not_drawn_yet(tmp_path):
-    with pytest.raises(ValueError, match="not back yet.*draw the audit first"):
-        audit.read_labelled_audit(tmp_path / "audit")
-
-
-@pytest.mark.parametrize(
-    "text,match",
-    [
-        (None, "not back yet"),
-        ("id,label\nx1,A\nx2,B\n", "missing, extra or repeated"),
-        ("id,label\nx1,A\nx2,B\nx3,A\nx3,A\n", "missing, extra or repeated"),
-        ("id,label\nx1,A\nx2,B\nx3,\n", "1 rows need a label of exactly A or B"),
-        ("id,label\nx1,a\nx2,B\nx3,A\n", "exactly A or B"),
-        ("id,label\nx1, A\nx2,B\nx3,A\n", "exactly A or B"),
-        ("id,label\nx1,tie\nx2,B\nx3,A\n", "exactly A or B"),
-        ("id\nx1\nx2\nx3\n", "3 rows need a label"),
-    ],
-)
-def test_refuses_until_every_author_has_labelled_every_id_with_a_or_b(tmp_path, text, match):
-    folder = tmp_path / "audit"
-    write_labelled_audit(folder)
-    if text is None:
-        (folder / "labels" / "keshav.csv").unlink()
-    else:
-        write_label_files(folder, {"keshav": text})
-    with pytest.raises(ValueError, match=match):
-        audit.read_labelled_audit(folder)
+def score_labels_are_empty():
+    return all(len(open(config.LABELS / f"{a}.csv").read().splitlines()) == 1 for a in config.AUTHORS)

@@ -1,20 +1,12 @@
-"""Part A's sequential Poisson draw and prediction-powered estimates of the share of H50 the authors reverse."""
-
-from __future__ import annotations
+"""Part A's sequential Poisson draw and the prediction-powered estimates of the share of H50 the authors reverse."""
 
 import math
-from collections.abc import Sequence
 
 import numpy as np
 
-from audit_dpo import sampling
 from audit_dpo.config import JSON
-from experiment_01_judge_panel import config
 
-
-def hash_uniforms(keys: Sequence[str], purpose: str) -> np.ndarray:
-    """Return each key's ``sampling.hash_int`` under ``purpose`` read as a number in [0, 1)."""
-    return np.array([sampling.hash_int(purpose, k) / 2**256 for k in keys], dtype=np.float64)
+Z95 = 1.959963984540054  # the normal quantile of every 95% interval
 
 
 def poisson_sizes(f: np.ndarray, floor: float) -> np.ndarray:
@@ -43,10 +35,10 @@ def ppi_estimate(coef: float, f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, p
         "coef": float(coef),
         "theta": theta,
         "se": se,
-        "lo": theta - config.Z95 * se,
-        "hi": theta + config.Z95 * se,
-        "width": 2 * config.Z95 * se,
-        "uniform_width": 2 * config.Z95 * uniform_se,
+        "lo": theta - Z95 * se,
+        "hi": theta + Z95 * se,
+        "width": 2 * Z95 * se,
+        "uniform_width": 2 * Z95 * uniform_se,
     }
 
 
