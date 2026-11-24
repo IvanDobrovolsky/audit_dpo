@@ -1,21 +1,26 @@
-import json
-
 import pytest
 
-from audit_dpo import constants, prompts
+from audit_dpo import constants
+from panel import load_config, prompts
 
 P = prompts.load_panel_prompts()
-EXP01_FREEZE = constants.repo_path("experiment_01_judge_panel/results/freeze_record.json")
 
 
 def test_pinned_prompts_load_and_match_their_hashes(monkeypatch):
-    assert set(P) == {"system", "pairwise_main", "reword_1", "reword_2"}
-    assert P["system"].kind == "system" and P["pairwise_main"].kind == "pairwise"
-    freeze = json.loads(EXP01_FREEZE.read_text(encoding="utf-8"))
-    assert P["system"].sha256 == freeze["system_prompt_sha256"]  # same text as Experiment 1's system prompt
-    monkeypatch.setitem(constants.load()["panel_prompts"]["prompts"]["system"], "sha256", "0" * 64)
+    assert set(P) == {"pairwise_main"} and P["pairwise_main"].kind == "pairwise"
+    assert P["pairwise_main"].path == constants.repo_path("experiment_01_judge_panel/prompts/pairwise_main.txt")
+    assert P["pairwise_main"].text.startswith("<instruction>\n{{INSTRUCTION}}\n</instruction>\n\n<response_A>")
+    assert P["pairwise_main"].text.endswith(
+        "</response_B>\n\nWhich response better answers the instruction? Answer with the single letter A or B."
+    )
+    monkeypatch.setitem(load_config()["panel_prompts"]["prompts"]["pairwise_main"], "sha256", "0" * 64)
     with pytest.raises(ValueError, match="pinned"):
         prompts.load_panel_prompts()
+
+
+def test_a_system_prompt_is_refused():
+    with pytest.raises(ValueError, match="unknown kind"):
+        prompts.check_text("system", "system", "You are an impartial evaluator.")
 
 
 def test_render_is_single_pass_and_byte_exact():

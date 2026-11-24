@@ -30,10 +30,10 @@ Code follows the [Google Python Style Guide](https://google.github.io/styleguide
 
 | Path | Contents |
 |---|---|
-| `audit_dpo/` | Shared code. `constants.yaml` pins every dataset revision, checksum, seed, prompt and judge |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel), its `report.md`, and `judge_panel.py`, the Audit DPO judge panel |
+| `audit_dpo/` | Code and pins shared by the experiments. `constants.yaml` pins every dataset revision and checksum, the seed and the frame counts |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel): the Audit DPO judge panel (`judge_panel.py`, `panel/`, `config.yaml`, `prompts/`) |
 | `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
-| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 |
+| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 (`subsets.py`, `config.yaml`) |
 | `tests/` | Unit tests |
 | `docs/` | Plan, judge-panel protocol, `references.bib` |
 | `data/`, `runs/` | Downloaded inputs and run outputs |

@@ -21,32 +21,35 @@ from secrets import token_hex
 
 import pandas as pd
 
-from audit_dpo import audit, constants, openrouter, panel, panel_score, pipeline, prompts, sampling, uf_source
+from audit_dpo import constants, pipeline, sampling, uf_source
 from audit_dpo.hashspec import JSON, canonical_json, file_sha256
+from panel import audit, build, config_sha256, load_config, openrouter, prompts, score
 
 RUNS = constants.REPO_ROOT / "runs"
 SPEND_FLAG = "--i-understand-this-spends-money"
 RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
 # These files decide what is sent, so a run refuses if any changed since its build.
 SEND_CODE = [
+    "audit_dpo/constants.py",
     "audit_dpo/constants.yaml",
     "audit_dpo/frame.py",
     "audit_dpo/hashspec.py",
-    "audit_dpo/openrouter.py",
-    "audit_dpo/panel.py",
-    "audit_dpo/parse.py",
-    "audit_dpo/prompts.py",
     "audit_dpo/sampling.py",
+    "experiment_01_judge_panel/config.yaml",
     "experiment_01_judge_panel/judge_panel.py",
+    "experiment_01_judge_panel/panel/__init__.py",
+    "experiment_01_judge_panel/panel/build.py",
+    "experiment_01_judge_panel/panel/openrouter.py",
+    "experiment_01_judge_panel/panel/parse.py",
+    "experiment_01_judge_panel/panel/prompts.py",
 ]
 CODE_FILES = [
     *SEND_CODE,
-    "audit_dpo/agreement.py",
-    "audit_dpo/audit.py",
-    "audit_dpo/constants.py",
-    "audit_dpo/panel_score.py",
     "audit_dpo/pipeline.py",
     "audit_dpo/uf_source.py",
+    "experiment_01_judge_panel/panel/agreement.py",
+    "experiment_01_judge_panel/panel/audit.py",
+    "experiment_01_judge_panel/panel/score.py",
     "uv.lock",
 ]
 UNBLIND_HELP = "shows census results: pass it only after all three authors have returned their audit sheets"
@@ -65,7 +68,7 @@ def write_json(path: Path, obj: JSON) -> str:
     return file_sha256(path)
 
 
-def write_jsonl(path: Path, rows: Sequence[panel.RequestRow]) -> str:
+def write_jsonl(path: Path, rows: Sequence[build.RequestRow]) -> str:
     """Write canonical JSONL and return the file's SHA-256."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -145,7 +148,7 @@ def write_build(
     run_id: str,
     set_name: str,
     items: pd.DataFrame,
-    texts: panel.Texts,
+    texts: build.Texts,
     jobs: list[tuple[str, str, int]],
     extra: dict[str, JSON],
     inputs_info: dict[str, JSON],
@@ -162,16 +165,16 @@ def write_build(
     created = utc_now().isoformat(timespec="seconds")
     panel_prompts = prompts.load_panel_prompts()
     pins = openrouter.load_pins()
-    judge_ids = panel.judges()
-    panel.check_texts(items, texts)
-    rows = panel.build_requests(run_id, set_name, jobs, texts, panel_prompts, pins, judge_ids)
+    judge_ids = build.judges()
+    build.check_texts(items, texts)
+    rows = build.build_requests(run_id, set_name, jobs, texts, panel_prompts, pins, judge_ids)
     part_of = dict(zip(items.item_key, items.part, strict=True))
     files = {
         "items.csv": write_csv(run_dir / "items.csv", items),
         "requests.jsonl": write_jsonl(run_dir / "requests.jsonl", rows),
     }
-    estimate = panel.estimate_cost(rows, pins)
-    cfg = panel.config()
+    estimate = build.estimate_cost(rows, pins)
+    cfg = build.config()
     manifest = {
         "manifest": "judge-panel",
         "set": set_name,
@@ -181,13 +184,14 @@ def write_build(
         "git": pipeline.git_state(CODE_FILES),
         "seed": constants.seed(),
         "constants_sha256": constants.constants_sha256(),
+        "config_sha256": config_sha256(),
         "prompts_sha256": prompt_hashes(panel_prompts),
         "code_sha256": code_hashes(CODE_FILES),
-        "pins": {k: v for k, v in constants.load()["judges"].items() if k not in ("key_env", "key_file")},
+        "pins": {k: v for k, v in load_config()["judges"].items() if k not in ("key_env", "key_file")},
         "judge_panel": cfg,
         "judges": judge_ids,
         "inputs": {k: v for k, v in inputs_info.items() if k != "frame_checks"},
-        "frame": {k: inputs_info.get("frame_checks", {}).get(k) for k in ("strata", "census_pairs", "h50_strata")},
+        "frame": {k: inputs_info.get("frame_checks", {}).get(k) for k in ("strata",)},
         **extra,
         "counts": {
             "items": len(items),
@@ -195,7 +199,7 @@ def write_build(
             "ties_by_part": {str(k): int(v) for k, v in items[items.tie].part.value_counts().sort_index().items()},
             "collision_items": int(items.collision.sum()),
             "requests": len(rows),
-            "requests_by_judge_prompt_order_part": panel.count_table(rows, part_of),
+            "requests_by_judge_prompt_order_part": build.count_table(rows, part_of),
         },
         "estimate_usd": estimate,
         "outputs_sha256": files,
@@ -215,7 +219,7 @@ def write_build(
             "note": "Copy to approval.json and fill cap_usd, approved_by (who, when, in what words) and expires_utc "
             f"(ISO 8601 with +00:00, at most {cfg['run']['approval_max_hours']} h ahead). "
             f"Point estimate ${estimate['total_point_usd']:.2f}. Spending guide for this set: ${budget} "
-            "(judge_panel.run.budget_usd in constants.yaml). "
+            "(judge_panel.run.budget_usd in experiment_01_judge_panel/config.yaml). "
             f"The worst case, ${estimate['total_worst_usd']:.2f}, only adds up the ledger's per-call reservations; "
             "the point estimate is the expected cost. A run that reaches its cap stops cleanly and resumes after a new "
             "approval.",
@@ -228,15 +232,15 @@ def build_census(
     run_dir: Path, run_id: str, fr: pd.DataFrame, inputs_info: dict[str, JSON], annotations: pd.DataFrame
 ) -> dict[str, JSON]:
     """Build the census: every H50 and comparison-slice pair, every judge, both orders, the main prompt."""
-    template = prompts.load_panel_prompts()[panel.config()["prompt"]].text
-    items, texts = panel.census_items(fr, template, annotations)
-    jobs = [(k, panel.config()["prompt"], 1) for k in items.item_key]
+    template = prompts.load_panel_prompts()[build.config()["prompt"]].text
+    items, texts = build.census_items(fr, template, annotations)
+    jobs = [(k, build.config()["prompt"], 1) for k in items.item_key]
     return write_build(run_dir, run_id, "census", items, texts, jobs, {}, inputs_info)
 
 
 def census_state(
     source_dir: Path, accept_api_errors: bool = False
-) -> tuple[pd.DataFrame, panel_score.LogSummary, pd.DataFrame, dict[str, JSON]]:
+) -> tuple[pd.DataFrame, score.LogSummary, pd.DataFrame, dict[str, JSON]]:
     """Return a finished census's pair table, log summary, verdicts and manifest.
 
     Raises:
@@ -245,17 +249,24 @@ def census_state(
     m = read_manifest(source_dir)
     if m.get("set") != "census":
         sys.exit(f"{source_dir.name} is not a census run")
-    verdicts, info = panel_score.load_verdicts(source_dir)
-    blocking = panel_score.blocking_open(info, accept_api_errors)
+    verdicts, info = score.load_verdicts(source_dir)
+    blocking = score.blocking_open(info, accept_api_errors)
     if blocking:
         sys.exit(
             f"the census {source_dir.name} is not complete: {blocking} requests are open {info['open_by_code']}; "
             "resume it with `run` (or pass --accept-api-errors if only API_ERROR finals are left after a resume)"
         )
-    pairs = panel_score.pair_table(
-        panel_score.load_items(source_dir), verdicts, m["judges"], m["judge_panel"]["flip_ties"]
-    )
+    pairs = score.pair_table(score.load_items(source_dir), verdicts, m["judges"], m["judge_panel"]["flip_ties"])
     return pairs, info, verdicts, m
+
+
+def check_rewordings() -> None:
+    """Exit unless every wording-check prompt is pinned in ``panel_prompts``."""
+    missing = [p for p in build.config()["wording_check"]["prompts"] if p not in prompts.load_panel_prompts()]
+    if missing:
+        sys.exit(
+            f"the wording check has no rewordings yet: pin {', '.join(missing)} in panel_prompts (experiment_01_judge_panel/config.yaml)"
+        )
 
 
 def build_wording(
@@ -270,9 +281,11 @@ def build_wording(
     """Build the wording check from a finished census.
 
     Raises:
-        SystemExit: If the census is not complete or ended less than ``min_hours_after_census`` ago.
+        SystemExit: If a rewording is not pinned, the census is not complete, or it ended less than
+            ``min_hours_after_census`` ago.
     """
-    cfg = panel.config()["wording_check"]
+    check_rewordings()
+    cfg = build.config()["wording_check"]
     pairs, info, _, census_m = census_state(source_dir, accept_api_errors)
     last = dt.datetime.fromisoformat(info["last_call_utc"])
     if now - last < dt.timedelta(hours=float(cfg["min_hours_after_census"])):
@@ -280,11 +293,11 @@ def build_wording(
             f"the wording check starts at least {cfg['min_hours_after_census']} h after the census's last call ({info['last_call_utc']})"
         )
     flip_ties = census_m["judge_panel"]["flip_ties"]
-    drawn, record = panel_score.draw_wording(pairs, cfg["n"], panel.config()["purposes"]["wording"], flip_ties)
-    items = drawn[[*panel.ITEM_COLUMNS, "census_status"]].copy()
-    texts = panel.texts_for(fr, items.item_key)
+    drawn, record = score.draw_wording(pairs, cfg["n"], build.config()["purposes"]["wording"], flip_ties)
+    items = drawn[[*build.ITEM_COLUMNS, "census_status"]].copy()
+    texts = build.texts_for(fr, items.item_key)
     jobs = [(k, p, 1) for k in items.item_key for p in cfg["prompts"]]
-    jobs += [(k, panel.config()["prompt"], int(cfg["rerun_replicate"])) for k in items.item_key]
+    jobs += [(k, build.config()["prompt"], int(cfg["rerun_replicate"])) for k in items.item_key]
     extra = {
         "source_run_id": source_dir.name,
         "source_requests_sha256": file_sha256(source_dir / "requests.jsonl"),
@@ -368,7 +381,7 @@ def check_approval(
         problems.append("--cap is above the approved cap")
     if not str(a.get("approved_by") or "").strip():
         problems.append("approved_by missing")
-    max_hours = float(panel.config()["run"]["approval_max_hours"])
+    max_hours = float(build.config()["run"]["approval_max_hours"])
     exp = None
     try:
         exp = dt.datetime.fromisoformat(a["expires_utc"])
@@ -402,7 +415,9 @@ def check_run(
     if requests_sha != manifest["outputs_sha256"]["requests.jsonl"]:
         sys.exit("requests.jsonl changed since the build")
     if constants.constants_sha256() != manifest["constants_sha256"]:
-        sys.exit("constants.yaml changed since the build: rebuild under a new run id")
+        sys.exit("audit_dpo/constants.yaml changed since the build: rebuild under a new run id")
+    if config_sha256() != manifest.get("config_sha256"):
+        sys.exit("experiment_01_judge_panel/config.yaml changed since the build: rebuild under a new run id")
     if prompt_hashes(prompts.load_panel_prompts()) != manifest["prompts_sha256"]:
         sys.exit("a prompt file changed since the build")
     changed = [p for p, h in code_hashes(SEND_CODE).items() if manifest["code_sha256"].get(p) != h]
@@ -435,7 +450,7 @@ def check_run(
 
 def iter_requests(
     run_dir: Path,
-    texts: panel.Texts,
+    texts: build.Texts,
     done: set[str],
     skipped: list[int],
 ) -> Iterator[dict[str, JSON]]:
@@ -446,7 +461,7 @@ def iter_requests(
         if row["request_key"] in done:
             skipped[0] += 1
             continue
-        yield {**row, "body": panel.request_body(row, texts, panel_prompts, pins)}
+        yield {**row, "body": build.request_body(row, texts, panel_prompts, pins)}
 
 
 def execute_run(
@@ -454,7 +469,7 @@ def execute_run(
     cap: float,
     post: openrouter.PostFn,
     secrets: tuple[str, ...],
-    texts: panel.Texts,
+    texts: build.Texts,
     workers: int | None = None,
     sleep: Callable[[float], None] | None = None,
     deadline_utc: dt.datetime | None = None,
@@ -467,15 +482,15 @@ def execute_run(
         post: Sends one body: ``OpenRouterCaller.post``, or a fake in tests.
         secrets: Values the raw log must never contain.
         texts: Pair texts, checked against ``items.csv``.
-        workers: Parallel requests; default from ``constants.yaml``.
+        workers: Parallel requests; default from ``config.yaml``.
         sleep: Back-off function; default ``time.sleep``.
         deadline_utc: The approval's expiry; no call is reserved after it.
 
     Returns:
         The session summary, also appended to ``sessions.jsonl`` and written to ``run_summary.json``.
     """
-    cfg = panel.config()["run"]
-    panel.check_texts(panel_score.load_items(run_dir), texts)
+    cfg = build.config()["run"]
+    build.check_texts(score.load_items(run_dir), texts)
     with paid_run_lock(run_dir.parent):
         ledger = openrouter.Ledger(
             run_dir / "ledger.jsonl", cap, kill_files=[RUNS / "KILL", run_dir / "KILL"], deadline_utc=deadline_utc
@@ -521,11 +536,11 @@ def score_census_run(
     """
     m = read_manifest(run_dir)
     cfg = m["judge_panel"]
-    items = panel_score.load_items(run_dir)
-    verdicts, info = panel_score.load_verdicts(run_dir)
-    complete = panel_score.blocking_open(info, accept_api_errors) == 0
-    parts = [panel.DROPPED, cfg["comparison_slice"]]
-    res = panel_score.score_census(items, verdicts, m["judges"], parts, cfg["flip_ties"], cfg["splits"]["gap_bins"])
+    items = score.load_items(run_dir)
+    verdicts, info = score.load_verdicts(run_dir)
+    complete = score.blocking_open(info, accept_api_errors) == 0
+    parts = [build.DROPPED, cfg["comparison_slice"]]
+    res = score.score_census(items, verdicts, m["judges"], parts, cfg["flip_ties"], cfg["splits"]["gap_bins"])
     out = run_dir / "score" if out is None else out
     for stale in ("flips.csv", "flips_INCOMPLETE.csv"):
         (out / stale).unlink(missing_ok=True)
@@ -533,8 +548,8 @@ def score_census_run(
     files = {
         "pairs.csv": write_csv(out / "pairs.csv", res["pairs"]),
         "splits.csv": write_csv(out / "splits.csv", res["splits"]),
-        flip_name: write_csv(out / flip_name, panel_score.flips(res["pairs"])),
-        "reversed_ties.csv": write_csv(out / "reversed_ties.csv", panel_score.reversed_ties(res["pairs"])),
+        flip_name: write_csv(out / flip_name, score.flips(res["pairs"])),
+        "reversed_ties.csv": write_csv(out / "reversed_ties.csv", score.reversed_ties(res["pairs"])),
     }
     summary = {
         "run_id": m["run_id"],
@@ -566,12 +581,12 @@ def score_wording_run(run_dir: Path, out: Path | None = None) -> dict[str, JSON]
         sys.exit("the census run's requests changed since the wording build")
     if raw_sha256(source) != m["source_raw_sha256"]:
         sys.exit("the census raw log changed since the wording build: its classes may differ from the drawn ones")
-    census_verdicts, _ = panel_score.load_verdicts(source)
-    items = panel_score.load_items(run_dir)
-    verdicts, info = panel_score.load_verdicts(run_dir)
+    census_verdicts, _ = score.load_verdicts(source)
+    items = score.load_items(run_dir)
+    verdicts, info = score.load_verdicts(run_dir)
     runs = {"rerun": (m["judge_panel"]["prompt"], int(cfg["rerun_replicate"]))}
     runs |= {p: (p, 1) for p in cfg["prompts"]}
-    table = panel_score.wording_table(items, verdicts, census_verdicts, m["judges"], runs)
+    table = score.wording_table(items, verdicts, census_verdicts, m["judges"], runs)
     summary = {
         "run_id": m["run_id"],
         "set": "wording",
@@ -722,20 +737,20 @@ def make_audit(
     sheets_dir, key_dir = audit_dir / "sheets", audit_dir / "key"
     if sheets_dir.exists():
         sys.exit(f"{sheets_dir} exists: sheets are written once; use a new --run-id")
-    cfg = panel.config()["audit"]
+    cfg = build.config()["audit"]
     pairs, _, _, m = census_state(census_dir, accept_api_errors)
     salt = token_hex(16)
     key = audit.draw(pairs, cfg, m["judge_panel"]["comparison_slice"], salt, m["judges"])
     panel_prompts = prompts.load_panel_prompts()
     template = panel_prompts[m["judge_panel"]["prompt"]].text
-    texts = panel.texts_for(fr, key.item_key)
+    texts = build.texts_for(fr, key.item_key)
     files = {}
     for author in cfg["authors"]:
         path = sheets_dir / audit.sheet_name(author)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(audit.sheet_csv(key, author, texts, template), encoding="utf-8", newline="")
         files[f"sheets/{path.name}"] = file_sha256(path)
-    instructions = audit.instructions_text(panel_prompts["system"].text, template, cfg["authors"])
+    instructions = audit.instructions_text(template, cfg["authors"])
     (audit_dir / "INSTRUCTIONS.txt").write_text(instructions, encoding="utf-8")
     files["key/audit_key.csv"] = write_csv(key_dir / "audit_key.csv", key)
     (key_dir / "salt.txt").write_text(salt + "\n", encoding="utf-8")
@@ -752,7 +767,6 @@ def make_audit(
         "config": cfg,
         "judges": m["judges"],
         "prompt_sha256": panel_prompts[m["judge_panel"]["prompt"]].sha256,
-        "system_sha256": panel_prompts["system"].sha256,
         "code_sha256": code_hashes(CODE_FILES),
         "n_pairs": len(key),
         "outputs_sha256": files,
@@ -863,13 +877,15 @@ def main(argv: list[str] | None = None) -> int:
 
     run_dir = run_path(args.run_id)
     if args.cmd == "build":
-        if args.set_name == "wording" and not args.source_run_id:
-            sys.exit("--set wording needs --source-run-id (the finished census run)")
-        if args.set_name == "wording" and not args.unblind:
-            sys.exit("--set wording draws on the census classes, so it needs --unblind: " + UNBLIND_HELP)
+        if args.set_name == "wording":
+            check_rewordings()
+            if not args.source_run_id:
+                sys.exit("--set wording needs --source-run-id (the finished census run)")
+            if not args.unblind:
+                sys.exit("--set wording draws on the census classes, so it needs --unblind: " + UNBLIND_HELP)
         fr, info = pipeline.load_frame()
         if args.set_name == "census":
-            annotations = panel.uf_annotations(panel.census_frame(fr.frame))
+            annotations = build.uf_annotations(build.census_frame(fr.frame))
             manifest = build_census(run_dir, args.run_id, fr.frame, build_inputs(info), annotations)
         else:
             manifest = build_wording(
@@ -882,8 +898,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(f"Refusing: `run` makes paid API calls. Pass {SPEND_FLAG} after the team's go-ahead.")
         _, expires = check_run(run_dir, args.cap, Path(args.approval), utc_now())
         fr, _ = pipeline.load_frame()
-        texts = panel.texts_for(fr.frame, panel_score.load_items(run_dir).item_key)
-        caller = openrouter.OpenRouterCaller(spend_ok=True, timeout_s=float(panel.config()["run"]["timeout_s"]))
+        texts = build.texts_for(fr.frame, score.load_items(run_dir).item_key)
+        caller = openrouter.OpenRouterCaller(spend_ok=True, timeout_s=float(build.config()["run"]["timeout_s"]))
         summary = execute_run(
             run_dir, args.cap, caller.post, caller.secrets, texts, workers=args.workers, deadline_utc=expires
         )

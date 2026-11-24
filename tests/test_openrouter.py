@@ -2,7 +2,7 @@
 
 import pytest
 
-from audit_dpo import openrouter, parse
+from panel import openrouter, parse
 
 PINS = openrouter.load_pins()
 
@@ -18,7 +18,7 @@ def ok_response(pin, text="A", finish="stop", provider=None, model=None, cost=0.
 
 
 def make_req(key="k1", judge="claude"):
-    body = openrouter.request_body(PINS[judge], "sys", "user text")
+    body = openrouter.request_body(PINS[judge], "user text")
     return {
         "request_key": key,
         "run_id": "t",
@@ -34,13 +34,14 @@ def make_req(key="k1", judge="claude"):
 
 
 def test_pins_and_bodies_follow_constants():
-    claude = openrouter.request_body(PINS["claude"], "s", "u")
+    claude = openrouter.request_body(PINS["claude"], "u")
+    assert claude["messages"] == [{"role": "user", "content": "u"}]
     assert "temperature" not in claude  # no Haiku 5.5 endpoint accepts it
     assert claude["provider"]["only"] == ["amazon-bedrock"] and claude["provider"]["allow_fallbacks"] is False
     assert claude["provider"]["zdr"] is True and claude["provider"]["data_collection"] == "deny"
-    gemini = openrouter.request_body(PINS["gemini"], "s", "u")
+    gemini = openrouter.request_body(PINS["gemini"], "u")
     assert gemini["temperature"] == 0 and gemini["reasoning"] == {"effort": "minimal"} and gemini["max_tokens"] == 256
-    llama = openrouter.request_body(PINS["llama33"], "s", "u")
+    llama = openrouter.request_body(PINS["llama33"], "u")
     assert llama["logprobs"] is True and llama["top_logprobs"] == 20 and llama["provider"]["quantizations"] == ["fp8"]
 
 

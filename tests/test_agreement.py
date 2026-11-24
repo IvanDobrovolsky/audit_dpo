@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from audit_dpo import agreement as A
+from panel import agreement as A
 
 
 def test_wilson_and_newcombe_intervals_match_newcombe_1998():

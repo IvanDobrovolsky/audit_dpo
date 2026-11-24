@@ -13,10 +13,12 @@ from typing import NotRequired, TypedDict
 import numpy as np
 import pandas as pd
 
-from . import agreement, prompts, sampling
+from audit_dpo import sampling
+
+from . import agreement, prompts
 from .agreement import AgreementSummary, BootstrapInterval, ChanceCorrected, Proportion
-from .panel import DROPPED, Texts
-from .panel_score import CODING_VALUE, CONFIRMED, REVERSED, X, count_codes, order_consistent, verdict_columns
+from .build import DROPPED, Texts
+from .score import CODING_VALUE, CONFIRMED, REVERSED, X, count_codes, order_consistent, verdict_columns
 
 # Draw order: each part skips pairs drawn before it, so random_h50 stays a plain sample of all of H50.
 PARTS = ("random_h50", "reversed", "confirmed_h50", "anchor")
@@ -93,7 +95,7 @@ def draw(pairs: pd.DataFrame, cfg: AuditConfig, comparison: str, salt: str, judg
     """Draw the audit pairs from the census pair table and return the key, sorted by sheet id.
 
     Args:
-        pairs: Census pair table from ``panel_score.pair_table``, with the ``flip`` flag.
+        pairs: Census pair table from ``score.pair_table``, with the ``flip`` flag.
         cfg: The audit config.
         comparison: Comparison slice the anchor pairs come from.
         salt: Secret salt, so that sheet ids and A/B orders cannot be recomputed from the public seed.
@@ -169,19 +171,20 @@ def sheet_csv(key: pd.DataFrame, author: str, texts: Texts, template: str) -> st
     return buf.getvalue()
 
 
-def instructions_text(system: str, template: str, authors: Sequence[str]) -> str:
-    """Return the labelling instructions, quoting the judges' system message and prompt verbatim."""
-    header, question = prompts.question_parts(template)
+def instructions_text(template: str, authors: Sequence[str]) -> str:
+    """Return the labelling instructions, quoting the judges' prompt verbatim with the pair's places in brackets."""
+    shown = prompts.render(
+        template, {"INSTRUCTION": "[instruction]", "RESPONSE_A": "[response A]", "RESPONSE_B": "[response B]"}
+    )
     return (
         "Author audit: labelling instructions\n\n"
         "Label before you look at any judge-panel result. Do not open the key/ folder.\n"
         "Work alone: do not discuss pairs with the other authors until all three sheets are done.\n"
         "Do not use AI tools while labelling.\n\n"
-        "Each row of your sheet is one user instruction and two responses, A and B. The judges were given this\n"
-        "system message:\n\n"
-        f"---\n{system}\n---\n\n"
-        "and exactly this text, with the instruction and responses inside it:\n\n"
-        f"---\n{header}\n\n[instruction, response A, response B]\n\n{question}\n---\n\n"
+        "Each row of your sheet is one user instruction and two responses, A and B. Each judge was sent only this\n"
+        "text, with the row's instruction and responses in place of the bracketed words:\n\n"
+        f"---\n{shown}\n---\n\n"
+        "The question column of your sheet holds the same question.\n"
         "Write A or B in the label column of every row. You must choose one; there is no tie or skip.\n"
         "Change nothing else in the file. Open it so that cells stay plain text (for example Google Sheets:\n"
         "File > Import, with 'Convert text to numbers, dates, and formulas' unticked): a few texts start with = or -.\n"

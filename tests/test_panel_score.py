@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from audit_dpo import panel_score as S
+from panel import score as S
 
 JUDGES = ["claude", "gemini", "llama33"]
 

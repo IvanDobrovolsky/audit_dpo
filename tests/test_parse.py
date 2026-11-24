@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from audit_dpo import parse
-from audit_dpo.parse import parse_pair_text, parse_v1
+from panel import parse
+from panel.parse import parse_pair_text, parse_v1
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "parse_v1_cases.json").read_text(encoding="utf-8"))
 

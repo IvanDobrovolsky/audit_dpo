@@ -17,7 +17,7 @@ from .hashspec import JSON
 
 # With no trailing zero, string order and string equality match the numbers' order and equality.
 LO_FORMAT = re.compile(r"^0\.\d*[1-9]$")
-SLICES = ("E20", "H20")
+SLICES = ("E20", "H50")
 
 
 def load_uf(path: str | Path) -> pd.DataFrame:
@@ -87,7 +87,6 @@ class FrameCounts(TypedDict):
     n_frame: int
     n_missing_from_selector: int
     e20: int
-    h20: int
     h50: int
     strata_expected: dict[str, int]
 
@@ -97,7 +96,7 @@ class FrameResult:
     """The sorted frame, the tables it was built from and the checks made on the way.
 
     Attributes:
-        frame: The N frame rows, sorted, with rank, slice and stratum columns and the texts.
+        frame: The N frame rows, sorted, with rank, slice and tie columns and the texts.
         dedup: UF-binarized without the duplicated prompt_ids.
         checks: Check results for a run manifest.
     """
@@ -156,31 +155,25 @@ def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: FrameCounts 
     checks["n_learning_order_values_tied"] = int(fr.learning_order.duplicated(keep=False).sum())
 
     n = len(fr)
-    e20, h20, h50 = c["e20"], c["h20"], c["h50"]
+    e20, h50 = c["e20"], c["h50"]
     if not (e20 == int(0.2 * n) and h50 == n // 2):
         raise AssertionError("slice sizes do not match floor(0.2N) / floor(0.5N)")
     fr["rank"] = np.arange(n)
-    fr["slice"] = np.where(fr["rank"] < e20, "E20", np.where(fr["rank"] >= n - h20, "H20", "MID"))
-    # H50 is the half Selective DPO drops; the judge panel judges H50 and E20.
+    # H50 is the half Selective DPO drops.
     fr["in_h50"] = fr["rank"] >= n - h50
-    fr["in_census"] = (fr["rank"] < e20) | fr["in_h50"]
-    for name, b in {"E20_end": e20, "H20_start": n - h20, "H50_start": n - h50}.items():
+    fr["slice"] = np.where(fr["rank"] < e20, "E20", np.where(fr.in_h50, "H50", "MID"))
+    for name, b in {"E20_end": e20, "H50_start": n - h50}.items():
         lo_prev, lo_next = fr.learning_order.iat[b - 1], fr.learning_order.iat[b]
         if lo_prev == lo_next:
             raise AssertionError(f"a learning_order tie spans the {name} boundary")
         checks[f"boundary_{name}"] = {"rank": int(b), "lo_before": lo_prev, "lo_after": lo_next}
     fr["tie"] = fr.score_chosen == fr.score_rejected
-    fr["stratum"] = np.where(fr.slice == "MID", "MID", fr.slice + np.where(fr.tie, "_tie", "_nontie"))
     fr["gap"] = fr.score_chosen - fr.score_rejected
 
-    counts = {s: int((fr.stratum == s).sum()) for s in c["strata_expected"]}
+    stratum = fr.slice + np.where(fr.tie, "_tie", "_nontie")
+    counts = {s: int((stratum == s).sum()) for s in c["strata_expected"]}
     if counts != c["strata_expected"]:
         raise AssertionError(f"strata {counts} != expected {c['strata_expected']}")
     checks["strata"] = counts
-    checks["census_pairs"] = int(fr.in_census.sum())
-    checks["h50_strata"] = {
-        "H50_nontie": int((fr.in_h50 & ~fr.tie).sum()),
-        "H50_tie": int((fr.in_h50 & fr.tie).sum()),
-    }
     checks["mean_lc_plus_lr"] = {s: float((fr.lc + fr.lr)[fr.slice == s].mean()) for s in SLICES}
     return FrameResult(fr, dedup, dup_ids, missing, sel_extra, checks)

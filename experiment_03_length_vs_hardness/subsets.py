@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TypedDict
 
 import numpy as np
 import pandas as pd
 from scipy.stats import ks_2samp
 
-from . import constants, sampling
-from .hashspec import JSON, hash_rows
+from audit_dpo import constants, sampling
+from audit_dpo.hashspec import JSON, hash_rows
 
+CONFIG_PATH = Path(__file__).resolve().parent / "config.yaml"
 ARMS = ("easy50", "rand50", "len50", "easylen50")
 CELL_VARIABLES = ("len_group", "longer", "regime")
 TABLE_COLUMNS = [
@@ -29,7 +31,7 @@ TABLE_COLUMNS = [
 
 
 class Config(TypedDict):
-    """The ``length_subsets`` block of ``constants.yaml``."""
+    """The ``length_subsets`` block of ``config.yaml``."""
 
     version: int
     seed: str
@@ -41,8 +43,8 @@ class Config(TypedDict):
 
 
 def config() -> Config:
-    """Return the ``length_subsets`` block of ``constants.yaml``."""
-    return constants.load()["length_subsets"]
+    """Return the ``length_subsets`` block of ``config.yaml``."""
+    return constants.load_yaml(CONFIG_PATH)["length_subsets"]
 
 
 def purpose(arm: str, cfg: Config) -> str:

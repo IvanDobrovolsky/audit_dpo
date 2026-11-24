@@ -1,7 +1,8 @@
 import pandas as pd
 import pytest
 
-from audit_dpo import audit, constants, sampling
+from audit_dpo import sampling
+from panel import audit, load_config
 
 JUDGES = ["claude", "gemini", "llama33"]
 CFG = {
@@ -43,7 +44,7 @@ def pairs(n_h50_reversed=8, n_h50_other=8, n_e20_confirmed=4, n_e20_reversed=0):
 
 
 def test_draw_takes_100_unique_pairs_with_opaque_ids(monkeypatch):
-    cfg = constants.load()["judge_panel"]["audit"]
+    cfg = load_config()["judge_panel"]["audit"]
     table = pairs(n_h50_reversed=100, n_h50_other=60, n_e20_confirmed=10, n_e20_reversed=50)
     table["tie"] = table.index % 2 == 0  # half the pairs are ties, so a wrong tie rule in any pool shows
     key = audit.draw(table, cfg, "E20", SALT, JUDGES)

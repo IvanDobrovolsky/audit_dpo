@@ -7,14 +7,15 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import constants
+from audit_dpo import constants
+
+from . import load_config
 
 PLACEHOLDER_RE = re.compile(r"\{\{(INSTRUCTION|RESPONSE_A|RESPONSE_B)\}\}")
 PAIRWISE_FIELDS = ("INSTRUCTION", "RESPONSE_A", "RESPONSE_B")
 ORDERS = ("o1", "o2")  # o1: UF-chosen in slot A; o2: UF-chosen in slot B
-DATE_MARKERS = ("{today}", "{yesterday}", "{name}")  # vendor system-prompt template markers
 TAG_RE = re.compile(r"</?[A-Za-z_]+>")
-REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {"system": (), "pairwise": PAIRWISE_FIELDS}
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {"pairwise": PAIRWISE_FIELDS}
 
 
 @dataclass(frozen=True)
@@ -33,8 +34,7 @@ def check_text(prompt_id: str, kind: str, text: str) -> None:
     """Check a prompt's text against the rules for its kind (``REQUIRED_FIELDS``).
 
     Raises:
-        ValueError: On an unknown kind, outer whitespace, a carriage return, wrong placeholders, or a vendor date
-            marker in a system prompt.
+        ValueError: On an unknown kind, outer whitespace, a carriage return or wrong placeholders.
     """
     if kind not in REQUIRED_FIELDS:
         raise ValueError(f"{prompt_id}: unknown kind {kind!r}")
@@ -43,12 +43,10 @@ def check_text(prompt_id: str, kind: str, text: str) -> None:
     found = sorted(PLACEHOLDER_RE.findall(text))
     if found != sorted(REQUIRED_FIELDS[kind]):
         raise ValueError(f"{prompt_id}: placeholders {found} != {sorted(REQUIRED_FIELDS[kind])}")
-    if kind == "system" and any(marker in text for marker in DATE_MARKERS):
-        raise ValueError(f"{prompt_id}: system prompt contains a vendor date marker")
 
 
 def load_panel_prompts(verify: bool = True) -> dict[str, Prompt]:
-    """Load every judge prompt pinned in ``constants.yaml``, keyed by prompt id.
+    """Load every judge prompt pinned in ``config.yaml``, keyed by prompt id.
 
     Args:
         verify: Check each file's SHA-256 against its pin.
@@ -56,7 +54,7 @@ def load_panel_prompts(verify: bool = True) -> dict[str, Prompt]:
     Raises:
         ValueError: If a hash differs from its pin or a text breaks ``check_text``.
     """
-    config = constants.load()["panel_prompts"]
+    config = load_config()["panel_prompts"]
     prompt_dir = constants.repo_path(config["dir"])
     out = {}
     for prompt_id, spec in config["prompts"].items():
@@ -120,7 +118,7 @@ def question_parts(template: str) -> tuple[str, str]:
     Raises:
         ValueError: If the template has no ``<instruction>`` ... ``</response_B>`` block around its placeholders.
     """
-    # Search from the placeholders: the rules line also names the tags.
+    # Search from the placeholders, since text above the block may also name the tags.
     start = template.rfind("<instruction>", 0, template.find("{{INSTRUCTION}}"))
     end = template.find("</response_B>", template.find("{{RESPONSE_B}}"))
     if "{{INSTRUCTION}}" not in template or "{{RESPONSE_B}}" not in template or start < 0 or end < 0:

@@ -24,14 +24,20 @@ and for the judge panel, so no scoring models are trained. After the join, N = 6
 
 ## 3. Audit DPO (PAP §3.3)
 
-- Three judges, one per provider (Claude, Gemini, Llama), with a rubric-free pairwise prompt.
-- A label is flipped only when all three agree. Pairs they disagree on are contested and keep their label.
+- Three judges, one per provider (Claude, Gemini, Llama), with a rubric-free pairwise prompt: the instruction, the
+  two responses and one question, sent as a single user message (`docs/protocol.md` §4).
+- A label is flipped only when all three agree, in both answer orders (all 6 verdicts). Pairs they disagree on are
+  contested and keep their label.
 - The audit covers only the half Selective DPO drops (H50; PAP §2). The easiest 20% (E20) are judged as the
-  comparison for Q1.
-- The three authors annotate 100 pairs, and agreement is measured with Fleiss' κ.
+  comparison for Q1. The census judges all of H50 and E20 (42,474 pairs) in both orders, with a cap of $80.
+- The three authors annotate 100 pairs, and agreement is measured with Fleiss' κ. Code draws the pairs right after
+  the census, in two parts of 50: Part F from the H50 pairs the panel reverses, for the TA's precision, and Part A
+  from all of H50, drawn more often where the judges split. The labelled pairs and the census verdicts give the share
+  of H50 the authors reverse, by prediction-powered inference (CS329H Lecture 14; Angelopoulos, Duchi and Zrnic 2023;
+  `zrnic2024active`). PPI and active sampling go beyond the PAP.
 - The TA's prompt advice (Ed, 2026-11-08) adds: the same prompt for judges and authors, a forced A/B choice, both
-  answer orders, a wording check after the main run, several agreement measures and the TA's precision (how often
-  the authors agree with a unanimous flip).
+  answer orders, a wording check after the main run (two rewordings, on the audit pairs), several agreement measures
+  and the TA's precision (how often the authors agree with a unanimous flip).
 
 ## 4. Length controls (PAP §3.4)
 
@@ -93,48 +99,38 @@ disclosures cost 10% of the grade).
 
 1. **Q2 and Q3 decision rules** are not in the PAP. Candidate for Q3 (Keshav): two arms are "≈" when the 90% CI of
    their LC difference lies within ±2 points. Agree on both before training.
-2. **Census scope and cap:** judge all of E20 (12,135 pairs, 29% of the calls) or a hash sample of it; the cap for
-   each paid run (guides in `constants.yaml`: $80 for the census, the PAP's judge budget; $6 for the wording check);
-   the OpenRouter top-up.
+2. **OpenRouter top-up** before the census.
 3. **Which ordering defines the dropped half:** the released Qwen2.5-7B ordering (what the code uses) or one the team
    recomputes. Settle this before the census.
 4. **Audit DPO training data:** all pairs with the H50 reversals flipped (the code's reading of PAP §3.3), or another
    reading.
-5. **Author audit:** confirm the sample split (`docs/protocol.md` §8: about 40 random H50 pairs, at least 50
-   flip-list pairs, 5 H50 pairs the panel confirmed, 5 E20 anchors), schedule the labelling, and ask the course staff
-   whether it needs IRB review.
+5. **Author audit:** schedule the labelling, and ask the course staff whether it needs IRB review.
 6. **Benchmark judge** for AlpacaEval, Arena-Hard and MT-Bench, and its API cost, which is not in the PAP budget.
    Ideally it is not one of the panel's models.
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
 9. **Score ties on the flip list.** 5,051 of the 30,339 H50 pairs (16.6%) are UF score ties [verified], whose
    chosen/rejected direction was set arbitrarily. The PAP's flip rule has no tie exception, so the code flips an H50
-   tie the panel reverses (`judge_panel.flip_ties: true`). Keeping tie labels would be a deviation from the PAP.
-   `score` writes the H50 Reversed ties as their own list, so either choice can be trained without rescoring. Decide
-   before training.
+   tie the panel reverses (`judge_panel.flip_ties: true` in `experiment_01_judge_panel/config.yaml`). Keeping tie
+   labels would be a deviation from the PAP. `score` writes the H50 Reversed ties as their own list, so either choice
+   can be trained without rescoring. Decide before training.
 10. **Reference-answer check:** compare the panel's pick with reference answers. FalseQA records have none
     [verified]; FLAN's need a matching rule. Build it, or drop it.
-11. **Wording-check pool:** H50 pairs only (what the code draws) or E20 pairs too.
-12. **Extras beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation
-    (CS329H Lecture 14), and prediction-powered inference for the wrong-label share of H50
-    (`angelopoulos2023prediction`, with inverse-inclusion weights from `zrnic2024active`). Both can be computed from
-    the `score` and `audit-score` outputs if the team wants them.
+11. **Wording-check rewordings:** the team approves the texts of the two rewordings before that run.
+12. **Extra beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation
+    (CS329H Lecture 14). It can be computed from the `score` and `audit-score` outputs if the team wants it.
 13. **Placebo flips** (random or length-matched flips of the same number of labels): not among the PAP's six arms.
     Add them for the workshop, or not.
 
 ## 9. Results so far and cautions
 
-**Experiment 1 (judge panel)**, 2026-10-04, $3.70, with a different panel and a rubric prompt [verified]:
+**The 2026-10-04 run**, $3.70, an earlier panel (Mistral-Small-3.2, Claude Haiku 4.5, Llama-3.3-70B) with a rubric
+prompt, on 199 hardest-20% and 197 easiest-20% non-tie pairs; code and logs at commit `cf2ed6f` [verified]:
 - Unanimous reversals (6 of 6 verdicts): **24.6% [19.2, 31.1]** of hardest-20% non-tie pairs vs **0% [0, 1.9]** of
   the easiest 20%.
 - In 82% (40 of 49) of reversals, UF-rejected is the longer answer. Length is the main rival explanation.
 - 41 of the 49 reversals are also reversed by at least 3 of 4 other models, GPT-4.1 included.
 - Reversals rise with Selective DPO's loss: 14% → 23% → 38% by tertile.
-
-**Known-answer check**, 2026-11-10, the §3 panel, $0.87, not in the PAP (`docs/protocol.md` §10) [verified]:
-- On clear pairs, unanimous verdicts were right on 107 of 109.
-- On close pairs labelled by humans, each judge matched the humans 61–63% of the time, below "pick the longer answer"
-  (65.3%).
 
 **UF facts** [verified]:
 - The UF label is GPT-4's per-response critique score. It goes against GPT-4's own aspect ratings in 4.9% of the
@@ -146,9 +142,8 @@ disclosures cost 10% of the grade).
 - **"Tautological"** (in-class feedback): "hard" already means the model disagrees with the label, so more
   reversals in the hard set is expected. The result is the *size* and *makeup* of the hard set (mislabeled vs
   contested vs hard), and whether fixing beats dropping.
-- **Panel ≠ truth.** Say *panel-reversed* until the author audit agrees. A unanimous flip on a close pair is right
-  less often than it looks: the TA's precision depends on how many labels are really wrong, which only the author
-  audit can tell.
+- **Panel ≠ truth.** Say *panel-reversed* until the author audit agrees. The TA's precision depends on how many
+  labels are really wrong, which only the author audit can tell.
 - **Prior work to cite, not claim:** Self-Curation (`lee2025preference`, flip-all on UF), Yeh et al.
   (`yeh2024reliable`, `yeh2025clean`), Skywork-Reward-V2 (`liu2026skyworkrewardv2`, flipped its discarded pool),
   Fantastic Bugs (`truong2025fantastic`). Selective DPO itself ran a label-flipping baseline on UF (Table 1, "only

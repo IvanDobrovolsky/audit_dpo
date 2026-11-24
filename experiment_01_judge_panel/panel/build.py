@@ -12,8 +12,10 @@ from typing import TypedDict
 import numpy as np
 import pandas as pd
 
-from . import constants, openrouter, prompts, sampling, uf_source
-from .hashspec import JSON, canonical_bytes
+from audit_dpo import sampling, uf_source
+from audit_dpo.hashspec import JSON, canonical_bytes
+
+from . import load_config, openrouter, prompts
 
 DROPPED = "H50"
 ANNOTATION_COLUMNS = ["source", "regime", "aspects_chosen", "aspects_rejected"]
@@ -50,13 +52,13 @@ class RequestRow(TypedDict):
     order: str
     payload_sha256: str
     body_sha256: str
-    bytes: int  # UTF-8 bytes of the system and user messages
+    bytes: int  # UTF-8 bytes of the user message
     worst_usd: float
 
 
 def config() -> dict[str, JSON]:
-    """Return the ``judge_panel`` block of ``constants.yaml``."""
-    return constants.load()["judge_panel"]
+    """Return the ``judge_panel`` block of ``config.yaml``."""
+    return load_config()["judge_panel"]
 
 
 def judges() -> list[str]:
@@ -214,9 +216,9 @@ def check_texts(items: pd.DataFrame, texts: Texts) -> None:
             raise ValueError(f"{r.item_key}: text differs from the item table")
 
 
-def payload_sha256(system: str, user: str) -> str:
-    """Return the SHA-256 of what the model reads: canonical ``{"messages": [system, user]}``."""
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+def payload_sha256(user: str) -> str:
+    """Return the SHA-256 of what the model reads: canonical ``{"messages": [user]}``."""
+    messages = [{"role": "user", "content": user}]
     return hashlib.sha256(canonical_bytes({"messages": messages})).hexdigest()
 
 
@@ -253,6 +255,12 @@ def body_sha256(body: dict[str, JSON]) -> str:
     return hashlib.sha256(canonical_bytes(body)).hexdigest()
 
 
+def submit_order(request_keys: Iterable[str], seed: str | None = None) -> list[str]:
+    """Return request keys in the order a run sends them: ascending hash under the ``submit`` purpose."""
+    # Hash order mixes judges, answer orders and pairs, so drift during a long run is spread evenly.
+    return sampling.ranked(request_keys, config()["purposes"]["submit"], seed)
+
+
 def build_requests(
     run_id: str,
     set_name: str,
@@ -267,16 +275,15 @@ def build_requests(
     Raises:
         ValueError: On duplicate request keys.
     """
-    system = panel_prompts["system"].text
     rows: list[RequestRow] = []
     for item_key, prompt_id, replicate in jobs:
         for order in prompts.ORDERS:
             user = render_user(panel_prompts, prompt_id, texts, item_key, order)
-            psha = payload_sha256(system, user)
-            n_bytes = len(system.encode("utf-8")) + len(user.encode("utf-8"))
+            psha = payload_sha256(user)
+            n_bytes = len(user.encode("utf-8"))
             for judge in judge_ids:
                 pin = pins[judge]
-                body = openrouter.request_body(pin, system, user)
+                body = openrouter.request_body(pin, user)
                 rows.append(
                     {
                         "request_key": request_key(run_id, replicate, judge, psha, item_key, order),
@@ -296,7 +303,7 @@ def build_requests(
     keys = [r["request_key"] for r in rows]
     if len(set(keys)) != len(keys):
         raise ValueError("duplicate request keys")
-    rank = {k: i for i, k in enumerate(sampling.submit_order(keys))}
+    rank = {k: i for i, k in enumerate(submit_order(keys))}
     rows.sort(key=lambda r: rank[r["request_key"]])
     return rows
 
@@ -309,11 +316,10 @@ def request_body(
     Raises:
         ValueError: If the payload or body differs from the build.
     """
-    system = panel_prompts["system"].text
     user = render_user(panel_prompts, row["prompt_id"], texts, row["item_key"], row["order"])
-    if payload_sha256(system, user) != row["payload_sha256"]:
+    if payload_sha256(user) != row["payload_sha256"]:
         raise ValueError(f"{row['request_key']}: payload differs from the build")
-    body = openrouter.request_body(pins[row["judge"]], system, user)
+    body = openrouter.request_body(pins[row["judge"]], user)
     if body_sha256(body) != row["body_sha256"]:
         raise ValueError(f"{row['request_key']}: body differs from the build")
     return body

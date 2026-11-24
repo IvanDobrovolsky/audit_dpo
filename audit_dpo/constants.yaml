@@ -1,4 +1,4 @@
-# Constants of the shared code. Paths are relative to the repo root.
+# Constants shared by the experiments. Paths are relative to the repo root.
 
 seed: "dpo-margin-audit|phase0|v1"
 
@@ -38,12 +38,6 @@ inputs:
     sha256: 256d03ce45617b9a806a6cc2fbcbcd1cf85c7108cee4dee3bbbb79accbd5cd18
     git_blob_sha1: 6e72e5b07fceddbfb735785528e6af9d7dd66251
     local: data/gao_mistral.csv
-  rb2:
-    repo: allenai/reward-bench-2
-    revision: 7ff08853b0d5686e79b13fda8677024f566a104a
-    file: data/test-00000-of-00001.parquet
-    sha256: c8ec60efbd75d2f9dcba4121e6101f7a6015abc38a34e034ae2c7ae886265958
-    local: data/hf/datasets/allenai/reward-bench-2/7ff08853b0d5686e79b13fda8677024f566a104a/data/test-00000-of-00001.parquet
   hs3_train:
     repo: nvidia/HelpSteer3
     revision: f6d145777bcbde96137596340fab89793acd1031
@@ -95,128 +89,9 @@ frame:
   n_frame: 60679
   n_missing_from_selector: 434
   e20: 12135
-  h20: 12135
   h50: 30339
   strata_expected:
-    H20_nontie: 9445
-    H20_tie: 2690
+    H50_nontie: 25288
+    H50_tie: 5051
     E20_nontie: 11364
     E20_tie: 771
-
-panel_prompts:
-  dir: experiment_01_judge_panel/prompts/panel_v2.0
-  prompts:
-    system:        {file: system.txt,            kind: system,   role: "system message for every request", sha256: 9ab11ba3323ed24d302dd6880c417805628d2c68a695fdbb937809ea445eb3fa}
-    pairwise_main: {file: pairwise_main.txt,     kind: pairwise, role: "census question", sha256: 6d83764f1a4caacf585b83acf2e3012eb67e946ab363ff0192fbc4a3e5896ef8}
-    reword_1:      {file: pairwise_reword_1.txt, kind: pairwise, role: "wording check, rewording 1", sha256: 17d9ad72bb7e645c65788adb6d4b8ae69e7c5c52c905ddc87c5fa8cbcc67dd49}
-    reword_2:      {file: pairwise_reword_2.txt, kind: pairwise, role: "wording check, rewording 2", sha256: 979e5ed43bb4b00a97c1d86740899e37ee31ce622c2d377fded944d901c6c616}
-
-# Prices are USD per million tokens at the pinned endpoint.
-judges:
-  checked_utc: "2026-11-10T03:30Z"
-  api_url: https://openrouter.ai/api/v1/chat/completions
-  openrouter_fee: "0.055"        # credit fee rate, charged at purchase; the ledger applies it per call
-  chat_overhead_tokens: 256      # [assumed] upper bound on chat-template tokens around system + user
-  key_env: OPENROUTER_API_KEY
-  key_file: /etc/secrets/open-router
-  models:
-    claude:
-      model: anthropic/claude-haiku-5.5
-      canonical_slug: anthropic/claude-haiku-5.5-20261007
-      returned_models: ["anthropic/claude-haiku-5.5", "anthropic/claude-haiku-5.5-20261007"]
-      endpoint: amazon-bedrock    # zero-data-retention at the base price; Anthropic's own endpoint is not ZDR
-      returned_provider: Amazon Bedrock
-      price: {prompt: "0.10", completion: "0.50"}
-      context_tokens: 1000000
-      max_tokens: 16
-      # No Haiku 5.5 endpoint lists temperature, top_p, top_k or seed; a request sending one would match none.
-      sampling: {}
-      reasoning: {enabled: false}
-      logprobs: false
-      quantizations: null
-      zdr: true
-    gemini:
-      model: google/gemini-3.1-flash-lite
-      canonical_slug: google/gemini-3.1-flash-lite-20260507
-      returned_models: ["google/gemini-3.1-flash-lite", "google/gemini-3.1-flash-lite-20260507"]
-      endpoint: google-vertex/global  # the standard tier; the half-price flex tier had poor uptime
-      returned_provider: Google
-      price: {prompt: "0.25", completion: "1.50"}   # reasoning tokens are billed at the completion price
-      context_tokens: 1048576
-      max_tokens: 256             # thinking cannot be fully switched off for this model, so room is left for it
-      sampling: {temperature: 0, top_p: 1, seed: 20261002}
-      reasoning: {effort: minimal}
-      logprobs: false
-      quantizations: null
-      zdr: true
-    llama33:
-      model: meta-llama/llama-3.3-70b-instruct
-      canonical_slug: meta-llama/llama-3.3-70b-instruct
-      hf_pin: meta-llama/Llama-3.3-70B-Instruct@6f6073b423013f6a7d4d9f39144961bfbfbc386b
-      returned_models: ["meta-llama/llama-3.3-70b-instruct"]
-      endpoint: akashml/fp8       # ZDR and lists seed, top_k and logprobs; no bf16 endpoint is offered
-      returned_provider: AkashML
-      price: {prompt: "0.20", completion: "0.52"}
-      context_tokens: 128000
-      max_tokens: 16
-      sampling: {temperature: 0, top_p: 1, top_k: 0, frequency_penalty: 0, presence_penalty: 0, repetition_penalty: 1, seed: 20261002}
-      reasoning: null
-      # Logged but not used: the first logprob token is the end token, not the letter.
-      logprobs: true
-      top_logprobs: 20
-      quantizations: ["fp8"]
-      zdr: true
-
-judge_panel:
-  judges: [claude, gemini, llama33]
-  prompt: pairwise_main
-  comparison_slice: E20
-  # true flips UF score ties too (their chosen/rejected direction is arbitrary); false keeps every tie's label.
-  flip_ties: true
-  splits:
-    gap_bins: [0, 1, 2, 4]
-  purposes:
-    submit: "submit"
-    wording: "wording-check"
-  wording_check:
-    prompts: [reword_1, reword_2]
-    rerun_replicate: 2
-    n: {Reversed: 500, Confirmed: 250, Contested: 250}
-    min_hours_after_census: 24    # counted from the census run's last call
-  audit:  # anchors fill the rest of n_pairs: E20 non-tie pairs the panel confirmed
-    authors: [ivan, keshav, wen]
-    n_pairs: 100
-    n_random_h50: 40
-    n_reversed: 50
-    n_confirmed_h50: 5
-    bootstrap_replicates: 2000
-    purposes:
-      random_h50: "audit-random-h50"
-      reversed: "audit-reversed"
-      confirmed_h50: "audit-confirmed-h50"
-      anchor: "audit-anchor"
-      id: "audit-id"
-      order: "audit-order"
-      bootstrap: "audit-bootstrap"
-  # Point estimate per judge from reported usage: message bytes per prompt token, mean completion tokens rounded up.
-  estimate:
-    bytes_per_token: {claude: "2.84", gemini: "4.24", llama33: "4.29"}
-    completion_tokens: {claude: 4, gemini: 1, llama33: 2}
-  run:
-    workers: 8
-    max_attempts: 6
-    timeout_s: 120
-    approval_max_hours: 24
-    budget_usd: {census: 80, wording: 6}  # guides shown in the approval template; the team sets each cap
-
-length_subsets:
-  version: 1
-  # A separate copy of the global seed, so a new judge-panel seed cannot quietly redraw these subsets.
-  seed: "dpo-margin-audit|phase0|v1"
-  size: 30340                 # every arm has |Easy-50| = n_frame - h50 pairs
-  n_groups: 10
-  len50_cells: [len_group, longer, regime]
-  draw: 0                     # 0 = one draw for every training seed; k >= 1 redraws with purpose "<base>-d<k>"
-  purposes:
-    rand50: "rand50"
-    len50: "len50"

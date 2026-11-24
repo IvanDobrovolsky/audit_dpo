@@ -19,14 +19,16 @@ from typing import TypedDict
 import numpy as np
 import pandas as pd
 
-from audit_dpo import constants, frame, pipeline, subsets, uf_source
+import subsets
+from audit_dpo import constants, frame, pipeline, uf_source
 from audit_dpo.hashspec import JSON, file_sha256
 
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
 SUMMARY = HERE / "results" / "length_subsets.json"
 CODE_FILES = [
-    "audit_dpo/subsets.py",
+    "experiment_03_length_vs_hardness/subsets.py",
+    "experiment_03_length_vs_hardness/config.yaml",
     "audit_dpo/frame.py",
     "audit_dpo/sampling.py",
     "audit_dpo/uf_source.py",
@@ -65,7 +67,7 @@ def build_all(pins: Pins) -> tuple[pd.DataFrame, str, dict[str, JSON]]:
     checks = subsets.check(table, cfg, n_frame=c["frame"]["n_frame"], h50=c["frame"]["h50"])
     csv_text = table.to_csv(index=False, lineterminator="\n")
     summary = {
-        "what": "Training subsets for the length runs; rules in audit_dpo/subsets.py",
+        "what": "Training subsets for the length runs; rules in experiment_03_length_vs_hardness/subsets.py",
         "settings": {**cfg, "effective_purposes": {a: subsets.purpose(a, cfg) for a in cfg["purposes"]}},
         "inputs_sha256": {n: v["sha256"] for n, v in pins["inputs"].items()} | {"selector": pins["selector"]["sha256"]},
         "checks_passed": checks,
@@ -114,7 +116,7 @@ def main() -> None:
             print(f"length subsets: {len(diffs)} difference(s) from {rel}:")
             print("\n".join(f"  {d}" for d in diffs[:50]))
             sys.exit(1)
-        print(f"length subsets: rebuilt and identical to {rel} (csv {summary['csv_sha256'][:12]})")
+        print(f"[same] length subsets: rebuilt and identical to {rel} (csv {summary['csv_sha256'][:12]})")
         return
 
     run_dir = ROOT / "runs" / args.run_id

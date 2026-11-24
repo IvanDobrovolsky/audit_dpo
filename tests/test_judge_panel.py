@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import pytest
 from conftest import fake_answer, make_fake_post
 
-from audit_dpo import audit, constants, openrouter, panel, panel_score, pipeline, prompts
+from audit_dpo import constants, pipeline
+from panel import audit, build, load_config, openrouter, prompts, score
 
 _spec = importlib.util.spec_from_file_location(
     "judge_panel", constants.repo_path("experiment_01_judge_panel/judge_panel.py")
@@ -31,7 +32,7 @@ def csv_rows(path):
 @pytest.fixture
 def small_config(monkeypatch):
     """Shrink the wording and audit sizes to fit the 60-pair synthetic frame."""
-    cfg = constants.load()["judge_panel"]
+    cfg = load_config()["judge_panel"]
     monkeypatch.setitem(cfg["wording_check"], "n", {"Reversed": 5, "Confirmed": 3, "Contested": 2})
     for k, v in {
         "n_pairs": 18,
@@ -43,10 +44,34 @@ def small_config(monkeypatch):
         monkeypatch.setitem(cfg["audit"], k, v)
 
 
+@pytest.fixture
+def rewordings(tmp_path, monkeypatch):
+    """Pin two fixture rewordings of the census prompt in a temporary prompt folder."""
+    cfg = load_config()["panel_prompts"]
+    main = prompts.load_panel_prompts()["pairwise_main"]
+    folder = tmp_path / "prompts"
+    folder.mkdir()
+    (folder / main.path.name).write_bytes(main.path.read_bytes())
+    specs = dict(cfg["prompts"])
+    for i in (1, 2):
+        text = main.text.replace(
+            "Which response better answers", f"Fixture rewording {i}: which response better answers"
+        )
+        (folder / f"reword_{i}.txt").write_bytes(text.encode("utf-8"))
+        specs[f"reword_{i}"] = {
+            "file": f"reword_{i}.txt",
+            "kind": "pairwise",
+            "role": "fixture",
+            "sha256": build.sha256_text(text),
+        }
+    monkeypatch.setitem(cfg, "dir", str(folder))
+    monkeypatch.setitem(cfg, "prompts", specs)
+
+
 def run_census(tmp_path, fr, annotations, post=None):
     census = tmp_path / "runs" / "census-t"
     jp.build_census(census, "census-t", fr, {}, annotations)
-    texts = panel.texts_for(fr, panel_score.load_items(census).item_key)
+    texts = build.texts_for(fr, score.load_items(census).item_key)
     summary = jp.execute_run(census, 1.0, post or make_fake_post(PINS), (), texts, workers=2, sleep=lambda s: None)
     return census, texts, summary
 
@@ -65,8 +90,8 @@ def test_census_build_counts_and_estimate(tmp_path, synthetic, annotations):
     assert {r["prompt_id"] for r in rows} == {"pairwise_main"} and {r["replicate"] for r in rows} == {1}
     template = json.loads((tmp_path / "c" / "approval_template.json").read_text())
     assert template["requests_sha256"] == m["outputs_sha256"]["requests.jsonl"] and template["cap_usd"] is None
-    items = panel_score.load_items(tmp_path / "c")
-    assert set(panel.ANNOTATION_COLUMNS) <= set(items.columns)
+    items = score.load_items(tmp_path / "c")
+    assert set(build.ANNOTATION_COLUMNS) <= set(items.columns)
     jp.print_build(m, tmp_path / "c")
 
 
@@ -77,7 +102,7 @@ def test_census_run_score_and_flips(tmp_path, synthetic, annotations):
     s = jp.score_census_run(census)
     assert s["complete"] is True
     h50 = s["q1"]["parts"]["H50"]
-    assert {k: h50["all"][k]["k"] for k in panel_score.CLASSES} == {
+    assert {k: h50["all"][k]["k"] for k in score.CLASSES} == {
         "Reversed": 22,
         "Confirmed": 4,
         "Contested": 3,
@@ -85,7 +110,7 @@ def test_census_run_score_and_flips(tmp_path, synthetic, annotations):
     }
     assert h50["ties"]["Reversed"]["k"] == 2 and h50["nontie"]["Reversed"]["k"] == 20
     e20 = s["q1"]["parts"]["E20"]["all"]
-    assert {k: e20[k]["k"] for k in panel_score.CLASSES} == {
+    assert {k: e20[k]["k"] for k in score.CLASSES} == {
         "Reversed": 2,
         "Confirmed": 8,
         "Contested": 2,
@@ -100,7 +125,7 @@ def test_census_run_score_and_flips(tmp_path, synthetic, annotations):
     claude = s["judge_agreement"]["all"]["per_judge"]["claude"]
     assert claude["order_consistency"]["k"] == 42 - 5  # the five [[even]] pairs follow slot A
     splits = csv_rows(census / "score" / "splits.csv")
-    assert {r["split"] for r in splits} == set(panel_score.SPLITS)
+    assert {r["split"] for r in splits} == set(score.SPLITS)
     assert jp.check_score(census) == []
     jp.print_census_score(s, census)
     (census / "score" / "splits.csv").write_text("changed\n")
@@ -112,12 +137,12 @@ def test_incomplete_census_never_writes_the_final_flip_list(tmp_path, synthetic,
     fake = make_fake_post(PINS)
 
     def flaky(body):  # every request for one H50 pair fails with HTTP 500
-        if "\nquestion 33\n" in body["messages"][1]["content"]:
+        if "\nquestion 33\n" in body["messages"][0]["content"]:
             return 500, {}, {"error": "x"}, None
         return fake(body)
 
     census, _, _ = run_census(tmp_path, fr, annotations, post=flaky)
-    _, info = panel_score.load_verdicts(census)
+    _, info = score.load_verdicts(census)
     assert info["open_by_code"] == {"API_ERROR": 6}
     assert len(openrouter.done_keys(census / "raw.jsonl")) == 252 - 6  # `run` would send these 6 again
     s = jp.score_census_run(census)
@@ -129,7 +154,7 @@ def test_incomplete_census_never_writes_the_final_flip_list(tmp_path, synthetic,
     pairs, *_ = jp.census_state(census, accept_api_errors=True)
     assert (pairs.status == "Missing").sum() == 2  # the muted pair and the failed pair
     halted = {"open_by_code": {"API_ERROR": 2, "HALT": 1, "NOT_SENT": 3}}
-    assert panel_score.blocking_open(halted, True) == 4 and panel_score.blocking_open(halted, False) == 6
+    assert score.blocking_open(halted, True) == 4 and score.blocking_open(halted, False) == 6
     assert jp.score_census_run(census, accept_api_errors=True)["complete"] is True
     # requests never sent block the census even when API errors are accepted
     raw = census / "raw.jsonl"
@@ -140,7 +165,7 @@ def test_incomplete_census_never_writes_the_final_flip_list(tmp_path, synthetic,
 
 
 def test_flip_ties_off_keeps_tie_labels(tmp_path, synthetic, annotations, monkeypatch):
-    monkeypatch.setitem(constants.load()["judge_panel"], "flip_ties", False)
+    monkeypatch.setitem(load_config()["judge_panel"], "flip_ties", False)
     fr, _ = synthetic
     census, _, _ = run_census(tmp_path, fr, annotations)
     s = jp.score_census_run(census)
@@ -159,7 +184,7 @@ def test_a_second_run_cannot_start_while_one_is_active(tmp_path, synthetic, anno
     fr, _ = synthetic
     census = tmp_path / "runs" / "census-t"
     jp.build_census(census, "census-t", fr, {}, annotations)
-    texts = panel.texts_for(fr, panel_score.load_items(census).item_key)
+    texts = build.texts_for(fr, score.load_items(census).item_key)
     fake = make_fake_post(PINS)
     nested = {}
 
@@ -178,7 +203,7 @@ def test_run_stops_at_a_kill_file_and_at_the_approval_expiry(tmp_path, synthetic
     fr, _ = synthetic
     census = tmp_path / "runs" / "census-t"
     jp.build_census(census, "census-t", fr, {}, annotations)
-    texts = panel.texts_for(fr, panel_score.load_items(census).item_key)
+    texts = build.texts_for(fr, score.load_items(census).item_key)
     monkeypatch.setattr(jp, "RUNS", census.parent)
     for kill in (census.parent / "KILL", census / "KILL"):
         kill.touch()
@@ -190,11 +215,21 @@ def test_run_stops_at_a_kill_file_and_at_the_approval_expiry(tmp_path, synthetic
     assert s["sent"] == 0 and s["halted"] == "approval expired"
 
 
-def test_wording_check_end_to_end(tmp_path, synthetic, annotations, small_config, monkeypatch):
+def test_wording_build_refuses_without_rewordings(tmp_path, monkeypatch):
+    monkeypatch.setattr(jp, "RUNS", tmp_path)
+    monkeypatch.setattr(jp.pipeline, "load_frame", lambda: pytest.fail("must refuse before loading the frame"))
+    match = "no rewordings yet: pin reword_1, reword_2 in panel_prompts"
+    with pytest.raises(SystemExit, match=match):
+        jp.main(["build", "--set", "wording", "--run-id", "w", "--source-run-id", "c", "--unblind"])
+    with pytest.raises(SystemExit, match=match):
+        jp.build_wording(tmp_path / "w", "w", tmp_path / "c", None, {}, NOW)
+
+
+def test_wording_check_end_to_end(tmp_path, synthetic, annotations, small_config, rewordings, monkeypatch):
     fr, _ = synthetic
     monkeypatch.setattr(jp.pipeline, "git_state", lambda *a, **k: clean())
     census, _, _ = run_census(tmp_path, fr, annotations)
-    last = dt.datetime.fromisoformat(panel_score.load_verdicts(census)[1]["last_call_utc"])
+    last = dt.datetime.fromisoformat(score.load_verdicts(census)[1]["last_call_utc"])
     wording = tmp_path / "runs" / "wording-t"
     with pytest.raises(SystemExit, match="24 h"):
         jp.build_wording(wording, "wording-t", census, fr, {}, last + dt.timedelta(hours=23.9))
@@ -206,7 +241,7 @@ def test_wording_check_end_to_end(tmp_path, synthetic, annotations, small_config
     assert m["counts"]["requests"] == 10 * 3 * 3 * 2
     rows = openrouter.read_jsonl(wording / "requests.jsonl")
     assert {(r["prompt_id"], r["replicate"]) for r in rows} == {("reword_1", 1), ("reword_2", 1), ("pairwise_main", 2)}
-    texts = panel.texts_for(fr, panel_score.load_items(wording).item_key)
+    texts = build.texts_for(fr, score.load_items(wording).item_key)
     jp.execute_run(wording, 1.0, make_fake_post(PINS), (), texts, workers=2, sleep=lambda s: None)
     s = jp.score_wording_run(wording)
     # the fake judge ignores wording, so every class is kept under every run
@@ -254,14 +289,17 @@ def test_audit_sheets_are_blind_and_score(tmp_path, synthetic, annotations, smal
     n_flip = sum(r["flip"] == "True" for r in key)
     assert n_flip >= 8
     assert len((audit_dir / "key" / "salt.txt").read_text().strip()) == 32
-    p = prompts.load_panel_prompts()
-    header, question = prompts.question_parts(p["pairwise_main"].text)
+    header, question = prompts.question_parts(prompts.load_panel_prompts()["pairwise_main"].text)
     assert (
-        question
-        == "Which response better answers the instruction? Answer with the single letter A or B and nothing else."
+        header == ""
+        and question == "Which response better answers the instruction? Answer with the single letter A or B."
     )
     instructions = (audit_dir / "INSTRUCTIONS.txt").read_text()
-    assert p["system"].text in instructions and header in instructions and question in instructions
+    shown = (
+        "<instruction>\n[instruction]\n</instruction>\n\n<response_A>\n[response A]\n</response_A>\n\n"
+        f"<response_B>\n[response B]\n</response_B>\n\n{question}"
+    )
+    assert f"\n---\n{shown}\n---\n" in instructions and "system" not in instructions
     sheets = {a: (audit_dir / "sheets" / audit.sheet_name(a)).read_text() for a in AUTHORS}
     for text in sheets.values():
         for word in ("Reversed", "Confirmed", "Contested", "random_h50", "anchor", "panel", "p0", "p01", "uf:"):
@@ -360,8 +398,8 @@ def test_run_guards_accept_a_valid_approval(tmp_path, built):
         pytest.param(
             {},
             1.0,
-            {**clean(), "code_uncommitted": ["audit_dpo/audit.py"]},
-            "audit_dpo/audit.py",
+            {**clean(), "code_uncommitted": ["experiment_01_judge_panel/panel/audit.py"]},
+            "experiment_01_judge_panel/panel/audit.py",
             id="uncommitted-code",
         ),
         pytest.param(
@@ -383,15 +421,19 @@ def test_run_guards_refuse(tmp_path, built, over, cap, git, match):
 def test_run_refuses_a_changed_build(tmp_path, synthetic, built):
     fr, _ = synthetic
     run_dir, m = built
-    texts = panel.texts_for(fr, panel_score.load_items(run_dir).item_key)
+    texts = build.texts_for(fr, score.load_items(run_dir).item_key)
     key = next(iter(texts))
     changed = {**texts, key: (texts[key][0], texts[key][1] + " changed", texts[key][2])}
     with pytest.raises(ValueError, match="differs"):
         jp.execute_run(run_dir, 1.0, make_fake_post(PINS), (), changed, workers=1)
     for edit, match in [
-        ({"constants_sha256": "0" * 64}, "constants.yaml changed"),
-        ({"prompts_sha256": {**m["prompts_sha256"], "system": "0" * 64}}, "prompt file changed"),
-        ({"code_sha256": {**m["code_sha256"], "audit_dpo/panel.py": "0" * 64}}, "code that builds requests"),
+        ({"constants_sha256": "0" * 64}, "audit_dpo/constants.yaml changed"),
+        ({"config_sha256": "0" * 64}, "experiment_01_judge_panel/config.yaml changed"),
+        ({"prompts_sha256": {**m["prompts_sha256"], "pairwise_main": "0" * 64}}, "prompt file changed"),
+        (
+            {"code_sha256": {**m["code_sha256"], "experiment_01_judge_panel/panel/build.py": "0" * 64}},
+            "code that builds requests",
+        ),
         ({"git": {**m["git"], "dirty": True}}, "uncommitted code"),
         ({"git": {**m["git"], "code_uncommitted": ["experiment_01_judge_panel/judge_panel.py"]}}, "uncommitted code"),
     ]:
@@ -405,17 +447,18 @@ def test_run_refuses_a_changed_build(tmp_path, synthetic, built):
 
 
 def test_git_state_lists_untracked_and_changed_code_files(monkeypatch):
-    # a fake git: audit.py is not in the commit (untracked) and panel.py differs from it
+    # a fake git: audit.py is not in the commit (untracked) and build.py differs from it
+    build_py, audit_py = "experiment_01_judge_panel/panel/build.py", "experiment_01_judge_panel/panel/audit.py"
     outputs = {
         "rev-parse": "abc\n",
         "status": "",
-        "ls-tree": "100644 blob 1111\taudit_dpo/panel.py\n100644 blob 2222\taudit_dpo/frame.py\n",
-        "diff": "audit_dpo/panel.py\n",
+        "ls-tree": f"100644 blob 1111\t{build_py}\n100644 blob 2222\taudit_dpo/frame.py\n",
+        "diff": f"{build_py}\n",
     }
     monkeypatch.setattr(pipeline, "_git", lambda *args: outputs[args[0]])
-    g = pipeline.git_state(["audit_dpo/panel.py", "audit_dpo/frame.py", "audit_dpo/audit.py"])
-    assert g["dirty"] is False and g["code_uncommitted"] == ["audit_dpo/panel.py", "audit_dpo/audit.py"]
-    assert g["code_blobs"] == {"audit_dpo/panel.py": "1111", "audit_dpo/frame.py": "2222"}
+    g = pipeline.git_state([build_py, "audit_dpo/frame.py", audit_py])
+    assert g["dirty"] is False and g["code_uncommitted"] == [build_py, audit_py]
+    assert g["code_blobs"] == {build_py: "1111", "audit_dpo/frame.py": "2222"}
 
 
 def test_run_command_needs_the_spend_flag_and_passes_the_key_and_expiry(tmp_path, synthetic, built, monkeypatch):
@@ -454,7 +497,7 @@ def test_run_ids_cannot_leave_the_runs_folder():
             jp.run_path(run_id)
 
 
-def test_census_results_need_unblind(tmp_path, built, monkeypatch):
+def test_census_results_need_unblind(tmp_path, built, rewordings, monkeypatch):
     run_dir, _ = built
     monkeypatch.setattr(jp, "RUNS", tmp_path)
     with pytest.raises(SystemExit, match="--unblind"):

@@ -80,9 +80,3 @@ def draw(
 def pick_index(purpose: str, key: str, modulus: int, seed: str | None = None) -> int:
     """Return ``h_int(purpose, key) % modulus``."""
     return h_int(purpose, key, seed) % modulus
-
-
-def submit_order(request_keys: Iterable[str], seed: str | None = None) -> list[str]:
-    """Return request keys in the order a run sends them: ascending hash under the ``submit`` purpose."""
-    # Hash order mixes judges, answer orders and pairs, so drift during a long run is spread evenly.
-    return ranked(request_keys, constants.load()["judge_panel"]["purposes"]["submit"], seed)

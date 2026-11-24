@@ -32,7 +32,7 @@ def fetch(name: str, pin: Mapping[str, str]) -> None:
         if file_sha256(dest) != pin["sha256"]:
             sys.exit(f"[FAIL] {name}: SHA-256 does not match the pin in audit_dpo/constants.yaml")
         print(f"[ok] {name}: downloaded")
-    if "local_fallback" in pin:  # Experiment 1's run_panel.py reads the selector from this path
+    if "local_fallback" in pin:
         fallback = constants.repo_path(pin["local_fallback"])
         if not (fallback.exists() and file_sha256(fallback) == pin["sha256"]):
             shutil.copyfile(dest, fallback)

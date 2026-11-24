@@ -29,7 +29,6 @@ def _setup(n=20):
         "n_frame": n,
         "n_missing_from_selector": 1,
         "e20": int(0.2 * n),
-        "h20": int(0.2 * n),
         "h50": n // 2,
         "strata_expected": {},
     }
@@ -46,8 +45,7 @@ def test_build_frame_sorting_slices_and_controls():
     assert list(tied.prompt_id) == ["p05", "p06"]  # ties broken by prompt_id
     backwards = frame.build_frame(uf.iloc[::-1].reset_index(drop=True), frame.load_selector_df(sel), exp).frame
     assert list(backwards.prompt_id) == list(f.prompt_id)
-    assert (f.slice == "E20").sum() == 4 and (f.slice == "H20").sum() == 4 and f.in_h50.sum() == 10
-    assert f.in_census.sum() == 14
+    assert (f.slice == "E20").sum() == 4 and (f.slice == "H50").sum() == 10 and f.in_h50.sum() == 10
     assert fr0.checks["missing_all_identical_text"] and fr0.duplicated_ids == ["dup"]
 
 

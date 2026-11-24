@@ -11,9 +11,11 @@ from typing import TypedDict
 import numpy as np
 import pandas as pd
 
-from . import agreement, openrouter, parse, prompts, sampling
-from .hashspec import JSON
-from .panel import DROPPED
+from audit_dpo import sampling
+from audit_dpo.hashspec import JSON
+
+from . import agreement, openrouter, parse, prompts
+from .build import DROPPED
 
 C, R, X = "C", "R", "X"  # prefers UF-chosen, prefers UF-rejected, no valid verdict
 REVERSED, CONFIRMED, CONTESTED, MISSING = "Reversed", "Confirmed", "Contested", "Missing"

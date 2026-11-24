@@ -6,8 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from audit_dpo import frame, openrouter, uf_source
+from audit_dpo import frame, uf_source
 from audit_dpo.hashspec import JSON
+from panel import openrouter
 
 # Pair kinds by frame rank: E20 is ranks 0-11, the middle 12-29, H50 30-59.
 H50_PLAN = ["rev"] * 20 + ["conf"] * 4 + ["even"] * 3 + ["tie_rev"] * 2 + ["mute"]
@@ -57,7 +58,6 @@ def synthetic():
         "n_frame": n,
         "n_missing_from_selector": 0,
         "e20": int(0.2 * n),
-        "h20": int(0.2 * n),
         "h50": n // 2,
         "strata_expected": {},
     }
@@ -67,7 +67,7 @@ def synthetic():
 
 @pytest.fixture(scope="session")
 def annotations(synthetic):
-    """Return synthetic ``panel.uf_annotations`` output for the synthetic frame."""
+    """Return synthetic ``build.uf_annotations`` output for the synthetic frame."""
     fr, _ = synthetic
     i = np.arange(len(fr))
     src = pd.Series(np.where(i % 2 == 0, "flan", "sharegpt"))
@@ -85,7 +85,7 @@ def annotations(synthetic):
 
 
 def _slot(user: str, letter: str) -> str:
-    # the last opening tag: the prompt's rules line also names <response_A> and <response_B>
+    # the last opening tag, since text above the block may also name <response_A> and <response_B>
     return user.rsplit(f"<response_{letter}>", 1)[1].split(f"</response_{letter}>")[0]
 
 
@@ -105,13 +105,14 @@ def fake_answer(judge: str, user: str) -> str:
 
 
 def make_fake_post(pins: dict[str, openrouter.JudgePin]) -> openrouter.PostFn:
-    """Return a ``post`` function that answers as the fake judge, served by the pinned provider and model."""
+    """Return a ``post`` that answers as the fake judge from the pinned provider; a body must be one user message."""
     by_model = {p.model: p for p in pins.values()}
 
     def post(body: dict[str, JSON]) -> tuple[int, dict[str, str], dict[str, JSON], None]:
         pin = by_model[body["model"]]
-        judge = pin.key
-        text = fake_answer(judge, body["messages"][1]["content"])
+        (message,) = body["messages"]
+        assert message["role"] == "user"
+        text = fake_answer(pin.key, message["content"])
         data = {
             "id": "gen-fake",
             "provider": pin.returned_provider,

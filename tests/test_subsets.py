@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from audit_dpo import constants, frame, subsets, uf_source
+import subsets
+from audit_dpo import constants, frame, uf_source
 
 C = constants.load()
 UF = constants.repo_path(C["inputs"]["uf_binarized"]["local"])

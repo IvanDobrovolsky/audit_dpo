@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import constants, parse
-from .hashspec import JSON, canonical_bytes, canonical_json
+from audit_dpo.hashspec import JSON, canonical_bytes, canonical_json
+
+from . import load_config, parse
 
 RAW_SCHEMA = "judge-raw/3"
 # Request fields copied into every raw-log line.
@@ -84,9 +85,9 @@ def load_pins(config: dict[str, JSON] | None = None) -> dict[str, JudgePin]:
     """Return every judge pin in ``judges.models``, keyed by judge id.
 
     Args:
-        config: The ``judges`` mapping; None reads it from ``constants.yaml``.
+        config: The ``judges`` mapping; None reads it from ``config.yaml``.
     """
-    cfg = constants.load()["judges"] if config is None else config
+    cfg = load_config()["judges"] if config is None else config
     pins = {}
     for key, m in cfg["models"].items():
         pins[key] = JudgePin(
@@ -125,11 +126,11 @@ def provider_block(pin: JudgePin) -> dict[str, JSON]:
     return block
 
 
-def request_body(pin: JudgePin, system: str, user: str) -> dict[str, JSON]:
-    """Return the chat-completions body for one call, without the key or headers."""
+def request_body(pin: JudgePin, user: str) -> dict[str, JSON]:
+    """Return the chat-completions body for one call, a single user message, without the key or headers."""
     body: dict[str, JSON] = {
         "model": pin.model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "messages": [{"role": "user", "content": user}],
         "max_tokens": pin.max_tokens,
         **copy.deepcopy(pin.sampling),
         "provider": provider_block(pin),
@@ -151,13 +152,13 @@ def body_text_bytes(body: dict[str, JSON]) -> int:
 
 def fee() -> float:
     """Return OpenRouter's credit fee rate; it is charged at purchase, but applied per call to stay conservative."""
-    return float(constants.load()["judges"]["openrouter_fee"])
+    return float(load_config()["judges"]["openrouter_fee"])
 
 
 def worst_case_usd_bytes(pin: JudgePin, n_bytes: int) -> float:
     """Return an upper bound on the cost of one call whose messages are ``n_bytes`` long."""
     # Every token covers at least one byte, so prompt tokens <= bytes + chat-template overhead.
-    overhead = int(constants.load()["judges"]["chat_overhead_tokens"])
+    overhead = int(load_config()["judges"]["chat_overhead_tokens"])
     usd = ((n_bytes + overhead) * pin.price_prompt + pin.max_tokens * pin.price_completion) / 1e6
     return usd * (1 + fee())
 
@@ -178,7 +179,7 @@ def read_api_key() -> str:
     Raises:
         SystemExit: If no key is found.
     """
-    cfg = constants.load()["judges"]
+    cfg = load_config()["judges"]
     key = os.environ.get(cfg["key_env"], "").strip()
     if not key:
         path = Path(cfg["key_file"])
@@ -477,7 +478,7 @@ class OpenRouterCaller:
         import httpx
 
         self._key = api_key if api_key is not None else read_api_key()
-        self._url = constants.load()["judges"]["api_url"]
+        self._url = load_config()["judges"]["api_url"]
         self._http = httpx.Client(timeout=timeout_s, follow_redirects=False)
         self._transport_errors = (httpx.TransportError,)
 

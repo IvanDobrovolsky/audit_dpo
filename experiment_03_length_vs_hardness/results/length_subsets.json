@@ -1,5 +1,5 @@
 {
- "what": "Training subsets for the length runs; rules in audit_dpo/subsets.py",
+ "what": "Training subsets for the length runs; rules in experiment_03_length_vs_hardness/subsets.py",
  "settings": {
   "version": 1,
   "seed": "dpo-margin-audit|phase0|v1",
