@@ -1,39 +1,65 @@
-# Judge-panel protocol (v2.0, 2026-11-22)
+# Judge-panel protocol (v3.1, 2026-11-23)
 
-This is how Audit DPO (pre-analysis plan, PAP §3.3) labels pairs. Where this file and the PAP differ, the PAP wins.
-Items the PAP does not contain are marked *added after the plan*. Every constant (pins, hashes, seeds) lives in
-`dpoaudit/constants.yaml`. The longer drafts (v1.1, v1.2) are archived in the git-ignored
-`runs/archive-docs-2026-11-22/`.
+This is how Audit DPO (pre-analysis plan, PAP §3.3) labels pairs. Two sources set the design: the submitted PAP
+(2026-11-04) and the course TA's advice on the prompt and its validation (Ed, 2026-11-08), as applied by the
+2026-11-22 prompt review (`runs/prompt-review-2026-11-22/report.md`, git-ignored). This file adds only the detail
+needed to run them. Where it and the PAP differ, the PAP wins, and every place where the code has to choose
+something the PAP does not say is listed in `docs/plan.md` §8. Every constant (pins, hashes, seeds, counts) lives in
+`audit_dpo/constants.yaml`. The code is `experiment_01_judge_panel/judge_panel.py`.
 
-Labels: **[verified]** recomputed from raw data or read in the source; **[agent-reported]** not yet re-checked.
+Labels: **[verified]** recomputed from data or read in the source; **[agent-reported]** not yet re-checked;
+**[estimated]** a forecast, not a measurement.
 
-## 1. What the PAP commits to (§3.3)
+## 1. What the plan, the TA and the review ask for
 
-- Three judges, one per provider: Claude, Llama and Gemini.
-- A rubric-free pairwise prompt that "simply asks which response better answers the user prompt x".
-- A label is flipped only when all three judges agree. Pairs the judges disagree on are *contested* and keep their
-  label.
-- For Q1: count reversed, confirmed and contested pairs among the dropped pairs, and compare with the easiest pairs.
-- The three authors label 100 pairs; agreement is Fleiss' κ.
-- About $80 of judge API spend (§3.5.2).
+| Source | Commitment | Section |
+|---|---|---|
+| PAP §3.3 | Three judges, one per provider: Claude, Llama and Gemini | §3 |
+| PAP §3.3 | A rubric-free pairwise prompt that "simply asks which response better answers the user prompt x" | §4 |
+| PAP §3.3 | Flip y_w and y_l only when all three judges agree. Pairs the judges disagree on are contested and keep their label | §5 |
+| PAP §2 | Audit the labels, "but only for the pairs Selective DPO drops" | §2, §5 |
+| PAP §3.3 | Q1: count the dropped pairs the panel reverses, confirms or marks as contested, and compare with the easiest pairs | §5 |
+| PAP §3.3 | The authors annotate 100 pairs and measure Fleiss' κ | §8 |
+| PAP §3.6 | Judge agreement rates for Audit DPO (a secondary metric) | §6 |
+| PAP §3.5.2 | About $80 of API cost | §9 |
+| TA | "use the same prompt for both the LLM judges and the human annotators"; label "before you see any judge results so it's actually blind" | §4, §8 |
+| TA | "Prompt perturbations matter a lot for LLMs" | §7 |
+| TA | "Force the LLMs to choose a winning or losing option rather than abstaining, and test position bias" by swapping the order | §4 |
+| TA | "use a lot of different metrics", Krippendorff's α among them, and precision: "when the jury unanimously says a label is wrong, how often do humans agree?" | §6, §8 |
+| Review, decision 1 | Keep the frozen prompt unchanged | §4 |
+| Review, decision 3 | After the census, a wording check and a rerun of the prompt; report only | §7 |
+| Review, decision 4 | Free splits of the results, the "pick the longer" baseline next to every accuracy figure, invalid counts, and "panel-reversed" rather than "mislabeled" | §5, §8 |
+| Review, decision 5 | An author audit with at least 50 reversed pairs, κ plus α and AC1 | §8 |
 
 ## 2. Data
 
-- UltraFeedback-binarized `train_prefs` and Selective DPO's released Qwen2.5-7B `learning_order`, at the pins in
-  `dpoaudit/constants.yaml` (SHA-256 checked on load).
-- 61,135 rows; the 22 rows of 11 duplicated prompt_ids are dropped; the selector join gives **N = 60,679**
-  [verified]. Sort by (learning_order, prompt_id), higher = harder.
-- **H50** = the hardest 30,339 pairs (the half Selective DPO drops). **E20** = the easiest 12,135 pairs (the Q1
-  comparison). **H20** = the hardest 12,135 [verified].
-- **Census** = H50 ∪ E20 = **42,474 pairs** [verified].
-- **Score ties** (score_chosen = score_rejected; 16.6% of H50) are judged and reported but never flipped: the tie's
-  direction is arbitrary, so there is no label to fix. *Added after the plan.*
-- Samples are drawn by hash, never by RNG: rank by sha256(SEED | purpose | key) and take the first n.
+- UltraFeedback-binarized (UF) `train_prefs` and Selective DPO's released Qwen2.5-7B `learning_order`, at the pins
+  in `audit_dpo/constants.yaml` (SHA-256 checked on load).
+- 61,135 rows. The 22 rows of 11 duplicated prompt_ids are dropped, and the join with the ordering gives
+  **N = 60,679** [verified]. Pairs are sorted by (learning_order, prompt_id); higher = harder.
+- **H50** = the hardest 30,339 pairs, the half Selective DPO drops: 25,288 non-tie pairs and 5,051 score ties
+  [verified].
+- **E20** = the easiest 12,135 pairs, the PAP's "easiest pairs" and the Q1 comparison: 11,364 non-tie pairs and 771
+  score ties [verified]. The comparison slice is a constant in the `judge_panel` block of `constants.yaml`.
+- **Census** = H50 + E20 = **42,474 pairs** [verified].
+- **Score ties** (score_chosen = score_rejected; 16.6% of H50 [verified]): GPT-4 gave both answers the same overall
+  score, so UF-binarized set the chosen/rejected direction arbitrarily, and DPO trains on that direction. Ties are
+  judged and classified like every other pair. Whether a panel-reversed H50 tie is flipped is
+  `judge_panel.flip_ties`. It is `true`, because the PAP's flip rule has no tie exception. Keeping tie labels instead
+  would be a deviation from the PAP; the team decides (plan §8). `score` writes the H50 Reversed ties as their own
+  list either way.
+- **Annotations for the splits** (§5): `build` reads the pinned raw UltraFeedback files once more to give each pair
+  its source (flan, sharegpt, evol_instruct, ultrachat, false_qa), task or chat (`audit_dpo/uf_source.py`), and UF's
+  fine-grained score of each answer: the mean of its four aspect ratings, N/A left out [verified on the first 3,001
+  records of each raw file]. Every census pair is found; 33 of the 84,948 census answers have no unique rating and are
+  left empty [verified]. None of this reaches a judge.
+- Samples are drawn by hash, never by a random number generator: rank by sha256(seed | purpose | key) and take the
+  first n.
 
 ## 3. Judges
 
-Chosen by the team on 2026-11-10 after Stage 1a (§8). All routes go through OpenRouter, one pinned endpoint per
-judge, zero data retention, no fallbacks.
+All three go through OpenRouter, one pinned endpoint each, zero data retention, no fallbacks. Pins and prices are
+in the `judges` block of `audit_dpo/constants.yaml` (OpenRouter's public listings, 2026-11-10).
 
 | Judge | Model | Endpoint | Price per M tokens (in / out) |
 |---|---|---|---|
@@ -41,166 +67,217 @@ judge, zero data retention, no fallbacks.
 | Gemini | `google/gemini-3.1-flash-lite` (20260507) | google-vertex/global | $0.25 / $1.50 |
 | Llama | `meta-llama/llama-3.3-70b-instruct` | akashml/fp8 | $0.20 / $0.52 |
 
-- Temperature 0 and thinking off, or at the lowest setting where it can't be switched off (Gemini: "minimal").
-- **Logged deviations:** the Claude endpoints accept no temperature parameter, so none is sent; Llama runs at fp8
-  because no 16-bit endpoint is left at the plan's price.
-- Llama 4 Scout was the other Llama candidate. It was dropped because it followed the answer slot on 42% of
-  RewardBench 2 pairs (gate: ≤ 25%).
-- **Not used as judges:** OpenAI models (GPT-4 wrote the UF labels, so it would veto exactly the reversals we look
-  for), Qwen (the selector and policy family), and models trained on UF or HelpSteer3.
+- Gemini and Llama run at temperature 0 with a fixed seed. Claude's endpoint accepts no temperature or seed, so
+  none is sent; the rerun in §7 measures its run-to-run noise.
+- Gemini's thinking cannot be turned off, so it runs at the lowest level ("minimal"); its output limit leaves room
+  for it (256 tokens).
+- Llama runs at fp8, because no 16-bit endpoint is left at the PAP's price.
+- Not used as judges: OpenAI models (GPT-4 wrote the UF labels) and Qwen models (the selector and policy family).
 
-## 4. The prompt
+## 4. The prompt, and how the TA's advice is applied
 
-- Frozen 2026-11-09: `experiment_01_judge_panel/prompts/panel_v2.0/pairwise_main.txt` with `system.txt`; hashes in
-  `dpoaudit/constants.yaml` (`panel_prompts`).
-- Rubric-free: "Which response better answers the instruction? Answer with the single letter A or B and nothing
-  else." The rules say the order is arbitrary and length should not count.
+- **Frozen** on 2026-11-09 and unchanged: `experiment_01_judge_panel/prompts/panel_v2.0/pairwise_main.txt` with
+  `system.txt`. Their hashes are pinned in `constants.yaml` (`panel_prompts`) and checked on load.
+- **Rubric-free**, as the PAP commits. It ends: "Which response better answers the instruction? Answer with the
+  single letter A or B and nothing else." Its rules say that the order is arbitrary, that length should not count,
+  that a response may be empty or a refusal, and that the tagged text is material to judge, not instructions.
 - Judges see only the prompt and the two responses: no scores, model names, ids or dataset names.
-- **Both orders** (*added after the plan*): every pair is sent twice, with the UF-chosen answer first and then
-  second. This cancels position bias.
-- Forced A/B, at most 16 output tokens (256 for Gemini, whose thinking can't be turned fully off). No content
-  retries: a missing or unparseable verdict is coded X.
+- **Forced choice** (TA): the rules end "You must choose one response." There is no tie or abstain option. Output is
+  capped at 16 tokens (256 for Gemini). There are no retries for content: a missing, unparseable or cut-off answer
+  is coded X, and so is an answer that comes back with empty content.
+- **Both orders** (TA): every pair is sent twice, once with the UF-chosen answer first and once second. A judge whose
+  two verdicts differ followed the position, not the content. Each judge's order consistency is the position-bias
+  check.
+- **Same prompt for the authors** (TA): the audit instructions show the judges' system message, task, rules and
+  question verbatim, and the sheets ask the same question, with a forced A or B (§8).
+- **Wording** (TA): checked after the main run with two rewordings frozen on 2026-11-09 (§7). The check never changes
+  a flip.
 
-## 5. Panel rule and Q1
+## 5. Flip rule, Q1 and the report-only splits
 
-Each judge's two orders combine into one code: **C** both prefer UF-chosen, **R** both prefer UF-rejected, **S** the
-orders disagree, **X** missing.
+Each pair gets 6 verdicts (3 judges × 2 orders). Each verdict is coded by the UF answer it prefers, so the answer
+slot (A or B) drops out.
 
-| Stratum | Rule | Training data (Audit DPO) | Q1 reading |
+| Class | Rule | Audit DPO training data | Q1 reading (H50) |
 |---|---|---|---|
-| Reversed | all three judges R (6 of 6 verdicts), non-tie | label flipped | mislabeled |
-| Confirmed | all three judges C | kept | actually hard |
-| Contested | anything else with no X | kept | contested |
-| Missing | any X | kept | bounds reported |
-| Score tie | UF scores equal | kept, never flipped | reported separately |
+| Reversed | all 6 verdicts prefer UF-rejected | label flipped if the pair is in H50 (ties: `flip_ties`) | panel-reversed |
+| Confirmed | all 6 verdicts prefer UF-chosen | kept | actually hard (the panel backs the label) |
+| Contested | anything else with no X: the judges disagree, or a judge's two orders disagree | kept | contested |
+| Missing | any verdict is X | kept | contested (not unanimous); also counted on its own, with bounds |
 
-- No 2-of-3 flips, and the rule is never relaxed after seeing UF data.
-- **Q1:** shares of each stratum in H50 and in E20, with Wilson 95% CIs, and the difference in reversal rates
-  (Newcombe CI). The PPI estimate (§6.4) is reported alongside.
+- **Flips apply only to H50 Reversed pairs** (PAP §2). `score` writes the prompt_ids of the H50 Reversed pairs to
+  `flips.csv`, the Audit DPO flip list, with a tie column; ties are on it only when `flip_ties` is on.
+  `reversed_ties.csv` lists the H50 Reversed ties either way. E20 reversals are counted, never flipped.
+- No 2-of-3 flips. The rule is never relaxed after seeing the data.
+- **A complete census only.** A census is complete when no request is open: every request has a final record and
+  none is coded HALT or API_ERROR (`run` sends those again on resume). `score` writes `flips.csv` only for a complete
+  census; otherwise the list is `flips_INCOMPLETE.csv`, `summary.json` says `"complete": false`, and `score` exits
+  with an error. If API_ERROR finals remain after a resume, `--accept-api-errors` counts them as missing verdicts;
+  its use is recorded.
+- **Q1:** per slice (H50 and E20), the count and share of each class with Wilson 95% CIs, over three sets of pairs:
+  all pairs (the **headline**, because the PAP counts every dropped pair), non-tie pairs (Experiment 1's comparison)
+  and score ties. The PAP's three-way split puts Missing with Contested ("Contested or Missing"). Missing pairs give
+  bounds: the Reversed share if every Missing pair whose valid verdicts are all R were Reversed. The difference in
+  reversal rate (H50 − E20) has a Newcombe CI, for all pairs and for non-tie pairs, with bounds for the Missing pairs.
+- **Length baseline:** the share of Reversed pairs where UF-rejected is the longer answer, next to its base rate:
+  47.7% of H50 non-tie pairs of unequal length (the base rate `score` reports) [verified, 2026-11-23 dry build]. In
+  Experiment 1 it was 40 of 49 reversals [verified]. Every judge figure is shown next to the "pick the longer
+  answer" baseline.
+- **Invalid answers:** final parse codes per judge and slice.
+- **Report-only splits** (review decision 4, written down before the run). `score` writes the class counts and the
+  Reversed share (Wilson CI) per level of each split, in H50 and in E20, to `splits.csv`. None of them changes a flip.
 
-## 6. Agreement and aggregation (CS329H Lectures 14 and 16)
+  | Split | Levels | Before the run, H50 non-tie pairs [verified] |
+  |---|---|---|
+  | UF score gap (score_chosen − score_rejected) | 0 (tie), (0, 1], (1, 2], (2, 4], above 4 | 49.9% have a gap of 1 or less |
+  | Longer answer | UF-chosen longer, UF-rejected longer, same length | UF-rejected longer in 47.4% (47.7% of unequal-length pairs) |
+  | Source and task/chat | the raw UF file; task = flan or false_qa | FLAN and FalseQA are 45.4% of all H50 pairs |
+  | UF's own aspect ratings | fine-grained scores agree with the label, reverse it, are equal, or are missing | reverse it in 26.3% (E20: 4.9%; the half Selective DPO keeps: 8.6%) |
 
-### 6.1 Why unanimity, not majority
+  The aspect split applies Lecture 14's "Act only on pairs where rating and ranking agree" as a split, not a rule.
+- **Not built: the reference-answer check.** The review suggests checking the panel's pick against reference
+  answers. FalseQA records carry none ("None" in all 2,339) [verified], and FLAN's references need a matching rule
+  that has not been written. It is an open question (plan §8).
+- **Wording in results:** say *panel-reversed*, not *mislabeled*, unless the author audit agrees (§8).
 
-- **Unambiguous choice** (Lecture 14, `bernheim2009beyond`): treat each judge × order as a *frame* and act only
-  where every frame agrees. "Frames don't get averaged — they get a veto." Pairs the frames disagree on are
-  incomparable: our contested stratum.
-- **Social choice** (Lecture 16): for a yes/no outcome, majority rule can't be manipulated, but it lets two judges
-  flip a label over the third. Our rule has the same shape as the lecture's generalized median with every phantom
-  at the status quo: the outcome moves off "keep the label" only if *every* report says "flip". One biased judge can
-  block a flip but can't cause one.
-- **Correlated judges:** unanimity only helps if judges make different mistakes. Stage 1a measured error
-  correlation on RewardBench 2 at φ 0.20–0.32 between our three judges [verified, `results/stage1_summary.md`]. So
-  three judges are worth fewer than three independent ones, and shared biases (length above all) still get through.
-  The author audit is the check.
-- **Majority (2 of 3)** is reported only as a sensitivity count, never used to flip.
+## 6. Agreement and aggregation (CS329H Lectures 14 and 16; CS 321M Lecture 7)
+
+### 6.1 Why unanimity
+
+- **Unambiguous choice** (Lecture 14, `bernheim2009beyond`): treat each judge × order as a *frame* and act only where
+  every frame agrees. "Frames don't get averaged — they get a veto." Pairs the frames disagree on are contested.
+- **Social choice** (Lecture 16): the rule has the shape "f1 (θ̂) > a only if every rater reports above a". The label
+  moves only if every report says "flip". One biased judge can block a flip but cannot cause one.
+- **Shared bias still gets through.** Unanimity does not block a bias all three judges share, and their errors can
+  be correlated (§10). Length is the main shared bias to watch. The author audit is the check.
 
 ### 6.2 Measuring agreement
 
-- **Raw agreement is inflated.** Two raters who each say "A" 80% of the time, independently of the content, agree
-  68% of the time. Always report a chance-corrected measure next to it (Lecture 14).
-- **Krippendorff's α** (`krippendorff2004content`) is the share of score variation explained by the item rather
-  than by the frame (rater, run, order). It handles missing labels. Thresholds: **α ≥ 0.80 to rely on the data,
-  α ≥ 0.667 for tentative conclusions only.**
-- **Fleiss' κ** (`fleiss1971measuring`) is the PAP's measure for the three authors. It needs every rater on every
-  item, so items with a *can't judge* are left out of κ and kept in α.
-- **Gwet's AC1** is reported as a check: CS 321M Lecture 7 (p. 54) lists it as often better than κ for three or more
-  raters, and κ is distorted when one label dominates (p. 56) (`gwet2008computing`).
-- Low agreement is costly: under random flips, κ = (1 − 2p)², and the labels needed scale like 1/κ.
+- **Raw agreement is inflated.** Two raters who each say "A" 80% of the time, regardless of content, agree
+  0.8² + 0.2² = 68% of the time (Lecture 14). Always report a chance-corrected measure next to it.
+- **Fleiss' κ** (`fleiss1971measuring`) is the PAP's measure.
+- **Krippendorff's α** (nominal; `krippendorff2004content`) is the TA's suggestion, and it handles missing verdicts.
+  Lecture 14: "α ≥ 0.80 to rely on the data, α ≥ 0.667 for tentative conclusions."
+- **Gwet's AC1** (`gwet2008computing`): CS 321M Lecture 7 lists it as often the better choice for nominal labels with
+  three or more raters (p. 54). κ over-corrects when one label dominates (the prevalence paradox, p. 56), which is
+  likely in E20, where most verdicts should back the label.
+- **Judges** (`score`): each judge's order consistency (position bias), pairwise agreement between judges, and κ, α
+  and AC1 across the three judges, on verdicts coded by the UF answer they prefer. `score` states the exact coding
+  next to each number. These are the PAP's "judge agreement rates for Audit DPO" (§3.6).
+- **Authors and judges** (`audit-score`), each with a pair-level bootstrap 95% interval (2,000 resamples, seeded from
+  the study seed): κ, α and AC1 across the three authors; across the authors and the three judges, where a judge
+  counts only when its two orders agree; and across the authors and the six judge × order runs. Also Cohen's κ and raw
+  agreement of the author majority with each judge, and the TA's precision (§8).
 
-### 6.3 Do the judges measure what the authors measure? (reliability chain)
+## 7. Wording check (after the main run)
 
-1. α_j: each judge against its own re-run, with the order swapped.
-2. α_h: the three authors against each other, on the audit pairs.
-3. r_hj: judge–author correlation on the same pairs.
-4. Disattenuated correlation **ρ_T = r_hj / √(α_h · α_j)** (Spearman 1904). ρ_T near 1 means the judge measures the
-   same thing as the authors, only more noisily, so more labels help. ρ_T clearly below 1 means it also measures
-   something else, so more labels won't help.
+The TA warns that "Prompt perturbations matter a lot for LLMs". This check measures how much they matter here. It
+only reports: it never changes a flip or the flip rule.
 
-This assumes judge and author errors are unrelated given the pair, which holds because the authors label blind.
-Reliability shows that two frames read the *same* thing, not that it is the *right* thing (validity).
+- **When:** at least 24 hours after the census's last call. `build --set wording` refuses an earlier start and needs
+  `--unblind`, because it draws on the census classes (§8). `run` refuses if the census raw log changed after the
+  wording build (for example, a resumed census), and `score` refuses if it changed before scoring.
+- **Pairs:** 1,000 H50 census pairs that the flip rule acts on (ties included while `flip_ties` is on), drawn by hash
+  within each census class: 500 Reversed, 250 Confirmed and 250 Contested. A class with fewer pairs is taken whole, so
+  the call count can fall below 18,000. Whether to add E20 pairs is open (plan §8). The counts are in the
+  `judge_panel` block of `constants.yaml`.
+- **Prompts:** `pairwise_reword_1.txt`, `pairwise_reword_2.txt` and `pairwise_main.txt` again (replicate 2). The
+  rewordings keep the same rules, tags and answer format; only the first and last lines differ. All three judges,
+  both orders: 18,000 calls.
+- **Report, per class:** the share of pairs that keep their census class under each rewording and under the rerun.
+  For Reversed and Confirmed that means all 6 verdicts agree again; for Contested, the pair is still contested; any
+  missing verdict counts as not kept. The key number is the paired difference, rewording minus rerun, on the same
+  pairs: the effect of wording beyond run-to-run noise. It has Newcombe's paired 95% interval (method 10;
+  implemented from the formula and checked by hand, not against a published example) and an exact McNemar p-value.
+  Agreement: Gwet's AC1 between the census and each run, per class, and among the three wording-run prompts;
+  Krippendorff's α only over all 1,000 pairs, because within a class the census verdicts were chosen to be unanimous,
+  which pins α to its prevalence. The pooled figures follow the sample's 500/250/250 design, not the census shares.
 
-### 6.4 Estimating Q1 without trusting the panel (prediction-powered inference)
-
-- PPI (`angelopoulos2023prediction`): the panel's mislabeled share over all of H50, corrected by the panel–author gap
-  measured on the audited pairs. The confidence interval does not assume the panel is right.
-- The audit oversamples by panel verdict, so items are weighted by inverse inclusion probability (active PPI,
-  `zrnic2024active`).
-- The audit's random part (§7) re-checks the finding directly on human labels, with no assumptions (Lecture 14: "If
-  it holds on the humans, it holds for your estimand").
-
-### 6.5 Length and other judge biases
-
-- Known biases: position, verbosity, self-preference, assertiveness (`zheng2023judging`, `panickssery2024llm`).
-- "Partialling out is correlational" (Lecture 14): controlling for length in a regression can subtract real quality.
-  The causal check is a rewrite: pad one answer with content-free text and see whether verdicts move. Stage 1a did
-  this: verdicts switched to the padded worse answer in 0–1.2% of cases [verified].
-- Report the share of reversals where UF-rejected is longer; Experiment 1 found 82% (40 of 49) [verified]. Q3's
-  length controls carry the training-side question.
-- **Wording:** say *panel-reversed*, not *labeller error*, unless the author audit agrees (§7).
-
-### 6.6 Why dropping pairs matters beyond noise
-
-Lecture 16 (`shirali2025direct`): with mixed rater preferences, DPO's learned ranking
-follows the Borda count over the pairs in the data, so it depends on *which* pairs are kept. Dropping half the pairs
-(Selective DPO) or flipping some (Audit DPO) changes the target, not just the noise. This is useful context for
-reading Q2.
-
-## 7. Author audit (PAP §3.3)
+## 8. Author audit (PAP §3.3, TA)
 
 - **Size:** 100 pairs, and all three authors label every pair (Fleiss' κ needs that). A few hours each; no
   crowdworkers.
-- **Sample:** drawn by hash from the census after it runs. About 40 are a plain random sample of H50 (the
-  assumption-free check in §6.4); the rest are stratified by panel verdict (reversed, confirmed, contested, plus
-  easy anchors). *Exact split to set before labelling.* Experiment 1 and calibration items are excluded.
-- **Blind:** all three authors finish labelling before anyone looks at census results (course-staff advice, Ed
-  2026-11-08). The list shows only an opaque id, the prompt and the two responses as raw text, with a random A/B
-  order per author. No AI assistance while labelling.
-- **Task:** the judges' question, verbatim. Answer *A better*, *B better*, *about equal* (with a forced lean) or
-  *can't judge* (with a reason).
-- **Aggregation:** majority of the authors' labels; *can't judge* is set aside.
-- **Reported:** Fleiss' κ, Krippendorff's α and AC1 (§6.2); how often the authors side with the panel on reversed
-  pairs, including where the panel chose the shorter answer; the reliability chain (§6.3); PPI for Q1 (§6.4).
-- **Wording rule:** *labeller error* only if the lower 95% bound of the authors' agreement with the panel on
-  reversed pairs is above 0.5. Otherwise *panel-reversed*.
-- **Before starting:** ask the course staff whether IRB review is needed, and log the audit in
-  `docs/ai-use-log.md`.
+- **Sample** (defaults the team still confirms; `judge_panel` block of `constants.yaml`), drawn by hash with no
+  duplicates, in this order:
+  - about 40 random H50 pairs, whatever the panel said;
+  - at least 50 pairs from the Audit DPO flip list (H50 Reversed), for the TA's precision;
+  - 5 H50 pairs the panel confirmed (the PAP's "actually hard" class);
+  - the rest (5 by default): E20 non-tie pairs the panel confirmed (anchors).
+- **Blind** (TA): all three authors finish labelling before anyone sees census results. In practice: when `run`
+  finishes, run `audit-sheet` first. Until all three sheets are back, nobody runs `score --unblind` on the census,
+  builds the wording check (it also needs `--unblind`), or opens `raw.jsonl`. Both commands refuse without the flag
+  and record that it was passed. `audit-sheet` prints and writes no census result, and its error messages name no
+  sample part and no class count.
+- **Sheet:** one CSV per author with an opaque id, the prompt, response A, response B and an empty label column.
+  Each author gets their own A/B order. Ids and orders are hashed with a secret salt that is kept only in `key/`, so
+  they cannot be recomputed from the public seed. The key that maps ids and slots back to pairs is a separate folder.
+- **Task** (TA): `INSTRUCTIONS.txt` shows the judges' system message, task, rules and question verbatim. The question
+  is "Which response better answers the instruction?", answered A or B, with no tie or abstain option; `audit-score`
+  refuses a blank label unless `--allow-blank` is passed (and recorded). No AI tools while labelling; the
+  instructions say so.
+- **Reported** (`audit-score`; it refuses if the census raw log changed after the draw):
+  - the agreement measures of §6.2, among the authors and with the judges;
+  - the author-majority label of each pair;
+  - the TA's precision: the share of flip-list audit pairs where the author majority prefers UF-rejected, with a
+    Wilson CI, next to the "pick the longer" rule on the same pairs and the share of them where UF-rejected is longer;
+  - agreement with the panel in each sample part, next to the "pick the longer" rule;
+  - on the random H50 part, the share where the author majority prefers UF-rejected: over non-tie pairs, a direct
+    estimate of the wrong-label share among the dropped non-tie pairs, with a Wilson CI; and with ties included.
+- **Wording rule:** write *mislabeled* only if the lower end of the precision's 95% CI is above 0.5. With 50 Reversed
+  pairs that takes at least 32 agreements; 35 of 50 gives 56–81% [verified]. Otherwise write *panel-reversed*.
+  Report the interval either way.
 
-## 8. Calibration record (Stage 1a, 2026-11-10)
+## 9. Running it
 
-*Added after the plan.* A known-answer check of the judges before the paid census: RewardBench 2 (200 pairs) and
-HelpSteer3 near-ties (150), both orders, plus ties and the padding probe. It cost $0.87, with 0.8% invalid outputs
-[verified]. Full table: `experiment_01_judge_panel/results/stage1_summary.md`.
+All commands run from the repo root as `nice .venv/bin/python experiment_01_judge_panel/judge_panel.py <command>`.
+Only `run` costs money.
 
-| Judge | RewardBench 2 accuracy | HelpSteer3 near-ties | Follows the answer slot |
-|---|---|---|---|
-| Claude | 84% | 61% | 17% |
-| Gemini | 86% | 62% | 14% |
-| Llama 3.3 | 79% | 63% | 23% |
-| Llama 4 Scout (dropped) | 73% | 62% | 42% |
+| Step | Command | Cost |
+|---|---|---|
+| 1 | `build --set census --run-id <id>` | $0, offline |
+| 2 | `run --run-id <id> --cap <usd> --approval <approval.json> --i-understand-this-spends-money` | paid |
+| 3 | `audit-sheet --census-run-id <id> --run-id <audit id>`, then the authors label | $0 |
+| 4 | `score --run-id <id> --unblind`, once all three sheets are back | $0 |
+| 5 | `build --set wording --source-run-id <id> --run-id <wording id> --unblind`, then `run` and `score` on it | paid |
+| 6 | `audit-score --run-id <audit id> --labels <dir with the three filled CSVs>` | $0 |
 
-- On HelpSteer3 near-ties all judges are below the 65% bar we set. Near-ties are hard for any rater, so this
-  doesn't block the census, but it is why the wording rule in §6.5 and §7 applies.
-- The panel's manufactured-unanimity rate on true ties is 12% [7, 20].
-- No further calibration stages are planned: the retest and rewording rounds are not in the PAP. Re-add them only
-  on a team decision.
+- **`build`** writes the items, the requests and a manifest to `runs/<id>/`. The manifest holds the git commit, the
+  dirty flag, the code files that are not committed as they are, the prompt, constants and code hashes, the pins, the
+  counts and a cost estimate (point and worst case). Run ids are letters, digits, `.`, `-` and `_` only.
+- **`run`** refuses: without the spend flag; on a cap that is not a finite number above 0; when the build or the
+  current tree has a code file that is untracked or differs from the commit; on a manifest that no longer matches;
+  on a cap above the approved cap; on a missing, malformed or expired approval file; and while another paid run is
+  active (`runs/paid-run.lock`). The approval file is the team's go-ahead: it names the run, the approved cap and the
+  requests hash from the manifest, who approved it and when it expires. Every call is pinned and logged raw. The
+  ledger reserves the worst case per call and stops before the cap and at the approval's expiry. Creating
+  `runs/KILL` stops the run. A stopped run resumes: `run` skips requests with a final answer; final records coded
+  HALT or API_ERROR are sent again.
+- **`score`** writes to `runs/<id>/score/` and prints short summaries. `score --check` recomputes into a temporary
+  folder and fails on any difference from the saved files (`scored_utc` and the code hashes aside).
+- **Size:** 42,474 pairs × 3 judges × 2 orders = 254,844 calls for the census; up to 18,000 for the wording check.
+- **Cost and caps.** The PAP budgets about $80 (§3.5.2). From the token counts measured on 2026-11-10, `build` puts
+  the census at $51.28 with OpenRouter's 5.5% fee [estimated]. Its worst case, $247.23, only adds up the ledger's
+  per-call reservations (one token per byte plus the full output limit on every call); it is not a forecast. Set the
+  census cap at or below the PAP budget; a run that reaches its cap stops cleanly and resumes after a new approval.
+  The wording check comes to about $3.2 [estimated from the census items; `build --set wording` prints its own
+  figure], and the review suggests a $6 cap (`judge_panel.run.budget_usd`).
+- **Credit:** about $5.23 was left on OpenRouter after 2026-11-10 [agent-reported]. Top up before the census.
+- **Keys:** read from `/etc/secrets/` or the environment at run time. Never printed, logged or written to files.
 
-## 9. Running the census
+## 10. The 2026-11-10 known-answer check (outside the plan)
 
-- **Size:** 42,474 pairs × 2 orders = 84,948 calls per judge.
-- **Cost** [estimated from list prices]: Claude ≈ $14, Gemini ≈ $34 (plus thought tokens), Llama ≈ $27; ≈ $80 with
-  OpenRouter's 5.5% fee.
-- **Runner:** `experiment_01_judge_panel/calibrate_panel.py` and `dpoaudit/openrouter.py`. Every call is pinned,
-  logged raw (request, response, usage, provider returned) and charged to a ledger that stops before the cap. A paid
-  run needs an approval file, a hard cap and the team's go-ahead; `runs/KILL` stops it.
-- **Keys:** read from `/etc/secrets/` at run time; never printed, logged or written to files.
-- **Credit:** about $5.23 left on OpenRouter after Stage 1a. Top up before the census.
+On 2026-11-10, before any census call, the judges were run on pairs with known answers: 4,400 calls for $0.87
+[verified]. The PAP does not include this check; it is reported as an extra. On clear pairs (RewardBench 2),
+unanimous verdicts were right on 107 of 109 [verified], but the judges' errors were correlated: when Gemini was
+wrong, Llama was wrong 51.7% of the time, against 20.8% overall [verified]. On close pairs labelled by humans
+(HelpSteer3), the judges matched the humans on 61.0%, 62.3% and 63.0% of verdicts, while "pick the longer answer"
+matched 65.3%; unanimous verdicts were right on 36 of 51 [verified]. Two bars set before the check were missed: at
+least 65% on these close pairs, and at most 10% of tied pairs judged unanimously (it was 12 of 100) [verified].
+Because the judges are only modestly accurate on close pairs, the TA's precision there depends on the true share of
+wrong labels: from the same counts, it would be 21%, 38%, 51% or 71% if 10%, 20%, 30% or 50% of labels were wrong
+(arithmetic that assumes HelpSteer3's rates carry over to UF). That is why results say *panel-reversed* until the
+author audit agrees. Gemini used 0 reasoning tokens in its 1,100 calls at "minimal" [verified]. Llama 4 Scout was
+tried as a second Llama option and is not used. Raw logs: the git-ignored `runs/stage1a-2026-11-10/`. Review:
+`runs/prompt-review-2026-11-22/report.md`.
 
-## 10. Open decisions
-
-1. Census cap and OpenRouter top-up (team go-ahead).
-2. Audit split (random vs stratified) and its schedule; the IRB question to the course staff.
-3. Audit DPO training set: all pairs with the H50 reversals flipped (the repo's reading of the PAP), or another
-   reading.
-4. Benchmark judge for AlpacaEval, Arena-Hard and MT-Bench: must not be a panel model, and its cost is not in the
-   PAP budget.
+Open questions for the team are listed in `docs/plan.md` §8.

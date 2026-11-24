@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dpoaudit import constants, frame, uf_source
+from audit_dpo import constants, frame, uf_source
 
 C = constants.load()
 UF = constants.repo_path(C["inputs"]["uf_binarized"]["local"])
@@ -154,7 +154,7 @@ def test_real_pins_are_the_six_raw_files_at_one_revision():
 
 @needs_data
 def test_frame_sources_and_regimes():
-    """Every frame prompt has a source; counts as stated in dpoaudit/uf_source.py and Experiment 3's results."""
+    """Every frame prompt has a source; counts as stated in audit_dpo/uf_source.py and Experiment 3's results."""
     fr = frame.build_frame(frame.load_uf(UF), frame.load_selector(SEL)).frame
     src = uf_source.sources(fr.instruction)
     assert src.value_counts().to_dict() == {

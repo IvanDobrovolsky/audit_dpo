@@ -22,8 +22,9 @@ throwing them away (Audit DPO).
 - 41 of the 49 reversals are also reversed by at least 3 of 4 other models, GPT-4.1 included.
 - Reversals rise with Selective DPO's loss: 14% → 23% → 38% by tertile.
 
-**Stage 1a (current panel, 2026-11-10, $0.87):** see `docs/protocol.md` §8. The judges are accurate on clear pairs
-(79–86%) but weak on human near-ties (61–63%).
+**The 2026-11-10 known-answer check (outside the plan; current panel, $0.87)** [verified]: on clear pairs, unanimous
+verdicts were right on 107 of 109. On close pairs labelled by humans, each judge matched the humans 61–63% of the
+time, below "pick the longer answer" (65.3%). Details: `docs/protocol.md` §10.
 
 **UF facts that matter** [verified]:
 - The UF label is GPT-4's per-response critique score. It goes against GPT-4's own aspect ratings in 4.9% of the
@@ -37,7 +38,9 @@ throwing them away (Audit DPO).
 - **"Tautological"** (in-class feedback): "hard" already means the model disagrees with the label, so more
   reversals in the hard set is expected. The result is the *size* and *makeup* of the hard set (mislabeled vs
   contested vs hard), and whether fixing beats dropping.
-- **Panel ≠ truth.** Say *panel-reversed* until the author audit agrees.
+- **Panel ≠ truth.** Say *panel-reversed* until the author audit agrees. A unanimous flip on a close pair is right
+  less often than it looks: the TA's precision depends on how many labels are really wrong, which only the author
+  audit can tell (`docs/protocol.md` §8, §10).
 - **Prior work to cite, not claim:** Self-Curation (`lee2025preference`, flip-all on UF), Yeh et al.
   (`yeh2024reliable`, `yeh2025clean`), Skywork-Reward-V2 (flipped its discarded pool), Fantastic Bugs
   (`truong2025fantastic`). Selective DPO itself ran a label-flipping baseline on UF (Table 1, "only marginal" gains).

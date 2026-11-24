@@ -1,20 +1,4 @@
-"""UltraFeedback sampling frame and strata (protocol v1.2 §2.2) and the UF controls (§2.5).
-
-Steps:
-1. Load UF-binarized ``train_prefs`` (61,135 rows); assert every row is single-turn
-   (user, assistant) with the user turn equal to ``prompt`` in both chosen and rejected.
-2. Drop the 22 rows of the 11 prompt_ids that occur twice.
-3. Join the SelectiveDPO learning-order file one-to-one (N = 60,679). Every UF id missing from the
-   selector must be an identical-text pair (Gao's identical-text filter).
-4. Stable-sort by (exact learning_order string, prompt_id); higher = harder. The string order equals
-   the exact numeric order because every value has the form ``0.<digits>`` without trailing zeros
-   (asserted, and cross-checked against ``Decimal``). E20 = first 12,135, H20 = last 12,135,
-   H50 = last 30,339; no learning_order tie may span a boundary.
-5. Text is kept byte-exact; ``lc``/``lr`` = ``len()`` of the final assistant message.
-
-Controls: C-empty = frame pairs whose UF-chosen response is empty; the C-null pool = non-empty
-identical-text pairs (all outside the frame, because the selector drops them).
-"""
+"""Build the UltraFeedback frame: UF-binarized joined with Selective DPO's learning order, sorted by difficulty."""
 
 from __future__ import annotations
 
@@ -22,19 +6,26 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
 from . import constants
+from .hashspec import JSON
 
+# With no trailing zero, string order and string equality match the numbers' order and equality.
 LO_FORMAT = re.compile(r"^0\.\d*[1-9]$")
 SLICES = ("E20", "H20")
 
 
 def load_uf(path: str | Path) -> pd.DataFrame:
-    """UF-binarized rows with byte-exact texts; ``uf_row`` is the row index in the source file."""
+    """Load UF-binarized rows with byte-exact texts; ``uf_row`` is the row index in the source file.
+
+    Raises:
+        AssertionError: If a row is not one (user, assistant) turn whose user text equals ``prompt``.
+    """
     tb = pq.read_table(path, columns=["prompt", "prompt_id", "chosen", "rejected", "score_chosen", "score_rejected"])
     recs = []
     for i, r in enumerate(tb.to_pylist()):
@@ -64,17 +55,17 @@ def load_uf(path: str | Path) -> pd.DataFrame:
 
 
 def load_selector(path: str | Path) -> pd.DataFrame:
-    """prompt_id and the exact learning_order string (no float parsing)."""
+    """Load a selector CSV's prompt_id and exact learning_order strings (no float parsing)."""
     return load_selector_df(
         pd.read_csv(path, usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False)
     )
 
 
 def load_selector_df(sel: pd.DataFrame) -> pd.DataFrame:
-    """Validate a selector table.
+    """Return a selector table's prompt_id and learning_order columns as validated strings.
 
-    Ids must be unique, and every learning_order must be ``0.<digits>`` without trailing zeros, so string
-    order equals exact numeric order and string equality equals numeric equality.
+    Raises:
+        AssertionError: If a prompt_id repeats or a learning_order is not ``0.<digits>`` without trailing zeros.
     """
     sel = sel[["prompt_id", "learning_order"]].astype(str)
     if sel.prompt_id.duplicated().any():
@@ -87,20 +78,46 @@ def load_selector_df(sel: pd.DataFrame) -> pd.DataFrame:
     return sel
 
 
+class FrameCounts(TypedDict):
+    """Expected counts, as in the ``frame`` block of ``constants.yaml``."""
+
+    n_rows_raw: int
+    n_duplicated_ids: int
+    n_duplicated_rows: int
+    n_frame: int
+    n_missing_from_selector: int
+    e20: int
+    h20: int
+    h50: int
+    strata_expected: dict[str, int]
+
+
 @dataclass
 class FrameResult:
-    frame: pd.DataFrame  # N rows, sorted, with rank/slice/stratum columns (texts kept)
-    dedup: pd.DataFrame  # UF after dropping duplicated ids (61,113 rows)
+    """The sorted frame, the tables it was built from and the checks made on the way.
+
+    Attributes:
+        frame: The N frame rows, sorted, with rank, slice and stratum columns and the texts.
+        dedup: UF-binarized without the duplicated prompt_ids.
+        checks: Check results for a run manifest.
+    """
+
+    frame: pd.DataFrame
+    dedup: pd.DataFrame
     duplicated_ids: list[str]
     missing_from_selector: pd.DataFrame
     selector_not_in_uf: list[str]
-    checks: dict
+    checks: dict[str, JSON]
 
 
-def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: dict | None = None) -> FrameResult:
-    """Build the sorted frame; ``expected`` defaults to ``constants.yaml``'s ``frame`` block."""
+def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: FrameCounts | None = None) -> FrameResult:
+    """Build the sorted frame and check it against ``expected``, by default the ``frame`` block of ``constants.yaml``.
+
+    Raises:
+        AssertionError: If a count, the sort order or a slice boundary fails its check.
+    """
     c = constants.load()["frame"] if expected is None else expected
-    checks: dict = {}
+    checks: dict[str, JSON] = {}
     if len(uf) != c["n_rows_raw"]:
         raise AssertionError(f"expected {c['n_rows_raw']} UF rows, got {len(uf)}")
 
@@ -118,6 +135,7 @@ def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: dict | None 
     missing = dedup[~dedup.prompt_id.isin(selector.prompt_id)]
     if len(missing) != c["n_missing_from_selector"]:
         raise AssertionError(f"missing from selector: {len(missing)}")
+    # Selective DPO dropped identical-text pairs; these checks confirm that is why ids are missing.
     checks["missing_all_lc_eq_lr"] = bool((missing.lc == missing.lr).all())
     checks["missing_all_identical_text"] = bool(missing.identical_text.all())
     checks["frame_identical_text_pairs"] = int(fr.identical_text.sum())
@@ -125,7 +143,7 @@ def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: dict | None 
     checks["selector_ids_not_in_dedup_uf"] = len(sel_extra)
     checks["selector_extra_ids_are_duplicated_ids"] = set(sel_extra) <= set(dup_ids)
 
-    # Stable sort by the exact string, then prompt_id; cross-check against exact decimal order.
+    # Sort the exact strings: parsing them as floats could tie or reorder close values.
     fr = fr.sort_values(["learning_order", "prompt_id"], kind="mergesort").reset_index(drop=True)
     dec = sorted(range(len(fr)), key=lambda i: (Decimal(fr.learning_order.iat[i]), fr.prompt_id.iat[i]))
     checks["string_order_equals_decimal_order"] = dec == list(range(len(fr)))
@@ -143,6 +161,7 @@ def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: dict | None 
         raise AssertionError("slice sizes do not match floor(0.2N) / floor(0.5N)")
     fr["rank"] = np.arange(n)
     fr["slice"] = np.where(fr["rank"] < e20, "E20", np.where(fr["rank"] >= n - h20, "H20", "MID"))
+    # H50 is the half Selective DPO drops; the judge panel judges H50 and E20.
     fr["in_h50"] = fr["rank"] >= n - h50
     fr["in_census"] = (fr["rank"] < e20) | fr["in_h50"]
     for name, b in {"E20_end": e20, "H20_start": n - h20, "H50_start": n - h50}.items():
@@ -165,38 +184,3 @@ def build_frame(uf: pd.DataFrame, selector: pd.DataFrame, expected: dict | None 
     }
     checks["mean_lc_plus_lr"] = {s: float((fr.lc + fr.lr)[fr.slice == s].mean()) for s in SLICES}
     return FrameResult(fr, dedup, dup_ids, missing, sel_extra, checks)
-
-
-def c_empty(frame: pd.DataFrame) -> pd.DataFrame:
-    """Frame pairs whose UF-chosen response is the empty string."""
-    return frame[frame.chosen_text == ""]
-
-
-def c_null_pool(dedup: pd.DataFrame) -> pd.DataFrame:
-    """Non-empty identical-text pairs among the deduplicated UF rows."""
-    return dedup[dedup.identical_text & (dedup.chosen_text != "")]
-
-
-FRAME_COLUMNS = [
-    "rank",
-    "prompt_id",
-    "uf_row",
-    "learning_order",
-    "slice",
-    "in_h50",
-    "in_census",
-    "stratum",
-    "tie",
-    "score_chosen",
-    "score_rejected",
-    "lc",
-    "lr",
-]
-
-
-def frame_table(frame: pd.DataFrame) -> pd.DataFrame:
-    """Text-free frame table for the run folder (floats written as Python repr strings)."""
-    t = frame[FRAME_COLUMNS].copy()
-    for col in ("score_chosen", "score_rejected"):
-        t[col] = t[col].map(repr)
-    return t

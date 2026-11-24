@@ -8,7 +8,7 @@ Three notions of "hard":
 - Human-based (HelpSteer3 train): annotators' preference strength |overall_preference| (0 = tie, 3 = much better).
 
 Lengths are character counts of the final answers. "Task" prompts are UltraFeedback's FLAN and FalseQA sources
-(short, objective answers); "chat" prompts are Evol-Instruct, UltraChat and ShareGPT (`dpoaudit/uf_source.py`;
+(short, objective answers); "chat" prompts are Evol-Instruct, UltraChat and ShareGPT (`audit_dpo/uf_source.py`;
 TruthfulQA would also count as chat, but UF-binarized has no TruthfulQA prompts).
 
 Usage (from the repo root):  nice .venv/bin/python -B experiment_03_length_vs_hardness/length_vs_hardness.py
@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from dpoaudit import constants, frame, uf_source
+from audit_dpo import constants, frame, uf_source
 
 HERE = Path(__file__).resolve().parent  # experiment_03_length_vs_hardness/
 ROOT = constants.REPO_ROOT  # data/ lives at the repo root

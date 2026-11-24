@@ -1,4 +1,4 @@
-"""Tests for the length-arm training subsets (dpoaudit/subsets.py): Easy-50, Rand-50, Len-50 and Easy-Len-50.
+"""Tests for the length-arm training subsets (audit_dpo/subsets.py): Easy-50, Rand-50, Len-50 and Easy-Len-50.
 
 The unit tests use small fake frames and compare against short, separate versions of each rule written out here
 (the hash is computed with hashlib, not ``sampling.h``). The last test rebuilds the real subsets from the pinned data
@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dpoaudit import constants, frame, subsets, uf_source
+from audit_dpo import constants, frame, subsets, uf_source
 
 C = constants.load()
 UF = constants.repo_path(C["inputs"]["uf_binarized"]["local"])

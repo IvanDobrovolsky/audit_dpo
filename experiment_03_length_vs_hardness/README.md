@@ -13,7 +13,7 @@ make length   # from the repo root, about 10 s; writes results/length_vs_hardnes
 ```
 
 The split into task prompts (FLAN, FalseQA) and chat prompts comes from the six raw UltraFeedback files, which
-`make data` downloads. If any of them is missing, the script stops with an error (`dpoaudit/uf_source.py`).
+`make data` downloads. If any of them is missing, the script stops with an error (`audit_dpo/uf_source.py`).
 
 **Findings so far** (from `results/length_vs_hardness.json`):
 - The size of the difficulty score grows with total pair length: Spearman 0.34–0.54 across the four orderings.
@@ -28,8 +28,8 @@ The split into task prompts (FLAN, FalseQA) and chat prompts comes from the six 
 half and a length-corrected ranking (`docs/plan.md` §3.5, length runs).
 
 **Training subsets (built; no training yet).** `build_subsets.py` builds the four training subsets for the length
-runs, 30,340 pairs each, with no training and no API calls (rules in `dpoaudit/subsets.py`, settings in
-`dpoaudit/constants.yaml`):
+runs, 30,340 pairs each, with no training and no API calls (rules in `audit_dpo/subsets.py`, settings in
+`audit_dpo/constants.yaml`):
 - **Easy-50:** Selective DPO's kept half. **Rand-50:** a random half.
 - **Len-50:** a random half with Easy-50's length mix. **Easy-Len-50:** the easiest half of each of 10 length groups.
 

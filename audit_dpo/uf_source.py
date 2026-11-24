@@ -1,7 +1,7 @@
 """Source and regime ("task" or "chat") of UltraFeedback prompts, from the six raw ``openbmb/UltraFeedback`` files.
 
 UF-binarized has no source field, so it is recovered from the raw files pinned as ``uf_raw_*`` in
-``dpoaudit/constants.yaml`` (download them with ``uv run python -m dpoaudit.fetch_data``). A prompt's source is the
+``audit_dpo/constants.yaml`` (download them with ``uv run python -m audit_dpo.fetch_data``). A prompt's source is the
 name of the raw file that holds its instruction text, for example ``flan`` or ``sharegpt``. "Task" prompts are the
 FLAN and FalseQA sources (short, objective answers); every other source is "chat".
 
@@ -32,12 +32,12 @@ def raw_paths() -> dict[str, Path]:
     """
     pins = [pin for name, pin in constants.load()["inputs"].items() if name.startswith(PIN_PREFIX)]
     if not pins:
-        raise FileNotFoundError(f"no '{PIN_PREFIX}*' inputs in dpoaudit/constants.yaml")
+        raise FileNotFoundError(f"no '{PIN_PREFIX}*' inputs in audit_dpo/constants.yaml")
     paths = sorted((constants.repo_path(pin["local"]) for pin in pins), key=lambda p: p.name)
     missing = [str(p) for p in paths if not p.exists()]
     if missing:
         raise FileNotFoundError(
-            f"{len(missing)} raw UltraFeedback file(s) missing; run `uv run python -m dpoaudit.fetch_data`: {missing}"
+            f"{len(missing)} raw UltraFeedback file(s) missing; run `uv run python -m audit_dpo.fetch_data`: {missing}"
         )
     return {p.stem: p for p in paths}
 

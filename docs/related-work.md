@@ -1,6 +1,6 @@
 # Related work and references
 
-For the paper "Are Hard Examples Hard or Mislabeled? A Label-Swap Test of Discarded Pairs in Direct Preference Optimization" (working title; the pre-analysis plan submitted on 2026-11-04 is titled "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization"). BibTeX for every reference below is in `docs/references.bib`; this file gives the gap, the closest work and one line per reference. The study design is in `docs/research-brief.md` and `docs/plan.md`.
+For the paper "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization". BibTeX for every reference below is in `docs/references.bib`; this file gives the gap, the closest work and one line per reference. The study design is in `docs/research-brief.md` and `docs/plan.md`.
 
 Labels: **[verified]** means the claim was re-read in the source; **[agent-reported]** means it was not re-checked. One-line descriptions come from the team's reading notes. Numbers in them are agent-reported unless marked [verified]; re-read the source before quoting.
 
@@ -200,7 +200,7 @@ Ties, indifference and soft labels in paired comparisons and DPO. Score ties are
 
 ### Length and style bias (9)
 
-Length and style bias in preference data, DPO and evaluation; background for the length-matched placebo.
+Length and style bias in preference data, DPO and evaluation; background for the length controls (Rand-50, Len-50, Easy-Len-50) and the "pick the longer answer" baseline.
 
 - `singhal2024long`: Singhal et al. 2024, *A Long Way to Go: Investigating Length Correlations in RLHF* (COLM 2024). Length correlations in RLHF: much of reward improvement is length.
 - `lu2024eliminating`: Lu et al. 2024, *Eliminating Biased Length Reliance of Direct Preference Optimization via Down-Sampled KL Divergence* (EMNLP 2024). Down-samples tokens to remove DPO's length bias.
@@ -230,11 +230,11 @@ LLM-as-judge methodology: position bias, correlated errors, panels, aggregation 
 - `denisovblanch2026consensus`: Denisov-Blanch et al. 2026, *Consensus is Not Verification: Why Crowd Wisdom Strategies Fail for LLM Truthfulness* (arXiv 2026). Crowd-wisdom (consensus) strategies fail to verify LLM truthfulness; consensus is not verification.
 - `reiter2026reliable`: Reiter et al. 2026, *Reliable but Design-Sensitive: Instrument Uncertainty in LLM Annotation* (UncertaiNLP workshop at EMNLP 2026, to appear). Instrument uncertainty in LLM annotation: reliable but design-sensitive.
 - `zheng2023judging`: Zheng et al. 2023, *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* (NeurIPS 2023 Datasets and Benchmarks). MT-Bench and LLM-as-a-judge: position, verbosity and self-enhancement biases; the standard judge-methodology reference. The submitted plan cites it for MT-Bench (80 multi-turn prompts), one of its three benchmarks.
-- `norman2026reliability`: Norman et al. 2026, *Reliability without Validity: A Systematic, Large-Scale Evaluation of LLM-as-a-Judge Models Across Agreement, Consistency, and Bias* (arXiv 2026). Judge accuracy and position-flip rates used to choose J2 and J3 (e.g. RewardBench kappa 0.873 Haiku 4.5, 0.769 Llama 3.3).
+- `norman2026reliability`: Norman et al. 2026, *Reliability without Validity: A Systematic, Large-Scale Evaluation of LLM-as-a-Judge Models Across Agreement, Consistency, and Bias* (arXiv 2026). Judge accuracy and position-flip rates used to choose Experiment 1's Claude and Llama judges (e.g. RewardBench kappa 0.873 Haiku 4.5, 0.769 Llama 3.3).
 - `li2026preference`: Li et al. 2026, *Preference Leakage: A Contamination Problem in LLM-as-a-judge* (ICLR 2026). Preference leakage: judges favour models related to them (inheritance); why OpenAI-family and distilled judges are excluded.
-- `mazur2026position`: Mazur 2026, *position_bias: A benchmark for testing whether LLM judges keep the same preference when two lightly edited versions of the same story are shown in opposite orders* (GitHub repository, 2026). Public position-bias benchmark: Gemini 3.1 Flash-Lite Preview flips 45.3% of decisive pairs when order is swapped; why evaluator position consistency (K6) is a real risk.
+- `mazur2026position`: Mazur 2026, *position_bias: A benchmark for testing whether LLM judges keep the same preference when two lightly edited versions of the same story are shown in opposite orders* (GitHub repository, 2026). Public position-bias benchmark: Gemini 3.1 Flash-Lite Preview flips 45.3% of decisive pairs when order is swapped; why position bias is checked by judging every pair in both orders.
 - `panickssery2024llm`: Panickssery et al. 2024, *LLM Evaluators Recognize and Favor Their Own Generations* (NeurIPS 2024). LLM evaluators recognize and favour their own generations; UF's completion pool includes GPT-4 outputs. The submitted plan cites it as the reason each judge comes from a different provider (to avoid self-bias).
-- `tripathi2025pairwise`: Tripathi et al. 2025, *Pairwise or Pointwise? Evaluating Feedback Protocols for Bias in LLM-Based Evaluation* (COLM 2025). Pairwise protocols are more distractor-prone than pointwise scoring; the reason for the pointwise arm.
+- `tripathi2025pairwise`: Tripathi et al. 2025, *Pairwise or Pointwise? Evaluating Feedback Protocols for Bias in LLM-Based Evaluation* (COLM 2025). Pairwise protocols are more distractor-prone than pointwise scoring; background for the protocol's choice of a pairwise prompt in both orders.
 - `mukherjee2026geometry`: Mukherjee et al. 2026, *The Geometry of LLM-as-Judge: Why Inter-LLM Consensus Is Not Human Alignment* (EMNLP 2026, to appear). Judge ensembles converge on the judges' shared axis; a caution on correlated panels.
 
 ### Theory antecedents for Prop. 1 and Prop. 2 (18)
@@ -257,7 +257,7 @@ Classical noise-rate identities, annotator models and paired-comparison design. 
 - `sheng2008get`: Sheng et al. 2008, *Get Another Label? Improving Data Quality and Data Mining Using Multiple, Noisy Labelers* (KDD 2008). Get another label? Repeated labelling with noisy labellers; when relabelling beats new data (journal extension: Ipeirotis et al. 2014).
 - `du2010active`: Du & Ling 2010, *Active Learning with Human-Like Noisy Oracle* (ICDM 2010). Human-like noisy oracles err more on uncertain items, so hard items carry more label noise.
 - `bradley1952rank`: Bradley & Terry 1952, *Rank Analysis of Incomplete Block Designs: I. The Method of Paired Comparisons* (Biometrika 1952). The Bradley-Terry model that DPO's loss instantiates.
-- `reidsma2008reliability`: Reidsma & Carletta 2008, *Reliability Measurement without Limits* (Computational Linguistics 2008). Random-noise annotator disagreement is harmless while patterned bias is not; maps onto our random vs length-matched placebos.
+- `reidsma2008reliability`: Reidsma & Carletta 2008, *Reliability Measurement without Limits* (Computational Linguistics 2008). Random-noise annotator disagreement is harmless while patterned bias is not; maps onto the difference between random label noise and a shared length bias.
 - `angluin1988learning`: Angluin & Laird 1988, *Learning From Noisy Examples* (Machine Learning 1988). Random classification noise model; the origin of the noise-rate framework.
 
 ### Hard vs mislabeled examples in adjacent fields (41)
@@ -317,12 +317,12 @@ Methods used in the analysis plan.
 - `rogan1978estimating`: Rogan & Gladen 1978, *Estimating Prevalence from the Results of a Screening Test* (American Journal of Epidemiology 1978). Corrects an observed prevalence for an imperfect test's sensitivity and specificity; the analogue of correcting reversal rates by panel precision.
 - `fieller1954problems`: Fieller 1954, *Some Problems in Interval Estimation* (Journal of the Royal Statistical Society B 1954). Fieller's interval for a ratio, used for the CI of the effect share F.
 - `holm1979simple`: Holm 1979, *A Simple Sequentially Rejective Multiple Test Procedure* (Scandinavian Journal of Statistics 1979). Holm correction over the registered primary contrasts.
-- `krippendorff2004content`: Krippendorff 2004, *Content Analysis: An Introduction to Its Methodology* (Sage, 2nd ed.). Krippendorff's α for judge agreement (gate B5).
+- `krippendorff2004content`: Krippendorff 2004, *Content Analysis: An Introduction to Its Methodology* (Sage, 2nd ed.). Krippendorff's α, reported for the judges and the authors (`docs/protocol.md` §6.2).
 - `fleiss1971measuring`: Fleiss 1971, *Measuring Nominal Scale Agreement Among Many Raters* (Psychological Bulletin 1971). Fleiss' κ for agreement among more than two raters; the submitted plan uses it for the three authors' audit of 100 pairs. Bib metadata is marked [agent-reported]; check the DOI before the final paper. (Added 2026-11-06; not in the section count.)
 
 ### Data, models, benchmarks and software (23)
 
-What the study uses or directly depends on. Pinned revisions live in `dpoaudit/constants.yaml`.
+What the study uses or directly depends on. Pinned revisions live in `audit_dpo/constants.yaml`.
 
 - `liu2026skyworkrewardv2`: Liu et al. 2026, *Skywork-Reward-V2: Scaling Preference Data Curation via Human-AI Synergy* (ICLR 2026). Skywork-Reward-V2 and its human-AI curated preference data; not used in the current design (no reward models), but it is the independent RM behind the 73% UF-agreement prior (Zhang 2026).
 - `argilla2023ultrafeedback`: Argilla 2023, *UltraFeedback binarized using the mean of preference ratings (argilla/ultrafeedback-binarized-preferences) and UltraFeedback curated (argilla/ultrafeedback-curated)* (Hugging Face dataset cards, 2023). Argilla's UF fixes: re-binarized by mean rating with ties removed, and 'ultrafeedback-curated' re-rated 2,405 responses hit by the overall_score bug; the evidence Selective DPO cites for mislabeled hard examples.
@@ -334,16 +334,16 @@ What the study uses or directly depends on. Pinned revisions live in `dpoaudit/c
 - `rafailov2023direct`: Rafailov et al. 2023, *Direct Preference Optimization: Your Language Model is Secretly a Reward Model* (NeurIPS 2023). DPO itself: the loss, implicit reward and the direction of beta.
 - `yang2025qwen3`: Yang et al. 2025, *Qwen3 Technical Report* (arXiv 2025). Qwen3-0.6B/1.7B-Base: the policies (Apache-2.0); the submitted plan trains Qwen3 0.6B and 1.7B from SFT checkpoints. The plan cites the same report under the key `yang2025qwen3technicalreport`, which is a second bib entry for this paper.
 - `qwen2024qwen25`: Qwen Team 2024, *Qwen2.5 Technical Report* (arXiv 2024). Qwen2.5-7B: the model behind Selective DPO's released learning_order (our selector).
-- `malik2026rewardbench`: Malik et al. 2026, *RewardBench 2: Advancing Reward Model Evaluation* (ICLR 2026). RewardBench 2 Focus and Math items calibrate judge accuracy and position following (pinned revision 7ff08853).
+- `malik2026rewardbench`: Malik et al. 2026, *RewardBench 2: Advancing Reward Model Evaluation* (ICLR 2026). RewardBench 2 Focus and Math items: the clear pairs of the 2026-11-10 known-answer check, outside the plan (`docs/protocol.md` §10), and Experiment 1's known-answer items (75 Focus and 75 Math; pinned revision 7ff08853).
 - `bai2022training`: Bai et al. 2022, *Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback* (arXiv 2022). Anthropic HH-RLHF: where Self-Curation's flip hurt; not used in our design.
 - `anthropic2025introducing`: Anthropic 2025, *Introducing Claude Haiku 4.5* (Anthropic announcement, 2025). Claude Haiku 4.5 (claude-haiku-4-5-20251001): judge J2 in Experiment 1. The submitted plan's panel has a Claude judge; the production model is chosen after the plan.
 - `argilla2024dpomix7k`: Argilla 2024, *dpo-mix-7k* (Hugging Face dataset card, 2024). Argilla dpo-mix-7k: the dataset of Selective DPO's hardest-examples flip test (Fig. 4a).
 - `mistralai2025mistral`: Mistral AI 2025, *Mistral-Small-3.2-24B-Instruct-2506* (Hugging Face model card, 2025). Mistral-Small-3.2-24B-Instruct-2506: judge J1 in Experiment 1 (pinned revision 95a6d26c); not in the submitted plan's panel.
 - `ding2023enhancing`: Ding et al. 2023, *Enhancing Chat Language Models by Scaling High-quality Instructional Conversations* (EMNLP 2023). UltraChat-200k: SFT data for the Qwen3 base policies.
-- `wang2025helpsteer3`: Wang et al. 2025, *HelpSteer3-Preference: Open Human-Annotated Preference Data across Diverse Tasks and Languages* (NeurIPS 2025 Datasets and Benchmarks). HelpSteer3 human preference labels: the near-tie battery (gate B2) and, in the pre-plan design, the judge-free co-primary (pinned revision f6d14577). The submitted plan does not mention HelpSteer3; the judge checks stay in the repo as the gate before any paid run.
+- `wang2025helpsteer3`: Wang et al. 2025, *HelpSteer3-Preference: Open Human-Annotated Preference Data across Diverse Tasks and Languages* (NeurIPS 2025 Datasets and Benchmarks). HelpSteer3 human preference labels: the close pairs of the 2026-11-10 known-answer check, outside the plan (`docs/protocol.md` §10), and Experiment 3's length count (pinned revision f6d14577). The submitted plan does not mention HelpSteer3.
 - `grattafiori2024llama`: Grattafiori et al. 2024, *The Llama 3 Herd of Models* (arXiv 2024). Llama-3.3-70B-Instruct: judge J3 in Experiment 1 (pinned revision 6f6073b4); the Llama 3 report is the family's citation. The submitted plan's panel has a Llama judge.
 - `vonwerra2020trl`: von Werra et al. 2020, *TRL: Transformers Reinforcement Learning* (GitHub repository, 2020). TRL: the off-the-shelf DPO trainer. The submitted plan implements training from scratch in PyTorch and uses TRL first, as risk mitigation. The plan cites it under the key `vonwerra2022trl`, a second bib entry for the same repository.
-- `glm2025glm45`: GLM-4.5 Team 2025, *GLM-4.5: Agentic, Reasoning, and Coding (ARC) Foundation Models* (arXiv 2025). GLM-4.5-Air: J3's backup judge (calibration only) and a cross-check model.
+- `glm2025glm45`: GLM-4.5 Team 2025, *GLM-4.5: Agentic, Reasoning, and Coding (ARC) Foundation Models* (arXiv 2025). GLM-4.5-Air: a cross-check model in Experiment 1.
 - `openai2025introducing`: OpenAI 2025, *Introducing GPT-4.1 in the API* (OpenAI announcement, 2025). GPT-4.1 (gpt-4.1-2025-04-14): the labeller-family cross-check and the workshop bracket judge. Bib metadata not verified.
 - `zhou2023instruction`: Zhou et al. 2023, *Instruction-Following Evaluation for Large Language Models* (arXiv 2023). IFEval: a secondary instruction-following metric.
 - `google2026gemini`: Google 2026, *Gemini 3.1 Flash-Lite* (Gemini API model documentation, 2026). Gemini 3.1 Flash-Lite: the evaluator in the pre-plan design, also a cross-check model; retires 2027-05-07. The submitted plan puts a Gemini judge on the panel, so the evaluator choice needs revisiting.

@@ -1,42 +1,41 @@
-# Run every target from the repo root. Targets cost $0: paid API stages never run from make.
+# Run every target from the repo root. Targets cost $0: paid API runs never start from make.
 # Only `data` uses the network, to download public files.
-RUN_ID ?= dryrun-2026-10-04
 PY := nice .venv/bin/python
 RUFF := .venv/bin/ruff
 E1 := experiment_01_judge_panel
 E3 := experiment_03_length_vs_hardness
+# Code checked for typing.Any. audit_dpo/subsets.py still uses it and is skipped until it is fixed.
+NO_ANY := audit_dpo $(E1)/judge_panel.py tests
 
-.PHONY: data check lint format test dryrun ledger reproduce length subsets
+.PHONY: data check lint format test reproduce length subsets
 
 data:  ## download the pinned public datasets into data/ and check their SHA-256 (no keys)
-	$(PY) -m dpoaudit.fetch_data
+	$(PY) -m audit_dpo.fetch_data
 
 check: lint test  ## everything that must pass before a commit
 
-lint:  ## style and docstring checks (Google style via ruff); changes nothing
+lint:  ## style, docstring and no-Any checks (Google style via ruff); changes nothing
 	$(RUFF) check .
 	$(RUFF) format --check .
+	@hits=$$(grep -rnw --include='*.py' Any $(NO_ANY) | grep -v '^audit_dpo/subsets\.py:'); \
+	if [ -n "$$hits" ]; then \
+		echo "$$hits"; echo "lint: the lines above use Any; use a precise type (docs/code-guidelines.md)"; exit 1; \
+	fi
 
 format:  ## apply ruff formatting and safe fixes
 	$(RUFF) format .
 	$(RUFF) check --fix .
 
-test:  ## unit tests: sampler, parser, renderer, formulas, tokenizer, pinned-data checks
-	$(PY) -m pytest -q --junitxml=runs/$(RUN_ID)/pytest_stage2.xml
-
-dryrun: check  ## judge-panel calibration dry run (offline): frame -> sample -> render -> lengths, into runs/$(RUN_ID)/
-	$(PY) $(E1)/prepare_dryrun.py --run-id $(RUN_ID)
-
-ledger:  ## judge-panel calibration token counts and cost ledger from runs/$(RUN_ID)/ (offline)
-	$(PY) $(E1)/prepare_ledger.py --run-id $(RUN_ID)
+test:  ## unit tests: sampling, frame, prompts, parser, ledger, judge-panel scoring and audit, agreement statistics
+	$(PY) -m pytest -q -p no:cacheprovider
 
 reproduce:  ## Experiment 1 (judge panel): recompute metrics from the raw logs and compare with results/ (no API calls)
 	$(PY) $(E1)/analyze_panel.py --check
 	$(PY) $(E1)/analyze_crosscheck.py --check
 	$(PY) $(E1)/analyze_loss.py --check
 
-length:  ## Experiment 3 (length vs hardness): recount length vs hardness from released files (no training, no API calls)
+length:  ## Experiment 3 (length vs hardness): recompute from the released files (no training or API calls)
 	$(PY) -B $(E3)/length_vs_hardness.py
 
-subsets:  ## Experiment 3: build the training subsets for the length arms into runs/length-subsets-v1/ (no training, no API calls)
+subsets:  ## Experiment 3: write the length arms' training subsets to runs/length-subsets-v1/ (no training or API calls)
 	$(PY) -B $(E3)/build_subsets.py

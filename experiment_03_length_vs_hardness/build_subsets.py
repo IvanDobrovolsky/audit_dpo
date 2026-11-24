@@ -1,6 +1,6 @@
 """Build the training subsets for the length arms: Easy-50, Rand-50, Len-50 and Easy-Len-50 (no training, no API calls).
 
-The rules are in ``dpoaudit/subsets.py``; the settings are in ``dpoaudit/constants.yaml`` under ``length_subsets``.
+The rules are in ``audit_dpo/subsets.py``; the settings are in ``audit_dpo/constants.yaml`` under ``length_subsets``.
 
 Usage (from the repo root):
     nice .venv/bin/python -B experiment_03_length_vs_hardness/build_subsets.py           # build
@@ -29,20 +29,20 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from dpoaudit import constants, frame, pipeline, subsets, uf_source
-from dpoaudit.hashspec import file_sha256
+from audit_dpo import constants, frame, pipeline, subsets, uf_source
+from audit_dpo.hashspec import file_sha256
 
 HERE = Path(__file__).resolve().parent
 ROOT = constants.REPO_ROOT
 SUMMARY = HERE / "results" / "length_subsets.json"
 CODE_FILES = [
-    "dpoaudit/subsets.py",
-    "dpoaudit/frame.py",
-    "dpoaudit/sampling.py",
-    "dpoaudit/uf_source.py",
-    "dpoaudit/hashspec.py",
-    "dpoaudit/constants.py",
-    "dpoaudit/constants.yaml",
+    "audit_dpo/subsets.py",
+    "audit_dpo/frame.py",
+    "audit_dpo/sampling.py",
+    "audit_dpo/uf_source.py",
+    "audit_dpo/hashspec.py",
+    "audit_dpo/constants.py",
+    "audit_dpo/constants.yaml",
     "experiment_03_length_vs_hardness/build_subsets.py",
     "pyproject.toml",
     "uv.lock",
@@ -68,7 +68,7 @@ def build_all(pins: dict[str, Any]) -> tuple[pd.DataFrame, str, dict[str, Any]]:
     checks = subsets.check(table, cfg, n_frame=c["frame"]["n_frame"], h50=c["frame"]["h50"])
     csv_text = table.to_csv(index=False, lineterminator="\n")
     summary = {
-        "what": "Training subsets for the length arms (docs/plan.md §3.5); rules in dpoaudit/subsets.py",
+        "what": "Training subsets for the length arms (docs/plan.md §3.5); rules in audit_dpo/subsets.py",
         "settings": {**cfg, "effective_purposes": {a: subsets.purpose(a, cfg) for a in cfg["purposes"]}},
         "inputs_sha256": {n: v["sha256"] for n, v in pins["inputs"].items()} | {"selector": pins["selector"]["sha256"]},
         "checks_passed": checks,

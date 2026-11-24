@@ -1,21 +1,17 @@
 [project]
-name = "dpoaudit"
+name = "audit-dpo"
 version = "0.0.1"
-description = "Label-swap test of discarded pairs in DPO: shared code for the judge panel, label-swap training and length experiments"
+description = "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization"
 requires-python = "==3.12.*"
 dependencies = [
-    "anthropic",
     "httpx",
     "huggingface_hub",
     "numpy",
     "pandas",
     "pyarrow",
     "pyyaml",
-    "regex",
     "scipy",
     "statsmodels",
-    "tokenizers",
-    "transformers",  # tokenizer and chat-template use only; no torch, no weights
 ]
 
 [dependency-groups]
@@ -38,7 +34,7 @@ exclude-newer = "2026-10-02T00:00:00Z"
 testpaths = ["tests"]
 
 [tool.ruff]
-# Google Python Style Guide, enforced by ruff. One deliberate deviation: 120-character lines (Google uses 80).
+# Google Python Style Guide, enforced by ruff, with 120-character lines (Google uses 80).
 line-length = 120
 target-version = "py312"
 extend-exclude = ["data", "runs"]
@@ -66,19 +62,11 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "N812"]
-# Docstrings owed: these files predate the guidelines (docs/code-guidelines.md). Remove a line once the file has a
-# docstring on every public module, class and function. New files get no entry here.
-"dpoaudit/battery.py" = ["D1"]
-"dpoaudit/constants.py" = ["D1"]
-"dpoaudit/families.py" = ["D1"]
-"dpoaudit/fetch_data.py" = ["D1"]
-"dpoaudit/formulas.py" = ["D1"]
-"dpoaudit/frame.py" = ["D1"]
-"dpoaudit/hashspec.py" = ["D1"]
-"dpoaudit/parse.py" = ["D1"]
-"dpoaudit/pipeline.py" = ["D1"]
-"dpoaudit/render.py" = ["D1"]
-"dpoaudit/sampling.py" = ["D1"]
-"dpoaudit/tokcount.py" = ["D1"]
-"experiment_01_judge_panel/*.py" = ["D1"]
+# Experiment 1's archived scripts are its finished record and are not restyled.
+"experiment_01_judge_panel/run_panel.py" = ["D1"]
+"experiment_01_judge_panel/run_crosscheck.py" = ["D1"]
+"experiment_01_judge_panel/analyze_panel.py" = ["D1"]
+"experiment_01_judge_panel/analyze_crosscheck.py" = ["D1"]
+"experiment_01_judge_panel/analyze_loss.py" = ["D1"]
+# Docstrings owed; remove the line once the file is documented.
 "experiment_03_length_vs_hardness/length_vs_hardness.py" = ["D1"]

@@ -1,5 +1,5 @@
 {
- "what": "Training subsets for the length arms (docs/plan.md §3.5); rules in dpoaudit/subsets.py",
+ "what": "Training subsets for the length arms (docs/plan.md §3.5); rules in audit_dpo/subsets.py",
  "settings": {
   "version": 1,
   "seed": "dpo-margin-audit|phase0|v1",

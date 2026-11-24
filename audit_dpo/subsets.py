@@ -12,7 +12,7 @@ Every arm has ``length_subsets.size`` pairs (|Easy-50| = 30,340) and comes from 
 
 Length is the character count of the chosen plus the rejected final answer (``lc + lr``), as in Experiment 3.
 Length groups have equal counts: sort by (total, prompt_id), then the pair at position i is in group
-(n_groups * i) // N. The only randomness is hash ranking (``dpoaudit/sampling.py``) with keys ``uf:<prompt_id>``.
+(n_groups * i) // N. The only randomness is hash ranking (``audit_dpo/sampling.py``) with keys ``uf:<prompt_id>``.
 """
 
 from __future__ import annotations

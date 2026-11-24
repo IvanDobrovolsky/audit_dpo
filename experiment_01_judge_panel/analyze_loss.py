@@ -50,8 +50,8 @@ import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import chi2_contingency, mannwhitneyu, norm, spearmanr
 
-from dpoaudit import constants, frame
-from dpoaudit.hashspec import file_sha256
+from audit_dpo import constants, frame
+from audit_dpo.hashspec import file_sha256
 
 HERE = Path(__file__).resolve().parent  # experiment_01_judge_panel/
 ROOT = HERE  # raw/ and results/ live here
@@ -197,7 +197,7 @@ def selector_files() -> dict[str, pd.DataFrame]:
     for name, key in SELECTORS.items():
         pin = constants.load()["inputs"][key]
         path = constants.repo_path(pin["local"])
-        assert file_sha256(path) == pin["sha256"], f"{name}: SHA-256 differs from dpoaudit/constants.yaml"
+        assert file_sha256(path) == pin["sha256"], f"{name}: SHA-256 differs from audit_dpo/constants.yaml"
         sel = pd.read_csv(path)
         assert not sel.prompt_id.duplicated().any(), f"{name}: duplicated prompt_id"
         loss_cols = [c for c in sel.columns if c.startswith("loss_")]
