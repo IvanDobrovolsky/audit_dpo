@@ -43,7 +43,7 @@ def raw_sources(ranked):
 
 @pytest.fixture
 def exp1(tmp_path, monkeypatch):
-    """Point Experiment 1 at empty answers files and header-only label files in tmp_path, as committed.
+    """Point Experiment 1 at empty answers files and header-only label files in tmp_path.
 
     Return a list: the ranked pairs last appended to it are what ultrafeedback.load_ranked_pairs serves.
     """

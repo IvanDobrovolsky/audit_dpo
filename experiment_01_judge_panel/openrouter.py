@@ -2,6 +2,7 @@
 
 import datetime
 import os
+import re
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -35,6 +36,13 @@ class Usage(BaseModel):
     cost: int | float | None = 0
 
 
+class Upstream(BaseModel):
+    """The error sent in place of a reply when the provider fails after the HTTP 200 has gone out."""
+
+    code: int | None = None
+    message: str | None = None
+
+
 class Reply(BaseModel):
     """The fields of an OpenRouter reply that the panel reads; the others are ignored."""
 
@@ -42,6 +50,7 @@ class Reply(BaseModel):
     provider: str | None = None
     choices: list[Choice] | None = None
     usage: Usage = Usage()
+    error: Upstream | None = None
 
 
 class Attempt(BaseModel):
@@ -91,25 +100,38 @@ def verdict_from_text(text: JsonValue) -> Literal["A", "B"] | None:
     return {"A": "A", "B": "B", "A.": "A", "B.": "B"}.get(text.strip()) if isinstance(text, str) else None
 
 
+def clip(text: str, n: int = 500) -> str:
+    """Return a reply body for the log: the account's user id removed, cut to n characters."""
+    return re.sub(r'"user_id":\s*"[^"]*"?', '"user_id":"[removed]"', text)[:n]
+
+
+def retryable(status: int) -> bool:
+    """Return whether an HTTP status is worth trying again: a timeout, a rate limit or a server error."""
+    return status in (408, 429) or status >= 500
+
+
 def attempt(http: httpx.Client, judge: config.Judge, body: dict[str, JsonValue]) -> Attempt:
     """Send one call and return its attempt; a bad key, no credit, a malformed reply or another model stops the run."""
     try:
         r = http.post(URL, json=body)
     except httpx.RequestError as e:  # a timeout or a lost connection
         return Attempt(status="error", error=type(e).__name__)
-    if r.status_code in (400, 413, 422):
-        return Attempt(status="rejected", error=f"HTTP {r.status_code}: {r.text[:500]}")
-    if r.status_code in (408, 429) or r.status_code >= 500:
-        return Attempt(status="error", error=f"HTTP {r.status_code}: {r.text[:500]}")
+    blocked = r.status_code == 403 and ("blocked the request" in r.text or "flagged_input" in r.text)
+    if r.status_code in (400, 413, 422) or blocked:  # this prompt cannot be served; a key or budget limit stops below
+        return Attempt(status="rejected", error=f"HTTP {r.status_code}: {clip(r.text)}")
+    if retryable(r.status_code):
+        return Attempt(status="error", error=f"HTTP {r.status_code}: {clip(r.text)}")
     try:
         data = r.json() if r.status_code == 200 else {}
     except ValueError:  # a 200 that is not JSON, such as a gateway error page
-        return Attempt(status="error", error=f"HTTP 200, not JSON: {r.text[:500]}")
-    stop = f"stopped: {judge.model} replied HTTP {r.status_code}, {r.text[:300]}; fix it and run again"
+        return Attempt(status="error", error=f"HTTP 200, not JSON: {clip(r.text)}")
+    stop = f"stopped: {judge.model} replied HTTP {r.status_code}, {clip(r.text, 300)}; fix it and run again"
     try:
         reply = Reply.model_validate(data)
     except ValidationError:  # a field of the wrong type
         raise SystemExit(stop) from None
+    if reply.error and retryable(reply.error.code or 0):
+        return Attempt(status="error", error=f"HTTP 200, error {reply.error.code}: {reply.error.message}")
     if reply.model not in judge.served_models or reply.provider != judge.served_provider:
         raise SystemExit(stop)
     choice = reply.choices[0] if reply.choices else Choice()

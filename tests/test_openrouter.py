@@ -10,6 +10,8 @@ import pytest
 from experiment_01_judge_panel import config, openrouter
 
 CLAUDE = config.JUDGES["claude"]
+BLOCKED = "Gemini blocked the request: PROHIBITED_CONTENT. The prompt could not be submitted."
+KEY_LIMIT = {"message": "Key limit exceeded (total limit). $11.02 of $11.00 used", "code": 403}
 SETTINGS = '"plugins": [{"id": "context-compression", "enabled": false}], "usage": {"include": true}'
 PROVIDER = '"allow_fallbacks": false, "require_parameters": true, "data_collection": "deny", "zdr": true'
 BODIES = {
@@ -38,6 +40,12 @@ def choice_error():
     """Return an HTTP 200 reply from the pinned model whose choice reports an upstream failure."""
     body = {"model": CLAUDE.served_models[1], "provider": CLAUDE.served_provider, "choices": [{"error": {"code": 502}}]}
     return httpx.Response(200, json=body)
+
+
+def upstream_error(code):
+    """Return an HTTP 200 whose body, after keep-alive whitespace, is an error in place of the reply."""
+    body = {"id": "gen-1", "error": {"message": "Network connection lost.", "code": code}}
+    return httpx.Response(200, content=b"\n   \n" + json.dumps(body).encode())
 
 
 def mock(*replies):
@@ -79,8 +87,11 @@ def test_the_verdict_rule_is_strict(text, letter):
     "reply,status",
     [(answer(), "ok"), (answer("I prefer A"), "ok"), (httpx.ReadTimeout("slow"), "error")]
     + [(httpx.Response(s, text="refused"), "rejected") for s in (400, 413, 422)]
+    + [(httpx.Response(403, json={"error": {"message": BLOCKED, "code": 403}}), "rejected")]
+    + [(httpx.Response(403, json={"error": {"message": "x", "metadata": {"flagged_input": "..."}}}), "rejected")]
     + [(httpx.Response(s, text="busy"), "error") for s in (408, 429, 500, 502, 503)]
-    + [(httpx.Response(200, text="<html>bad gateway</html>"), "error"), (choice_error(), "error")],
+    + [(httpx.Response(200, text="<html>bad gateway</html>"), "error"), (choice_error(), "error")]
+    + [(upstream_error(502), "error"), (upstream_error(429), "error")],
 )
 def test_each_reply_becomes_one_line(reply, status):
     http, sent = mock(reply)
@@ -104,7 +115,8 @@ def malformed(**fields):
     "reply",
     [answer(provider="Anthropic"), answer(model="anthropic/claude-other"), httpx.Response(200, json={"error": 1})]
     + [httpx.Response(s, text="no credit") for s in (401, 402, 403, 404)]
-    + [malformed(choices={}), malformed(usage=None), malformed(model=5), malformed(choices=[{"finish_reason": 1}])],
+    + [malformed(choices={}), malformed(usage=None), malformed(model=5), malformed(choices=[{"finish_reason": 1}])]
+    + [upstream_error(402), upstream_error(None), httpx.Response(403, json={"error": KEY_LIMIT})],
 )
 def test_a_bad_key_no_credit_a_malformed_reply_or_an_unpinned_model_stops_the_run(reply):
     http, _ = mock(reply)
@@ -120,6 +132,16 @@ def test_a_bad_key_no_credit_a_malformed_reply_or_an_unpinned_model_stops_the_ru
 def test_a_judge_with_a_misspelled_or_mistyped_setting_is_refused(change):
     with pytest.raises(pydantic.ValidationError):
         config.Judge(**CLAUDE.model_dump() | change)
+
+
+def test_the_account_user_id_never_reaches_the_log():
+    body = (
+        '{"error":{"message":"Provider returned error","code":502},"user_id":"user_3CkNLpf","openrouter_metadata":{}}'
+    )
+    http, _ = mock(httpx.Response(502, text=body))
+    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
+    assert "user_3CkNLpf" not in line.error and '"user_id":"[removed]"' in line.error
+    assert openrouter.clip('x "user_id":"user_abc') == 'x "user_id":"[removed]"'  # cut inside the id
 
 
 def test_an_error_is_retried_after_2_8_and_32_seconds_then_left(monkeypatch):

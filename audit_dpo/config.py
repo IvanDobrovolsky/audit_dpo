@@ -74,4 +74,13 @@ INPUTS: dict[str, Pin] = {
         revision="552b529b59fc72c6bae9fc668c860fc1fe0ef713",
         file="length_subsets.csv",
     ),
+    # Experiment 1's judge answers, one file per judge; panel.py and wording.py write to this folder.
+    **{
+        f"panel_answers_{judge}": Pin(
+            repo="auditdpo/panel-answers",
+            revision="2e208a5bc2f3b0f5c70d9aad52ab050706ab9675",
+            file=f"{judge}.jsonl",
+        )
+        for judge in ["claude", "gemini", "llama"]
+    },
 }

@@ -12,7 +12,7 @@ from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import config, openrouter
 
 JOB = ["item_key", "order", "prompt"]  # one job: a pair (its prompt_id), an answer order and a prompt name
-FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one line of answers/<judge>.jsonl
+FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one line of <judge>.jsonl in config.ANSWERS
 Job = tuple[str, str, str]
 Texts = dict[str, tuple[str, str, str]]  # item_key -> (instruction, UF-chosen, UF-rejected)
 
@@ -40,7 +40,7 @@ def render(texts: Texts, item_key: str, order: str, prompt: str) -> str:
 
 
 def read_answers(judge: str) -> pd.DataFrame:
-    """Return every line of answers/<judge>.jsonl, oldest first; a last line torn by a crash is skipped and resent."""
+    """Return every line of the judge's answers file, oldest first; a last line torn by a crash is skipped and resent."""
     lines = (config.ANSWERS / f"{judge}.jsonl").read_text(encoding="utf-8").splitlines()
     if lines and not lines[-1].endswith("}"):
         lines.pop()
@@ -54,21 +54,30 @@ def done_jobs(answers: pd.DataFrame) -> set[Job]:
 
 
 def send(jobs: list[Job], texts: Texts) -> None:
-    """Send each job a judge has not done, config.WORKERS calls at a time, appending every attempt to its file."""
-    done = {judge: done_jobs(read_answers(judge)) for judge in config.JUDGES}
-    todo = [(judge, job) for job in jobs for judge in config.JUDGES if job not in done[judge]]
-    print(f"sending {len(todo):,} jobs")
-    http, lock = openrouter.client(), threading.Lock()
+    """Send each job a judge has not done, each judge with its own config.WORKERS calls in flight; a stop stops all."""
+    http, lock, stopped = openrouter.client(), threading.Lock(), threading.Event()
 
-    def ask(task: tuple[str, Job]) -> None:
-        judge, job = task
-        for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
-            with lock, open(config.ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
+    def ask(judge: str, job: Job) -> None:
+        if stopped.is_set():
+            return
+        try:
+            for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
+                with lock, open(config.ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
+                    f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
+        except SystemExit:
+            stopped.set()
+            raise
 
-    with ThreadPoolExecutor(config.WORKERS) as pool:
-        for batch in itertools.batched(todo, 1000):  # a stop cancels the rest of its batch and every later one
-            list(pool.map(ask, batch))
+    def run(judge: str) -> None:
+        done = done_jobs(read_answers(judge))
+        todo = [job for job in jobs if job not in done]
+        print(f"{judge}: sending {len(todo):,} jobs", flush=True)
+        with ThreadPoolExecutor(config.WORKERS) as pool:
+            for batch in itertools.batched(todo, 1000):
+                list(pool.map(lambda job: ask(judge, job), batch))
+
+    with ThreadPoolExecutor(len(config.JUDGES)) as pool:
+        list(pool.map(run, config.JUDGES))
 
 
 def print_status(jobs: list[Job]) -> None:

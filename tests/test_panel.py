@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 
 import httpx
 import numpy as np
@@ -85,8 +86,7 @@ def lines(judge):
     return panel.read_answers(judge).to_dict("records")
 
 
-def test_the_committed_files_exist_and_label_files_start_with_the_header():
-    assert all((config.FOLDER / "answers" / f"{j}.jsonl").is_file() for j in config.JUDGES)
+def test_the_committed_label_files_start_with_the_header():
     for author in config.AUTHORS:
         with open(config.FOLDER / "labels" / f"{author}.csv", encoding="utf-8") as f:
             assert f.readline() == "id,instruction,response_A,response_B,label\n"
@@ -149,6 +149,25 @@ def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, c
     assert len(posts) == N_JOBS and {p["model"] for p in posts} == {config.JUDGES["claude"].model}
     done = {judge: panel.done_jobs(panel.read_answers(judge)) for judge in config.JUDGES}
     assert done["claude"] == done["gemini"] == done["llama"] and len(done["claude"]) == N_JOBS
+
+
+def test_a_stuck_judge_does_not_hold_up_the_others(exp1, monkeypatch):
+    exp1.append(make_pairs())
+    served, others_done, lock = [], threading.Event(), threading.Lock()
+
+    def serve(judge, user):
+        if judge == "llama":
+            assert others_done.wait(10), "Claude and Gemini waited for Llama"
+            return None
+        with lock:
+            served.append(judge)
+            if len(served) == 2 * N_JOBS:
+                others_done.set()
+        return None
+
+    fake_judges(monkeypatch, serve)
+    panel.main()
+    assert all(len(panel.done_jobs(panel.read_answers(j))) == N_JOBS for j in config.JUDGES)
 
 
 def test_a_rejected_job_is_done(exp1, monkeypatch):

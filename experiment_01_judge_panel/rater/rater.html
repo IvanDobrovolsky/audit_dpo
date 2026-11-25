@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Author audit</title>
+<style>
+  :root { --cardinal: #8C1515; --ink: #2E2D29; --bone: #F4F1EB; --line: #D5CFC4; --muted: #6B665C; --code: #F6F4EF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #fff; }
+  header { position: sticky; top: 0; z-index: 1; padding: 8px 16px; background: var(--bone); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .bar h1 { margin: 0 6px 0 0; font-size: 16px; color: var(--cardinal); }
+  #progress { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .pairs { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; }
+  #dots { display: flex; flex: 1; flex-wrap: wrap; gap: 3px; }
+  #dots button { width: 30px; padding: 1px 0; font-size: 11px; }
+  #dots button.done { background: #E3DDD2; }
+  #dots button.here { border-color: var(--cardinal); color: var(--cardinal); font-weight: 700; }
+  main { max-width: 1240px; margin: 0 auto; padding: 14px 16px 40px; }
+  .note { margin: 0 0 10px; color: var(--muted); }
+  .box { padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+  .box h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .choice { cursor: pointer; }
+  .choice:hover { border-color: var(--cardinal); }
+  .picked { outline: 3px solid var(--cardinal); outline-offset: -1px; }
+  .picked h2 { color: var(--cardinal); }
+  .text p { margin: 0 0 0.6em; }
+  .text .h { font-weight: 700; }
+  .text .li { margin: 0 0 0.25em; }
+  .text pre { margin: 0 0 0.6em; padding: 8px 10px; overflow-x: auto; background: var(--code); border-radius: 4px; }
+  .text code { font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .text :not(pre) > code { padding: 0 3px; background: var(--code); border-radius: 3px; }
+  .text table { margin: 0 0 0.6em; border-collapse: collapse; }
+  .text th, .text td { padding: 2px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .text blockquote { margin: 0 0 0.6em; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+  .text hr { border: 0; border-top: 1px solid var(--line); }
+  .text.raw { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  button, select { font: inherit; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
+                   color: var(--ink); cursor: pointer; }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Author audit</h1>
+    <select id="rater" aria-label="Your file">
+      <option value="" disabled hidden selected>your file…</option><option>rater1</option><option>rater2</option><option>rater3</option>
+    </select>
+    <label><input type="checkbox" id="raw"> raw text</label>
+    <span id="progress"></span>
+    <button id="download">Download CSV</button>
+    <button id="reset">Reset</button>
+  </div>
+  <nav class="pairs" aria-label="Pairs">
+    <button id="prev" aria-label="Previous pair">←</button>
+    <div id="dots"></div>
+    <button id="next" aria-label="Next pair">→</button>
+  </nav>
+</header>
+<main>
+  <p class="note">Which response better answers the instruction? Click it, or press A or B (no tie, no skip). Labels are
+    kept in this browser until you download them.</p>
+  <p class="note" id="where"></p>
+  <section class="box"><h2>Instruction</h2><div class="text" id="instruction"></div></section>
+  <div class="pair">
+    <section class="box choice" id="boxA" data-label="A"><h2>Response A</h2><div class="text" id="A"></div></section>
+    <section class="box choice" id="boxB" data-label="B"><h2>Response B</h2><div class="text" id="B"></div></section>
+  </div>
+</main>
+<script>
+"use strict";
+
+// markdown: begin
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TABLE = /^\s*\|.*\|\s*$/;
+const BLOCK = /^\s*(```|~~~|#{1,6}\s|>|\|)|^\s*([-*+]|\d+[.)])\s+/;
+
+function esc(text) {
+  return text.replace(/[&<>"']/g, (c) => ESC[c]);
+}
+
+function inline(text) {
+  return text.split(/(`[^`\n]+`)/).map((part, i) => (i % 2
+    ? `<code>${esc(part.slice(1, -1))}</code>`
+    : esc(part)
+      .replace(/\*\*(?=\S)(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^\w*])\*(?=\S)([^*]+?)\*(?!\w)/g, "$1<em>$2</em>"))).join("");
+}
+
+function table(lines) {
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+  const [head, ...body] = lines.filter((line) => !/^\s*\|?[\s:|-]+\|?\s*$/.test(line));
+  const row = (line, tag) => `<tr>${cells(line).map((c) => `<${tag}>${c}</${tag}>`).join("")}</tr>`;
+  return `<table>${head ? row(head, "th") : ""}${body.map((line) => row(line, "td")).join("")}</table>`;
+}
+
+function markdown(text) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n"), out = [];
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {
+      const fence = line.trim().slice(0, 3), code = [];
+      for (i++; i < lines.length && !lines[i].trim().startsWith(fence); i++) code.push(lines[i]);
+      i++;
+      out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+    } else if (!line.trim()) {
+      i++;
+    } else if (/^\s*#{1,6}\s/.test(line)) {
+      out.push(`<p class="h">${inline(line.replace(/^\s*#+\s*/, ""))}</p>`);
+      i++;
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      out.push("<hr>");
+      i++;
+    } else if (TABLE.test(line)) {
+      const rows = [];
+      for (; i < lines.length && TABLE.test(lines[i]); i++) rows.push(lines[i]);
+      out.push(table(rows));
+    } else if (LIST.test(line)) {
+      for (; i < lines.length && LIST.test(lines[i]); i++) {
+        const [, indent, marker, item] = LIST.exec(lines[i]);
+        const shown = /\d/.test(marker) ? marker : "•";
+        out.push(`<div class="li" style="padding-left:${0.6 * Math.min(indent.length, 8)}em">${esc(shown)} ${inline(item)}</div>`);
+      }
+    } else if (/^\s*>/.test(line)) {
+      const quote = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(inline(lines[i].replace(/^\s*>\s?/, "")));
+      out.push(`<blockquote>${quote.join("<br>")}</blockquote>`);
+    } else {
+      const para = [inline(line)];
+      for (i++; i < lines.length && lines[i].trim() && !BLOCK.test(lines[i]); i++) para.push(inline(lines[i]));
+      out.push(`<p>${para.join("<br>")}</p>`);
+    }
+  }
+  return out.join("");
+}
+// markdown: end
+
+const HEADER = "id,instruction,response_A,response_B,label";
+const $ = (id) => document.getElementById(id);
+let rows = [], labels = {}, at = 0, storeKey = "";
+
+function save() {
+  try {
+    localStorage.setItem(storeKey, JSON.stringify({ labels, at, rater: $("rater").value, raw: $("raw").checked }));
+  } catch (e) {}
+}
+
+function restore() {
+  try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; }
+}
+
+function render(id, text) {
+  const raw = $("raw").checked, el = $(id);
+  el.classList.toggle("raw", raw);
+  if (raw) el.textContent = text;
+  else el.innerHTML = markdown(text);
+}
+
+function show() {
+  const row = rows[at], label = labels[row.id];
+  render("instruction", row.instruction);
+  render("A", row.response_A);
+  render("B", row.response_B);
+  $("where").textContent = `Pair ${at + 1} of ${rows.length} · ${row.id}`;
+  $("boxA").classList.toggle("picked", label === "A");
+  $("boxB").classList.toggle("picked", label === "B");
+  $("progress").textContent = `${rows.filter((r) => labels[r.id]).length} of ${rows.length} labelled`;
+  [...$("dots").children].forEach((b, i) => {
+    b.classList.toggle("done", Boolean(labels[rows[i].id]));
+    b.classList.toggle("here", i === at);
+  });
+  save();
+}
+
+function go(i) {
+  at = Math.max(0, Math.min(rows.length - 1, i));
+  show();
+  window.scrollTo(0, 0);
+}
+
+function pick(label) {
+  labels[rows[at].id] = label;
+  at < rows.length - 1 ? go(at + 1) : show();
+}
+
+function field(text) {
+  return `"${String(text).replaceAll('"', '""')}"`;
+}
+
+function download() {
+  const rater = $("rater").value, done = rows.filter((r) => labels[r.id]).length;
+  if (!rater) return alert("Choose your file (rater1, rater2 or rater3) first.");
+  if (done < rows.length && !confirm(`Only ${done} of ${rows.length} pairs are labelled. Download anyway?`)) return;
+  const lines = rows.map((r) => [r.id, r.instruction, r.response_A, r.response_B, labels[r.id] || ""].map(field).join(","));
+  const url = URL.createObjectURL(new Blob([[HEADER, ...lines].join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
+  Object.assign(document.createElement("a"), { href: url, download: `${rater}.csv` }).click();
+  URL.revokeObjectURL(url);
+}
+
+function start(sheet) {
+  rows = sheet;
+  if (!rows.length) {
+    document.querySelector("main").textContent = "No pairs yet: the audit has not been drawn (run audit.py).";
+    return;
+  }
+  storeKey = `audit-labels:${rows.length}:${rows[0].id}:${rows[rows.length - 1].id}`;
+  const saved = restore();
+  labels = saved.labels || {};
+  $("rater").value = saved.rater || "";
+  $("raw").checked = Boolean(saved.raw);
+  rows.forEach((r, i) => {
+    const b = Object.assign(document.createElement("button"), { textContent: i + 1 });
+    b.onclick = () => go(i);
+    $("dots").append(b);
+  });
+  go(saved.at || 0);
+}
+
+for (const box of document.querySelectorAll(".choice")) {
+  box.onclick = () => { if (!String(getSelection())) pick(box.dataset.label); };
+}
+$("prev").onclick = () => go(at - 1);
+$("next").onclick = () => go(at + 1);
+$("download").onclick = download;
+$("rater").onchange = save;
+$("raw").onchange = show;
+$("reset").onclick = () => {
+  if (confirm("Delete every label in this browser for these pairs?")) { labels = {}; go(0); }
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey || !rows.length) return;
+  const key = e.key.toUpperCase();
+  if (key === "A" || key === "B") pick(key);
+  else if (e.key === "ArrowLeft") go(at - 1);
+  else if (e.key === "ArrowRight") go(at + 1);
+});
+fetch("sheet.json").then((r) => r.json()).then(start);
+</script>
+</body>
+</html>

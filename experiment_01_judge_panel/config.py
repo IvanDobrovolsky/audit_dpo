@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 import audit_dpo.config
 
 FOLDER = audit_dpo.config.REPO_ROOT / "experiment_01_judge_panel"
-ANSWERS = FOLDER / "answers"  # answers/<judge>.jsonl: one line per call attempt
+ANSWERS = audit_dpo.config.INPUTS["panel_answers_claude"].folder  # <judge>.jsonl, pinned on Hugging Face
 LABELS = FOLDER / "labels"  # labels/<author>.csv and the audit key, labels/key.csv
 RESULTS = FOLDER / "results"
 
@@ -91,7 +91,7 @@ JUDGES = {
 }
 
 KEY_ENV, KEY_FILE = "OPENROUTER_API_KEY", "/etc/secrets/open-router"  # the OpenRouter key, read by panel and wording
-WORKERS = 32  # calls in flight at once
+WORKERS = 16  # calls in flight per judge
 
 FLIP_TIES = True  # the PAP's flip rule has no tie exception (open question 9)
 

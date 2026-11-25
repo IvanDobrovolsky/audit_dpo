@@ -96,21 +96,22 @@ Rules:
 - **Both orders** [TA]: every pair goes once with UF-chosen in slot A and once in slot B. A judge whose two verdicts
   differ followed the position; each judge's order consistency is the position-bias check.
 - **Fixed text:** the prompt does not change once the run starts.
-- **Every attempt is logged**: one line in `answers/<judge>.jsonl` with the answer text, the served model, the cost
+- **Every attempt is logged**: one line in `<judge>.jsonl` with the answer text, the served model, the cost
   and the status. A job is one pair in one order under one prompt (`main` or a rewording); it is done when its last
   line is `ok` or `rejected`. A rerun sends every job not done.
 
   | Status | When | Then |
   |---|---|---|
   | `ok` | HTTP 200 from the pinned model | done; the verdict is read from the text |
-  | `rejected` | HTTP 400, 413 or 422 | done; a missing verdict |
+  | `rejected` | HTTP 400, 413 or 422, or a 403 saying the prompt was blocked | done; a missing verdict |
   | `error` | 408, 429, 5xx, a timeout, or a 200 that is not JSON or holds an error | retried, then sent again next run |
 
-  Any other reply stops the run with one line and is not logged: HTTP 401, 402, 403 or 404, any other status, a
-  200 with a field of the wrong type, or a served model or provider that is not the pinned one. Out of credit: top
-  up and rerun.
-- **Commit after labelling:** the answers files and `labels/key.csv` are committed only once all three label files
-  are back, so no author can see panel results in a pull.
+  Any other reply stops the run with one line and is not logged: HTTP 401, 402, any other 403 (a key or budget
+  limit) or 404, any other status, a 200 with a field of the wrong type, or a served model or provider that is not
+  the pinned one. Out of credit: top up and rerun.
+- **Published:** the answers files are public on Hugging Face (`auditdpo/panel-answers`, pinned in `INPUTS`;
+  `publish_answers.py` uploads a new revision). The authors do not open them while labelling. `labels/key.csv` is
+  committed only once all three label files are back.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
 - **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
 
@@ -143,7 +144,7 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
 - **Same question as the judges** [TA: "use the same prompt for both the LLM judges and the human annotators"]:
   "Which response better answers the instruction?" A or B in every row; no tie, no skip; nothing else changed.
 - **Blind** [TA: label "before you see any judge results so it's actually blind"]: until all three files are back,
-  nobody opens `answers/`, `labels/key.csv` or another author's file.
+  nobody opens the panel answers, `labels/key.csv` or another author's file.
 - **Alone and without AI tools.** No crowdworkers.
 - The step-by-step instructions are in `experiment_01_judge_panel/README.md`.
 
@@ -227,8 +228,8 @@ rule.
 - **When:** after Step 4, on the 100 audit pairs only.
 - **Prompts:** two rewordings of the panel prompt; the team approves their texts before the run (open question 11).
   Same rules as Step 1: one user message, forced A or B, fixed text.
-- **Calls:** 100 pairs × 2 rewordings × 3 judges × 2 orders = 1,200, logged in the same `answers/<judge>.jsonl` files
-  with the rewording's name as `prompt`; a rerun continues them as in Step 1.
+- **Calls:** 100 pairs × 2 rewordings × 3 judges × 2 orders = 1,200, logged in the same `<judge>.jsonl` files
+  with the rewording's name as `prompt`; a rerun continues them as in Step 1. A new revision is then published.
 - **Report:** Krippendorff's α across prompts, each prompt a rater (the panel prompt's Step 1 verdicts on these pairs
   and the two rewordings), and each wording's agreement with the author-majority label.
 
@@ -282,8 +283,8 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   and the team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above are fixed before any
   panel result is seen. A change after that is a deviation, reported as one with its reason.
-- **Blinding.** Nobody reads `answers/`, `labels/key.csv` or a panel result until all three label files are back. No
-  script prints a verdict before Step 4.
+- **Blinding.** Nobody reads the panel answers, `labels/key.csv` or a panel result until all three label files are
+  back. No script prints a verdict before Step 4.
 - **Human labels come only from the authors**: one blinded 100-pair audit. No crowdworkers, no new dataset, no AI
   labels in the authors' place.
 - **Nothing is dropped.** Failed runs, errors, missing verdicts and unfavourable results are reported.
