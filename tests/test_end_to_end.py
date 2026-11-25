@@ -28,7 +28,7 @@ def study(exp1, monkeypatch):
     exp1.append(make_pairs(KINDS))
 
 
-def test_experiment_1_end_to_end(study, monkeypatch, capsys):
+def test_experiment_1_end_to_end(study, monkeypatch, logs):
     no_credit = httpx.Response(402, text="Insufficient credits")
     fake_judges(monkeypatch, lambda judge, user: no_credit if judge == "llama" else None)
     with pytest.raises(SystemExit, match="HTTP 402"):
@@ -36,17 +36,17 @@ def test_experiment_1_end_to_end(study, monkeypatch, capsys):
     posts = fake_judges(monkeypatch)
     panel.main()
     assert all(len(panel.done_jobs(panel.read_answers(j))) == 70 * 2 for j in config.JUDGES) and posts
-    out = capsys.readouterr().out if reproduce.main() == 0 else ""
+    out = "\n".join(logs()) if reproduce.main() == 0 else ""
     assert "no audit yet" in out and "no results yet" in out
     audit.main()
-    capsys.readouterr()
-    assert reproduce.main() == 0 and capsys.readouterr().out.splitlines() == [
+    logs()
+    assert reproduce.main() == 0 and logs() == [
         "experiment 1: no results yet",
         *AUDIT_LINES,
     ]
     with pytest.raises(SystemExit, match="labels/ is not complete"):
         score.main()
-    assert not any(word in capsys.readouterr().out for word in CLASS_WORDS)  # nothing is shown before the labels
+    assert not any(word in "\n".join(logs()) for word in CLASS_WORDS)  # nothing is shown before the labels
     fill()
     score.main()
     assert sorted(p.name for p in config.RESULTS.iterdir()) == sorted(RESULT_FILES)
@@ -56,20 +56,20 @@ def test_experiment_1_end_to_end(study, monkeypatch, capsys):
     summary = json.loads((config.RESULTS / "audit.json").read_text())
     assert summary["precision"]["precision"]["k"] == summary["precision"]["precision"]["n"] == 6
     assert summary["pairs_by_part"] == {"F": 6, "A": 8}
-    capsys.readouterr()
+    logs()
     assert reproduce.main() == 0
-    assert capsys.readouterr().out.splitlines() == [
+    assert logs() == [
         *AUDIT_LINES,
         *(f"[same] experiment_01_judge_panel/results/{n}" for n in RESULT_FILES),
     ]
     with open(config.RESULTS / "flips.csv", "a", encoding="utf-8") as f:
         f.write("p9999,0\n")
-    assert reproduce.main() == 1 and "[differs] experiment_01_judge_panel/results/flips.csv" in capsys.readouterr().out
+    assert reproduce.main() == 1 and "[differs] experiment_01_judge_panel/results/flips.csv" in "\n".join(logs())
     sheet = config.LABELS / "rater2.csv"
     sheet.write_text(sheet.read_text(encoding="utf-8").replace("answer", "answers", 1), encoding="utf-8")
     key = pd.read_csv(config.LABELS / "key.csv", dtype=str)
     key.assign(part=key.part.replace({"F": "A", "A": "F"})).to_csv(config.LABELS / "key.csv", index=False)
-    out = capsys.readouterr().out if reproduce.main() == 1 else ""
+    out = "\n".join(logs()) if reproduce.main() == 1 else ""
     assert (
         "[differs] experiment_01_judge_panel/labels/rater2.csv" in out
         and "[same] experiment_01_judge_panel/labels/rater1.csv" in out

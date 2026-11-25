@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import logging
 import math
 from typing import Literal
 
@@ -11,8 +12,11 @@ from pydantic import BaseModel, Field, JsonValue
 from scipy.stats import spearmanr
 
 import audit_dpo.config
+import audit_dpo.log
 from audit_dpo import ultrafeedback
 from experiment_03_length_vs_hardness import config
+
+logger = logging.getLogger(__name__)
 
 OUT = config.RESULTS / "length_vs_hardness.json"
 ORDERINGS = {
@@ -184,8 +188,9 @@ def report() -> str:
 def main() -> None:
     """Compute the report and write it to results/."""
     OUT.write_text(report(), encoding="utf-8")
-    print(f"wrote {OUT.relative_to(audit_dpo.config.REPO_ROOT)}")
+    logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT))
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

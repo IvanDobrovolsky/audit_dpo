@@ -1,6 +1,7 @@
 """Download every pinned input into data/ (make data, no token), and publish files and tables under the team's org."""
 
 import io
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -9,7 +10,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from huggingface_hub import CommitOperationAdd, HfApi
 
-from . import config
+from . import config, log
+
+logger = logging.getLogger(__name__)
 
 
 def download(pin: config.Pin) -> Path:
@@ -44,8 +47,9 @@ def markdown_table(rows: pd.DataFrame) -> str:
 def main() -> None:
     """Download every input pinned in ``config.INPUTS``."""
     for name, pin in config.INPUTS.items():
-        print(f"[ok] {name}: {download(pin).relative_to(config.REPO_ROOT)}")
+        logger.info("[ok] %s: %s", name, download(pin).relative_to(config.REPO_ROOT))
 
 
 if __name__ == "__main__":
+    log.setup()
     main()

@@ -76,17 +76,17 @@ def test_the_audit_always_has_100_distinct_pairs(n_reversed):
     assert (key.pi[key.part == "F"] == 1).all() == (n_reversed <= config.N_FLIP_CHECK)
 
 
-def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1, monkeypatch, capsys):
+def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1, monkeypatch, logs):
     monkeypatch.setattr(config, "N_FLIP_CHECK", 4)
     monkeypatch.setattr(config, "N_AUDIT", 10)
     exp1.append(make_pairs())
     fake_judges(monkeypatch)
     panel.main()
-    capsys.readouterr()
+    logs()
     audit.main()
     files = {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS}
     assert len(set(files.values())) == 1
-    out, sheet = capsys.readouterr().out, files["rater1"].decode()
+    out, sheet = "\n".join(logs()), files["rater1"].decode()
     assert "10 pairs drawn from the complete panel run" in out
     assert not any(word in text for text in (out, sheet) for word in CLASS_WORDS)
     key = pd.read_csv(config.LABELS / "key.csv", dtype={"id": str})

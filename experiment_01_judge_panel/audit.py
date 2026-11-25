@@ -1,14 +1,18 @@
 """Draw the 100 audit pairs from the panel run into the three blank label files and the key, labels/key.csv."""
 
+import logging
 import secrets
 import sys
 
 import numpy as np
 import pandas as pd
 
+import audit_dpo.log
 from audit_dpo import sampling
 from audit_dpo.config import H50
 from experiment_01_judge_panel import active_ppi, config, panel, score
+
+logger = logging.getLogger(__name__)
 
 
 def draw_flip_check(h50: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -78,9 +82,10 @@ def main() -> None:
     for author in config.AUTHORS:
         (config.LABELS / f"{author}.csv").write_bytes(sheet.encode("utf-8"))
     key.to_csv(config.LABELS / "key.csv", index=False, lineterminator="\n")
-    print(f"audit: {len(key)} pairs drawn from the complete panel run")
-    print(f"audit: each author labels with make rater; nobody opens {config.LABELS / 'key.csv'} until all are back")
+    logger.info("%s pairs drawn from the complete panel run", len(key))
+    logger.info("each author labels with make rater; nobody opens %s until all are back", config.LABELS / "key.csv")
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

@@ -1,12 +1,16 @@
 """Recompute the audit draw and every file in results/ from the pinned answers and the label files, and compare them."""
 
 import io
+import logging
 import sys
 from pathlib import Path
 
 import pandas as pd
 
+import audit_dpo.log
 from experiment_01_judge_panel import audit, config, panel, score, wording
+
+logger = logging.getLogger(__name__)
 
 DRAWN = ["item_key", "part", "pi", "f", "tie"]  # the key's columns the draw fixes; its ids and A/B orders are random
 SHEET = ["id", "instruction", "response_A", "response_B"]  # a label file without its labels
@@ -39,20 +43,21 @@ def result_checks() -> dict[str, bool]:
 
 
 def main() -> int:
-    """Print [same] or [differs] for the audit and each results file; return 0 if all match or none is written yet."""
+    """Log [same] or [differs] for the audit and each results file; return 0 if all match or none is written yet."""
     checks = {}
     if (config.LABELS / "key.csv").exists():
         checks |= {f"labels/{name}": same for name, same in audit_checks().items()}
     else:
-        print("experiment 1: no audit yet")
+        logger.info("experiment 1: no audit yet")
     if (config.RESULTS / "q1.json").exists():
         checks |= {f"results/{name}": same for name, same in result_checks().items()}
     else:
-        print("experiment 1: no results yet")
+        logger.info("experiment 1: no results yet")
     for name, same in checks.items():
-        print(f"[{'same' if same else 'differs'}] experiment_01_judge_panel/{name}")
+        logger.info("[%s] experiment_01_judge_panel/%s", "same" if same else "differs", name)
     return int(not all(checks.values()))
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     sys.exit(main())

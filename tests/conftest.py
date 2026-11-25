@@ -1,10 +1,12 @@
-"""Shared test setup: no test can open a network connection, and data tests skip without the pinned downloads."""
+"""Shared test setup: no network, the repo's log lines captured, and data tests skipped without the pinned downloads."""
 
+import logging
 import socket
 
 import pyarrow.parquet as pq
 import pytest
 
+import audit_dpo.log
 import experiment_01_judge_panel.config
 import experiment_01_judge_panel.panel
 from audit_dpo import config, ultrafeedback
@@ -21,6 +23,20 @@ def no_network(monkeypatch):
     """Block socket.connect and socket.create_connection in every test."""
     monkeypatch.setattr(socket.socket, "connect", refuse_connection)
     monkeypatch.setattr(socket, "create_connection", refuse_connection)
+
+
+@pytest.fixture(autouse=True)
+def logs(caplog):
+    """Capture the repo's INFO log lines in every test; return a function giving the lines logged since its last call."""
+    for name in audit_dpo.log.OURS:
+        caplog.set_level(logging.INFO, logger=name)
+
+    def read():
+        lines = list(caplog.messages)
+        caplog.clear()
+        return lines
+
+    return read
 
 
 def pinned_data_present():

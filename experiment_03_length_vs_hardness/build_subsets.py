@@ -1,11 +1,15 @@
 """Build the training-subset table, stop unless it is the published one, and write its summary to results/."""
 
 import json
+import logging
 import sys
 
 import audit_dpo.config
+import audit_dpo.log
 from audit_dpo import ultrafeedback
 from experiment_03_length_vs_hardness import config, subsets
+
+logger = logging.getLogger(__name__)
 
 SUMMARY = config.RESULTS / "length_subsets.json"
 
@@ -42,8 +46,9 @@ def main() -> None:
     if audit_dpo.config.INPUTS["length_subsets"].path.read_bytes() != table.encode("utf-8"):
         sys.exit("build_subsets: the built table differs from the published one; publish it with publish_subsets")
     SUMMARY.write_text(summary, encoding="utf-8")
-    print(f"the built table is the published one; wrote {SUMMARY.relative_to(audit_dpo.config.REPO_ROOT)}")
+    logger.info("the built table is the published one; wrote %s", SUMMARY.relative_to(audit_dpo.config.REPO_ROOT))
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

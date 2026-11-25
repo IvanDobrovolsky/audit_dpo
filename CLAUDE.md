@@ -74,6 +74,8 @@ checks, review).
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`. Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
+- Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
+  `audit_dpo.log.setup()` at its entry point. Ruff bans `print`.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
   (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
   pydantic models; tables stay in pandas.

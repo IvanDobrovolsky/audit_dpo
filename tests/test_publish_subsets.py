@@ -7,13 +7,13 @@ TABLE = "prompt_id,in_easy50\np1,1\n"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
-def test_main_uploads_the_table_with_its_card_and_prints_the_revision_to_pin(monkeypatch, capsys):
+def test_main_uploads_the_table_with_its_card_and_prints_the_revision_to_pin(monkeypatch, logs):
     monkeypatch.setattr(build_subsets, "build", lambda: (TABLE, "{}\n"))
     sent = []
     monkeypatch.setattr(huggingface, "upload", lambda repo, files: sent.append((repo, files)) or COMMIT)
     publish_subsets.main()
     assert sent == [("length-subsets", {"README.md": publish_subsets.CARD, "length_subsets.csv": TABLE})]
-    out = capsys.readouterr().out
+    out = "\n".join(logs())
     assert f"published {config.HF_ORG}/length-subsets at commit {COMMIT}" in out
     assert f'set revision="{COMMIT}" in INPUTS["length_subsets"]' in out
     assert config.INPUTS["length_subsets"].repo == f"{config.HF_ORG}/{publish_subsets.REPO}"

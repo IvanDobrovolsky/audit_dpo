@@ -38,13 +38,13 @@ def test_refuses_without_two_rewordings_and_waits_for_every_label(posts, monkeyp
     assert posts == []
 
 
-def test_sends_logs_and_scores_the_rewordings_and_a_rerun_sends_nothing(posts, capsys):
+def test_sends_logs_and_scores_the_rewordings_and_a_rerun_sends_nothing(posts, logs):
     fill()
     wording.main()
     assert len(posts) == len({json.dumps(p) for p in posts}) == 10 * 2 * 2 * 3
     reworded = panel.read_answers("claude").query("prompt != 'main'")
     assert reworded.prompt.value_counts().to_dict() == {"plain": 20, "slot": 20}
-    assert "claude: 40 of 40 jobs done" in capsys.readouterr().out
+    assert "claude: 40 of 40 jobs done" in "\n".join(logs())
     report = json.loads((config.RESULTS / "wording.json").read_text())
     assert report["prompts"] == ["main", "plain", "slot"] and report["pairs"] == 10
     alpha = report["alpha_across_prompts"]

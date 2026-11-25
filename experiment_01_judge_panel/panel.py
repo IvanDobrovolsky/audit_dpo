@@ -2,6 +2,7 @@
 
 import itertools
 import json
+import logging
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -9,8 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import pyarrow as pa
 
+import audit_dpo.log
 from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import config, openrouter
+
+logger = logging.getLogger(__name__)
 
 JOB = ["item_key", "order", "prompt"]  # one job: a pair (its prompt_id), an answer order and a prompt name
 FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one answer: a job and one call attempt
@@ -80,7 +84,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
     def run(judge: str) -> None:
         done = done_jobs(read_answers(judge))
         todo = [job for job in jobs if job not in done]
-        print(f"{judge}: sending {len(todo):,} jobs", flush=True)
+        logger.info("%s: sending %s jobs", judge, f"{len(todo):,}")
         with ThreadPoolExecutor(config.WORKERS) as pool:
             for batch in itertools.batched(todo, 1000):
                 list(pool.map(lambda job: ask(judge, job), batch))
@@ -89,21 +93,24 @@ def send(jobs: list[Job], texts: Texts) -> None:
         list(pool.map(run, config.JUDGES))
 
 
-def print_status(jobs: list[Job]) -> None:
-    """Print, per judge, how many of the jobs are done and what its answers file has cost so far."""
+def log_status(jobs: list[Job]) -> None:
+    """Log, per judge, how many of the jobs are done and what its answers file has cost so far."""
     for judge in config.JUDGES:
         answers = read_answers(judge)
         n_done = len(done_jobs(answers) & set(jobs))
-        print(f"{judge}: {n_done:,} of {len(jobs):,} jobs done, ${answers.cost_usd.sum():.2f} spent")
+        logger.info(
+            "%s: %s of %s jobs done, $%.2f spent", judge, f"{n_done:,}", f"{len(jobs):,}", answers.cost_usd.sum()
+        )
 
 
 def main() -> None:
-    """Load the H50 and E20 pairs, make one job per pair and order, send the jobs not done, and print the status."""
+    """Load the H50 and E20 pairs, make one job per pair and order, send the jobs not done, and log the status."""
     pairs = panel_pairs()
     jobs = [(key, order, "main") for key in pairs.item_key for order in config.ORDERS]
     send(jobs, texts_of(pairs))
-    print_status(jobs)
+    log_status(jobs)
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

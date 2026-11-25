@@ -1,10 +1,15 @@
-"""Publish every panel answer as one table on Hugging Face (token in /etc/secrets/hf) and print the revision to pin."""
+"""Publish every panel answer as one table on Hugging Face (token in /etc/secrets/hf) and log the revision to pin."""
+
+import logging
 
 import pandas as pd
 
 import audit_dpo.config
+import audit_dpo.log
 from audit_dpo import huggingface
 from experiment_01_judge_panel import config, openrouter, panel
+
+logger = logging.getLogger(__name__)
 
 REPO = "panel"
 CARD = """---
@@ -49,14 +54,15 @@ def summary(answers: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    """Upload the table and its card in one commit, and print the commit to pin."""
+    """Upload the table and its card in one commit, and log the commit to pin."""
     answers = table()
     card = CARD.format(table=huggingface.markdown_table(summary(answers)))
     commit = huggingface.upload(REPO, {"README.md": card, "panel.parquet": huggingface.parquet(answers, panel.TABLE)})
-    print(f"published {audit_dpo.config.HF_ORG}/{REPO} at commit {commit}")
-    print(f'set revision="{commit}" in INPUTS["panel"] in audit_dpo/config.py and run make data; the logs in')
-    print(f"{config.NEW_ANSWERS} are then in the table and can be deleted")
+    logger.info("published %s/%s at commit %s", audit_dpo.config.HF_ORG, REPO, commit)
+    logger.info('set revision="%s" in INPUTS["panel"] in audit_dpo/config.py and run make data', commit)
+    logger.info("the logs in %s are then in the table and can be deleted", config.NEW_ANSWERS)
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

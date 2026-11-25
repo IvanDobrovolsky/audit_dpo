@@ -2,6 +2,7 @@
 
 import http.server
 import json
+import logging
 import threading
 import time
 import urllib.request
@@ -10,7 +11,10 @@ from pathlib import Path
 
 import pandas as pd
 
+import audit_dpo.log
 from experiment_01_judge_panel import config
+
+logger = logging.getLogger(__name__)
 
 PAGE = Path(__file__).with_name("rater.html")
 PORT = 8329
@@ -68,10 +72,10 @@ def serve(sheet: pd.DataFrame) -> None:
             f"rater: port {PORT} is used by another program ({e.strerror}); stop it and run again"
         ) from None
     with server:
-        print(f"labelling page at http://127.0.0.1:{PORT} ({len(sheet)} pairs); Ctrl-C to stop")
+        logger.info("labelling page at http://127.0.0.1:%s (%s pairs); Ctrl-C to stop", PORT, len(sheet))
         webbrowser.open(f"http://127.0.0.1:{PORT}")
         server.serve_forever()
-    print("rater: stopped; a newer labelling page took over the port")
+    logger.info("stopped; a newer labelling page took over the port")
 
 
 def main() -> None:
@@ -81,4 +85,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

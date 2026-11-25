@@ -117,7 +117,7 @@ def test_every_prompt_has_each_placeholder_once_and_no_stray_whitespace(name):
     assert text == text.strip() and "\r" not in text
 
 
-def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, capsys):
+def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, logs):
     exp1.append(make_pairs())
     posts = fake_judges(monkeypatch)
     panel.main()
@@ -129,21 +129,21 @@ def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, 
         assert logged[0]["model"] == config.JUDGES[judge].served_models[0] and logged[0]["cost_usd"] == 0.25
     by_message = pd.Series([p["model"] for p in posts]).groupby([p["messages"][0]["content"] for p in posts]).nunique()
     assert len(by_message) == N_JOBS and (by_message == 3).all()  # every judge sees the same message
-    assert "claude: 56 of 56 jobs done, $14.00 spent" in capsys.readouterr().out
+    assert "claude: 56 of 56 jobs done, $14.00 spent" in "\n".join(logs())
     first = (config.NEW_ANSWERS / "claude.jsonl").read_text(encoding="utf-8").splitlines()[0]
     names = ["item_key", "order", "prompt", "status", "text", "model", "cost_usd", "error", "t_utc"]
     assert list(json.loads(first)) == names and first.startswith('{"item_key": "p')
     panel.main()
-    assert len(posts) == N_JOBS * 3 and "sending 0 jobs" in capsys.readouterr().out
+    assert len(posts) == N_JOBS * 3 and "sending 0 jobs" in "\n".join(logs())
 
 
-def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, capsys):
+def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, logs):
     exp1.append(make_pairs())
     busy = httpx.Response(503, text="busy")
     posts = fake_judges(monkeypatch, lambda judge, user: busy if judge == "claude" else None)
     panel.main()
     assert [x["status"] for x in lines("claude")] == ["error"] * 4 * N_JOBS and len(posts) == N_JOBS * 6
-    assert "claude: 0 of 56 jobs done" in capsys.readouterr().out
+    assert "claude: 0 of 56 jobs done" in "\n".join(logs())
     posts = fake_judges(monkeypatch)
     panel.main()
     assert len(posts) == N_JOBS and {p["model"] for p in posts} == {config.JUDGES["claude"].model}

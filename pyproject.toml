@@ -37,7 +37,7 @@ line-length = 120
 extend-exclude = ["data", "runs"]
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251", "C901", "PLR0912", "PLR0915"]
+select = ["E", "W", "F", "I", "N", "D", "B", "UP", "SIM", "TID251", "C901", "PLR0912", "PLR0915", "T20", "G", "LOG"]
 ignore = [
     "E501",  # ruff format sets line length; long strings and URLs may exceed it
     "D107",  # __init__ arguments are documented in the class docstring

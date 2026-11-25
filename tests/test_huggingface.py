@@ -88,7 +88,7 @@ def test_upload_without_a_token_file_stops_before_any_call(hub, monkeypatch, tmp
     assert hub.calls == [] and hub.tokens == []
 
 
-def test_main_downloads_every_pin(tmp_path, monkeypatch, capsys):
+def test_main_downloads_every_pin(tmp_path, monkeypatch, logs):
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(
         config, "INPUTS", {name: config.Pin(repo="org/ds", revision=REV, file=f"{name}.csv") for name in "ab"}
@@ -96,7 +96,7 @@ def test_main_downloads_every_pin(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(huggingface, "download", lambda pin: pin.path)
     huggingface.main()
     lines = [f"[ok] {n}: data/hf/datasets/org/ds/{REV}/{n}.csv" for n in "ab"]
-    assert capsys.readouterr().out.splitlines() == lines
+    assert logs() == lines
 
 
 def test_a_pin_names_a_commit_not_a_branch():

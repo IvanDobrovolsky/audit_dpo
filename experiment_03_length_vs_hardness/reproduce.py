@@ -1,16 +1,20 @@
 """Recompute Experiment 3's results and training table, and compare them byte for byte with results/ and data/."""
 
+import logging
 import sys
 from pathlib import Path
 
 import audit_dpo.config
+import audit_dpo.log
 from experiment_03_length_vs_hardness import build_subsets, length_vs_hardness
+
+logger = logging.getLogger(__name__)
 
 
 def compare(path: Path, text: str) -> bool:
     """Print [same] or [differs] for a file, and return whether it holds exactly ``text``."""
     same = path.read_bytes() == text.encode("utf-8")
-    print(f"[{'same' if same else 'differs'}] {path.relative_to(audit_dpo.config.REPO_ROOT)}")
+    logger.info("[%s] %s", "same" if same else "differs", path.relative_to(audit_dpo.config.REPO_ROOT))
     return same
 
 
@@ -26,4 +30,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

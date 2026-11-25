@@ -1,6 +1,7 @@
 """Score the panel run and the author audit into results/: Q1, the flip list, agreement, precision and PPI estimates."""
 
 import json
+import logging
 import math
 import sys
 from itertools import combinations
@@ -10,8 +11,11 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from pydantic import JsonValue
 
+import audit_dpo.log
 from audit_dpo.config import E20, H50
 from experiment_01_judge_panel import active_ppi, config, openrouter, panel, reliability
+
+logger = logging.getLogger(__name__)
 
 C, R, X = "C", "R", "X"
 PREFERENCES = (C, R)
@@ -360,16 +364,23 @@ def fmt(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
-def print_summary(s: dict[str, JsonValue]) -> None:
-    """Print the audit's headline numbers: author agreement, the TA's precision and the PPI estimates."""
+def log_summary(s: dict[str, JsonValue]) -> None:
+    """Log the audit's headline numbers: author agreement, the TA's precision and the PPI estimates."""
     a = s["agreement"]["authors"]
     stats = {"Fleiss kappa": "fleiss_kappa", "alpha": "krippendorff_alpha", "AC1": "gwet_ac1"}
-    print("score: authors " + ", ".join(f"{name} {fmt(a[k]['value'])}" for name, k in stats.items()))
+    logger.info("authors %s", ", ".join(f"{name} {fmt(a[k]['value'])}" for name, k in stats.items()))
     p = s["precision"]["precision"]
-    print(f"  TA's precision (Part F, majority R): {p['k']}/{p['n']}, {fmt(p['p'])} [{fmt(p['lo'])}, {fmt(p['hi'])}]")
+    logger.info(
+        "TA's precision (Part F, majority R): %s/%s, %s [%s, %s]",
+        p["k"],
+        p["n"],
+        fmt(p["p"]),
+        fmt(p["lo"]),
+        fmt(p["hi"]),
+    )
     for name, r in s["estimates"].items():
         e = {k: f"{fmt(r[k]['theta'])} [{fmt(r[k]['lo'])}, {fmt(r[k]['hi'])}]" for k in ("l_0", "l_1", "l_star")}
-        print(f"  {name}: l=0 {e['l_0']}; l=1 {e['l_1']}; l*={fmt(r['l_star']['coef'])} {e['l_star']}")
+        logger.info("%s: l=0 %s; l=1 %s; l*=%s %s", name, e["l_0"], e["l_1"], fmt(r["l_star"]["coef"]), e["l_star"])
 
 
 def main() -> None:
@@ -378,9 +389,10 @@ def main() -> None:
     config.RESULTS.mkdir(exist_ok=True)
     for name, text in files.items():
         (config.RESULTS / name).write_bytes(text.encode("utf-8"))
-    print_summary(json.loads(files["audit.json"]))
-    print(f"score: results in {config.RESULTS}")
+    log_summary(json.loads(files["audit.json"]))
+    logger.info("results in %s", config.RESULTS)
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()

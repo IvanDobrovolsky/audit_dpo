@@ -1,11 +1,15 @@
 """Wording check (PAID): send the audit pairs under the two rewordings, then score each prompt against the authors."""
 
+import logging
 import sys
 
 import numpy as np
 import pandas as pd
 
+import audit_dpo.log
 from experiment_01_judge_panel import config, panel, reliability, score
+
+logger = logging.getLogger(__name__)
 
 
 def audit_items(key: pd.DataFrame) -> pd.DataFrame:
@@ -64,17 +68,18 @@ def result_files() -> dict[str, str]:
 
 
 def main() -> None:
-    """Send every rewording job not done for the audit pairs, print the status, and write results/wording.json."""
+    """Send every rewording job not done for the audit pairs, log the status, and write results/wording.json."""
     if len(config.REWORDINGS) < 2:
         sys.exit("wording: config.REWORDINGS needs the two rewordings the team approved")
     items = audit_items(score.labelled_key())
     jobs = [(key, order, prompt) for key in items.item_key for prompt in config.REWORDINGS for order in config.ORDERS]
     panel.send(jobs, panel.texts_of(items))
-    panel.print_status(jobs)
+    panel.log_status(jobs)
     config.RESULTS.mkdir(exist_ok=True)
     (config.RESULTS / "wording.json").write_bytes(result_files()["wording.json"].encode("utf-8"))
-    print(f"wording: report in {config.RESULTS / 'wording.json'}")
+    logger.info("report in %s", config.RESULTS / "wording.json")
 
 
 if __name__ == "__main__":
+    audit_dpo.log.setup()
     main()
