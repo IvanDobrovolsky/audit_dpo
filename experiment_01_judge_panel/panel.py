@@ -12,7 +12,7 @@ from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import config, openrouter
 
 JOB = ["item_key", "order", "prompt"]  # one job: a pair (its prompt_id), an answer order and a prompt name
-FIELDS = [*JOB, "status", "text", "model", "cost_usd", "error", "t_utc"]  # one line of answers/<judge>.jsonl
+FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one line of answers/<judge>.jsonl
 Job = tuple[str, str, str]
 Texts = dict[str, tuple[str, str, str]]  # item_key -> (instruction, UF-chosen, UF-rejected)
 
@@ -62,9 +62,9 @@ def send(jobs: list[Job], texts: Texts) -> None:
 
     def ask(task: tuple[str, Job]) -> None:
         judge, job = task
-        for fields in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
+        for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
             with lock, open(config.ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps(dict(zip(JOB, job, strict=True)) | fields) + "\n")
+                f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
 
     with ThreadPoolExecutor(config.WORKERS) as pool:
         for batch in itertools.batched(todo, 1000):  # a stop cancels the rest of its batch and every later one

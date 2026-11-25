@@ -4,6 +4,7 @@ import json
 import socket
 
 import httpx
+import pydantic
 import pytest
 
 from experiment_01_judge_panel import config, openrouter
@@ -84,35 +85,53 @@ def test_the_verdict_rule_is_strict(text, letter):
 def test_each_reply_becomes_one_line(reply, status):
     http, sent = mock(reply)
     line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
-    assert line["status"] == status and list(line) == ["status", "text", "model", "cost_usd", "error", "t_utc"]
+    assert line.status == status
+    assert list(line.model_dump()) == ["status", "text", "model", "cost_usd", "error", "t_utc"]
     assert sent == [openrouter.request_body(CLAUDE, "u")]
     if status == "ok":
-        assert line["model"] == CLAUDE.served_models[1] and line["cost_usd"] == 0.0001 and line["error"] is None
+        assert line.model == CLAUDE.served_models[1] and line.cost_usd == 0.0001 and line.error is None
     else:
-        assert line["text"] is None and line["cost_usd"] == 0 and line["error"]
+        assert line.text is None and line.cost_usd == 0 and line.error
+
+
+def malformed(**fields):
+    """Return an HTTP 200 reply from Claude's pinned model and endpoint with some fields of the wrong type."""
+    body = {"model": CLAUDE.served_models[1], "provider": CLAUDE.served_provider, "choices": []}
+    return httpx.Response(200, json=body | fields)
 
 
 @pytest.mark.parametrize(
     "reply",
     [answer(provider="Anthropic"), answer(model="anthropic/claude-other"), httpx.Response(200, json={"error": 1})]
-    + [httpx.Response(s, text="no credit") for s in (401, 402, 403, 404)],
+    + [httpx.Response(s, text="no credit") for s in (401, 402, 403, 404)]
+    + [malformed(choices={}), malformed(usage=None), malformed(model=5), malformed(choices=[{"finish_reason": 1}])],
 )
-def test_a_bad_key_no_credit_or_an_unpinned_model_stops_the_run(reply):
+def test_a_bad_key_no_credit_a_malformed_reply_or_an_unpinned_model_stops_the_run(reply):
     http, _ = mock(reply)
     with pytest.raises(SystemExit, match="stopped: anthropic/claude-haiku-5.5 replied HTTP"):
         openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"samplng": {}}, {"served_models": "anthropic/claude-haiku-5"}, {"max_price": {"prompt": 0.1}}]
+    + [{"sampling": {"temperature": "0"}}, {"max_tokens": "16"}],
+)
+def test_a_judge_with_a_misspelled_or_mistyped_setting_is_refused(change):
+    with pytest.raises(pydantic.ValidationError):
+        config.Judge(**CLAUDE.model_dump() | change)
 
 
 def test_an_error_is_retried_after_2_8_and_32_seconds_then_left(monkeypatch):
     waits = []
     monkeypatch.setattr(openrouter.time, "sleep", waits.append)
     http, sent = mock(httpx.Response(429), httpx.ReadTimeout("slow"), answer("B"))
-    assert [x["status"] for x in openrouter.attempts(http, CLAUDE, "u")] == ["error", "error", "ok"]
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["error", "error", "ok"]
     assert waits == [0, 2, 8] and len(sent) == 3
     http, sent = mock(*[httpx.Response(503)] * 5)
-    assert [x["status"] for x in openrouter.attempts(http, CLAUDE, "u")] == ["error"] * 4 and len(sent) == 4
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["error"] * 4 and len(sent) == 4
     http, sent = mock(httpx.Response(400))
-    assert [x["status"] for x in openrouter.attempts(http, CLAUDE, "u")] == ["rejected"] and len(sent) == 1
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["rejected"] and len(sent) == 1
 
 
 def test_the_client_sends_the_key_from_the_environment_or_the_secrets_file(monkeypatch, tmp_path):

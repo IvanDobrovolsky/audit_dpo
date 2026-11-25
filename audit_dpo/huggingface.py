@@ -8,14 +8,11 @@ from huggingface_hub import CommitOperationAdd, HfApi
 from . import config
 
 
-def download(pin: Mapping[str, str]) -> Path:
-    """Download a pinned dataset file into ``config.pin_dir(pin)`` unless it is already there; return its path."""
-    path = config.pin_dir(pin) / pin["file"]
-    if not path.exists():
-        HfApi().hf_hub_download(
-            pin["repo"], pin["file"], repo_type="dataset", revision=pin["revision"], local_dir=config.pin_dir(pin)
-        )
-    return path
+def download(pin: config.Pin) -> Path:
+    """Download a pinned dataset file into ``pin.folder`` unless it is already there; return its path."""
+    if not pin.path.exists():
+        HfApi().hf_hub_download(pin.repo, pin.file, repo_type="dataset", revision=pin.revision, local_dir=pin.folder)
+    return pin.path
 
 
 def upload(repo: str, files: Mapping[str, str]) -> str:

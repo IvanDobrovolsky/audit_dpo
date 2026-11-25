@@ -9,6 +9,7 @@ dependencies = [
     "numpy",
     "pandas",
     "pyarrow",
+    "pydantic>=2.13.5",
     "scipy",
 ]
 

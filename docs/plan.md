@@ -76,7 +76,8 @@ The prompt (`config.PROMPT`), sent as the only message:
 {{RESPONSE_B}}
 </response_B>
 
-Which response better answers the instruction? Answer with the single letter A or B.
+Which response better answers the instruction? You must pick one, even if both are flawed.
+Reply with only the letter A or B.
 ```
 
 Rules:
@@ -88,7 +89,9 @@ Rules:
   others). Llama runs at fp8, because no 16-bit endpoint is left at the PAP's price.
 - **Rubric-free** [PAP §3.3]: the prompt "simply asks which response better answers the user prompt x". One user
   message, no system message, no criteria; no scores, model names, ids or dataset names.
-- **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. `openrouter.verdict_from_text` reads the
+- **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. The "must pick one" line was added after a
+  test on 50 middle-ranked pairs (not H50 or E20) in both orders: without it Gemini answered A or B 94 times in 100,
+  with it 100 in 100, as did Claude and Llama. `openrouter.verdict_from_text` reads the
   verdict: A or B when the stripped answer is exactly A, B, A. or B.; anything else is a missing verdict.
 - **Both orders** [TA]: every pair goes once with UF-chosen in slot A and once in slot B. A judge whose two verdicts
   differ followed the position; each judge's order consistency is the position-bias check.
@@ -103,8 +106,9 @@ Rules:
   | `rejected` | HTTP 400, 413 or 422 | done; a missing verdict |
   | `error` | 408, 429, 5xx, a timeout, or a 200 that is not JSON or holds an error | retried, then sent again next run |
 
-  Any other reply stops the run with one line and is not logged: HTTP 401, 402, 403 or 404, any other status, or a
-  served model or provider that is not the pinned one. Out of credit: top up and rerun.
+  Any other reply stops the run with one line and is not logged: HTTP 401, 402, 403 or 404, any other status, a
+  200 with a field of the wrong type, or a served model or provider that is not the pinned one. Out of credit: top
+  up and rerun.
 - **Commit after labelling:** the answers files and `labels/key.csv` are committed only once all three label files
   are back, so no author can see panel results in a pull.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.

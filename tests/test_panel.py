@@ -130,6 +130,9 @@ def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, 
     by_message = pd.Series([p["model"] for p in posts]).groupby([p["messages"][0]["content"] for p in posts]).nunique()
     assert len(by_message) == N_JOBS and (by_message == 3).all()  # every judge sees the same message
     assert "claude: 56 of 56 jobs done, $14.00 spent" in capsys.readouterr().out
+    first = (config.ANSWERS / "claude.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    names = ["item_key", "order", "prompt", "status", "text", "model", "cost_usd", "error", "t_utc"]
+    assert list(json.loads(first)) == names and first.startswith('{"item_key": "p')
     panel.main()
     assert len(posts) == N_JOBS * 3 and "sending 0 jobs" in capsys.readouterr().out
 

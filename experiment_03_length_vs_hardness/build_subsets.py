@@ -39,7 +39,7 @@ def build() -> tuple[str, str]:
 def main() -> None:
     """Build the table and its summary, compare the table with the published one, and write the summary."""
     table, summary = build()
-    if audit_dpo.config.input_path("length_subsets").read_bytes() != table.encode("utf-8"):
+    if audit_dpo.config.INPUTS["length_subsets"].path.read_bytes() != table.encode("utf-8"):
         sys.exit("build_subsets: the built table differs from the published one; publish it with publish_subsets")
     SUMMARY.write_text(summary, encoding="utf-8")
     print(f"the built table is the published one; wrote {SUMMARY.relative_to(audit_dpo.config.REPO_ROOT)}")

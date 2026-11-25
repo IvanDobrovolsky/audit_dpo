@@ -18,9 +18,9 @@ in https://github.com/IvanDobrovolsky/audit_dpo.
 def main() -> None:
     """Build the table, upload it with its card in one commit, and print the commit to pin."""
     table, _ = build_subsets.build()
-    commit = huggingface.upload(REPO, {"README.md": CARD, config.INPUTS["length_subsets"]["file"]: table})
+    commit = huggingface.upload(REPO, {"README.md": CARD, config.INPUTS["length_subsets"].file: table})
     print(f"published {config.HF_ORG}/{REPO} at commit {commit}")
-    print(f'set INPUTS["length_subsets"]["revision"] = "{commit}" in audit_dpo/config.py, then run make data')
+    print(f'set revision="{commit}" in INPUTS["length_subsets"] in audit_dpo/config.py, then run make data')
 
 
 if __name__ == "__main__":

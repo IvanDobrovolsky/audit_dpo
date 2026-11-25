@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 import pytest
-from conftest import needs_data
+from conftest import REV, needs_data
 
 from audit_dpo import config, ultrafeedback
 
@@ -12,12 +12,12 @@ SOURCES = ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultr
 
 
 def fake_pins(monkeypatch, tmp_path, files):
-    """Pin each ``{name: file}`` at repo r, revision v under tmp_path; return the folder they go in."""
+    """Pin each ``{name: file}`` at repo r, revision REV under tmp_path; return the folder they go in."""
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(
-        config, "INPUTS", {name: {"repo": "r", "revision": "v", "file": f} for name, f in files.items()}
+        config, "INPUTS", {name: config.Pin(repo="r", revision=REV, file=f) for name, f in files.items()}
     )
-    folder = tmp_path / "data/hf/datasets/r/v"
+    folder = tmp_path / "data/hf/datasets/r" / REV
     folder.mkdir(parents=True)
     return folder
 
@@ -120,9 +120,9 @@ def test_regime_of_every_source():
 def test_real_pins_are_the_six_raw_files_at_one_revision():
     pins = {name: pin for name, pin in config.INPUTS.items() if name.startswith("uf_raw_")}
     assert list(ultrafeedback.raw_paths()) == SOURCES
-    assert {pin["repo"] for pin in pins.values()} == {"openbmb/UltraFeedback"}
-    assert len({pin["revision"] for pin in pins.values()}) == 1
-    assert {pin["file"] for pin in pins.values()} == {f"{s}.jsonl" for s in SOURCES}
+    assert {pin.repo for pin in pins.values()} == {"openbmb/UltraFeedback"}
+    assert len({pin.revision for pin in pins.values()}) == 1
+    assert {pin.file for pin in pins.values()} == {f"{s}.jsonl" for s in SOURCES}
 
 
 @needs_data

@@ -8,8 +8,9 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
+from pydantic import JsonValue
 
-from audit_dpo.config import E20, H50, JSON
+from audit_dpo.config import E20, H50
 from experiment_01_judge_panel import active_ppi, config, openrouter, panel, reliability
 
 C, R, X = "C", "R", "X"
@@ -21,7 +22,7 @@ ITEM_COLUMNS = ["item_key", "slice", "rank", "tie", "lc", "lr"]
 TIE_SUBSETS = {"all": (0, 1), "nontie": (0,), "ties": (1,)}
 
 
-def rounded(obj: JSON) -> JSON:
+def rounded(obj: JsonValue) -> JsonValue:
     """Return a results value with every float rounded to 6 decimals, so reruns match on any machine."""
     if isinstance(obj, float):
         return round(obj, 6)
@@ -30,7 +31,7 @@ def rounded(obj: JSON) -> JSON:
     return [rounded(v) for v in obj] if isinstance(obj, list) else obj
 
 
-def json_text(obj: JSON) -> str:
+def json_text(obj: JsonValue) -> str:
     """Return a results value as indented JSON with a final newline."""
     return json.dumps(rounded(obj), indent=1, ensure_ascii=False) + "\n"
 
@@ -103,10 +104,10 @@ def judge_verdicts(pairs: pd.DataFrame, judge: str) -> np.ndarray:
     return pairs[[f"v_{judge}_{o}" for o in config.ORDERS]].to_numpy()
 
 
-def class_shares(p: pd.DataFrame) -> dict[str, JSON]:
+def class_shares(p: pd.DataFrame) -> dict[str, JsonValue]:
     """Return each class's count and Wilson share, and bounds on the Reversed share over the Missing pairs."""
     n = len(p)
-    out: dict[str, JSON] = {"pairs": n, **{cls: share(p.cls == cls) for cls in CLASSES}}
+    out: dict[str, JsonValue] = {"pairs": n, **{cls: share(p.cls == cls) for cls in CLASSES}}
     out["Contested or Missing"] = share(p.cls.isin(["Contested", "Missing"]))
     # A Missing pair none of whose valid verdicts is C could still be Reversed.
     could = int(((p.cls == "Missing") & (p[VERDICT_COLUMNS] != C).all(axis=1)).sum())
@@ -116,16 +117,16 @@ def class_shares(p: pd.DataFrame) -> dict[str, JSON]:
     return out
 
 
-def reversal_difference(a: dict[str, JSON], b: dict[str, JSON]) -> dict[str, JSON]:
+def reversal_difference(a: dict[str, JsonValue], b: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Return the Reversed share of ``a`` minus ``b`` with Newcombe's 95% interval and bounds over Missing pairs."""
-    d: dict[str, JSON] = newcombe_difference(*(x["Reversed"][q] for x in (a, b) for q in ("k", "n")))
+    d: dict[str, JsonValue] = newcombe_difference(*(x["Reversed"][q] for x in (a, b) for q in ("k", "n")))
     if d["diff"] is not None:
         ba, bb = a["reversed_bounds"], b["reversed_bounds"]
         d["bounds_for_missing"] = {"lower": ba["lower"] - bb["upper"], "upper": ba["upper"] - bb["lower"]}
     return d
 
 
-def q1_table(pairs: pd.DataFrame) -> dict[str, JSON]:
+def q1_table(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the class shares per slice over all pairs, non-tie pairs and ties, and H50 minus E20 reversals."""
     slices = {
         s: {name: class_shares(pairs[(pairs.slice == s) & pairs.tie.isin(t)]) for name, t in TIE_SUBSETS.items()}
@@ -135,10 +136,10 @@ def q1_table(pairs: pd.DataFrame) -> dict[str, JSON]:
     return {"slices": slices, f"reversed_{H50}_minus_{E20}": diff}
 
 
-def judge_agreement(pairs: pd.DataFrame) -> dict[str, JSON]:
+def judge_agreement(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return each judge's order consistency and slot-A share, pairwise agreement, and kappa, alpha and AC1."""
     v = {j: judge_verdicts(pairs, j) for j in config.JUDGES}
-    per_judge: dict[str, JSON] = {}
+    per_judge: dict[str, dict[str, reliability.Stat]] = {}
     for j, (o1, o2) in ((j, x.T) for j, x in v.items()):
         # Slot A holds the UF-chosen answer in o1 and the UF-rejected answer in o2.
         slot_a, valid = np.concatenate([o1 == C, o2 == R]), np.concatenate([o1 != X, o2 != X])
@@ -154,9 +155,9 @@ def judge_agreement(pairs: pd.DataFrame) -> dict[str, JSON]:
     }
 
 
-def length_baseline(pairs: pd.DataFrame) -> dict[str, JSON]:
+def length_baseline(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return, on pairs of unequal length, how often each class and each judge sides with the longer answer."""
-    out: dict[str, JSON] = {}
+    out: dict[str, JsonValue] = {}
     for name in ("all", "nontie"):
         p = pairs[pairs.tie.isin(TIE_SUBSETS[name]) & (pairs.lc != pairs.lr)]
         rej_longer, rev, conf = (p.lr > p.lc).to_numpy(), (p.cls == "Reversed").to_numpy(), p.cls == "Confirmed"
@@ -222,7 +223,7 @@ def order_consistent_verdicts(table: pd.DataFrame, judge: str) -> np.ndarray:
     return np.where((o1 == o2) & np.isin(o1, PREFERENCES), o1, X)
 
 
-def agreement_groups(table: pd.DataFrame) -> dict[str, JSON]:
+def agreement_groups(table: pd.DataFrame) -> dict[str, JsonValue]:
     """Return kappa, alpha and AC1 with bootstrap intervals among the authors, with the judges and with the six runs."""
     a = table[list(config.AUTHORS)].to_numpy()
     judges = np.stack([order_consistent_verdicts(table, j) for j in config.JUDGES], axis=1)
@@ -247,7 +248,7 @@ def agreement_groups(table: pd.DataFrame) -> dict[str, JSON]:
     return out
 
 
-def judge_comparison(table: pd.DataFrame) -> dict[str, JSON]:
+def judge_comparison(table: pd.DataFrame) -> dict[str, dict[str, reliability.Stat]]:
     """Return raw agreement and Cohen's kappa of the author majority with each judge's order-consistent verdict."""
     out = {}
     for j in config.JUDGES:
@@ -262,7 +263,7 @@ def longer_rule_agreement(t: pd.DataFrame) -> reliability.Stat:
     return share(u.majority.to_numpy() == np.where(u.lr > u.lc, R, C))
 
 
-def flip_check_precision(table: pd.DataFrame) -> dict[str, JSON]:
+def flip_check_precision(table: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the TA's precision: the share of Part F whose author majority prefers UF-rejected, with its baselines."""
     pf = table[table.part == "F"]
     p = share(pf.majority == R)
@@ -275,7 +276,7 @@ def flip_check_precision(table: pd.DataFrame) -> dict[str, JSON]:
     }
 
 
-def agreement_by_part(table: pd.DataFrame) -> dict[str, JSON]:
+def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
     """Return, for Parts F and A, the author majority's agreement with the panel and with picking the longer one."""
     out = {}
     for part in ("F", "A"):
@@ -293,7 +294,7 @@ def agreement_by_part(table: pd.DataFrame) -> dict[str, JSON]:
     return out
 
 
-def h50_estimates(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JSON]:
+def h50_estimates(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the active PPI estimates of the share of H50, and of its non-tie pairs, whose majority is R."""
     h50 = pairs[pairs.slice == H50]
     f_h50, h50_tie = h50.f.to_numpy(np.float64), h50.tie.astype(bool).to_numpy()
@@ -305,7 +306,7 @@ def h50_estimates(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JSON]:
     }
 
 
-def audit_summary(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JSON]:
+def audit_summary(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the audit's summary: agreement, the majority against each judge, precision, per part, and estimates."""
     return {
         "coding": f"{CODING}; unit = one audit pair",
@@ -359,7 +360,7 @@ def fmt(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
-def print_summary(s: dict[str, JSON]) -> None:
+def print_summary(s: dict[str, JsonValue]) -> None:
     """Print the audit's headline numbers: author agreement, the TA's precision and the PPI estimates."""
     a = s["agreement"]["authors"]
     stats = {"Fleiss kappa": "fleiss_kappa", "alpha": "krippendorff_alpha", "AC1": "gwet_ac1"}

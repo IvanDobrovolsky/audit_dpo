@@ -20,7 +20,7 @@ def main() -> None:
     same = [
         compare(length_vs_hardness.OUT, length_vs_hardness.report()),
         compare(build_subsets.SUMMARY, summary),
-        compare(audit_dpo.config.input_path("length_subsets"), table),
+        compare(audit_dpo.config.INPUTS["length_subsets"].path, table),
     ]
     sys.exit(0 if all(same) else 1)
 

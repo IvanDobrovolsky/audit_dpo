@@ -5,7 +5,6 @@ import sys
 import numpy as np
 import pandas as pd
 
-from audit_dpo.config import JSON
 from experiment_01_judge_panel import config, panel, reliability, score
 
 
@@ -25,7 +24,7 @@ def judge_columns(judge: str) -> list[int]:
     return [score.VERDICT_COLUMNS.index(f"v_{judge}_{o}") for o in config.ORDERS]
 
 
-def alpha_across_prompts(by_prompt: dict[str, np.ndarray]) -> dict[str, JSON]:
+def alpha_across_prompts(by_prompt: dict[str, np.ndarray]) -> dict[str, reliability.Stat]:
     """Return Krippendorff's alpha with the prompts as raters, over all judges and for each judge."""
     stacked = np.stack(list(by_prompt.values()), axis=-1)
     parts = {"all": stacked} | {j: stacked[:, judge_columns(j), :] for j in config.JUDGES}
@@ -37,9 +36,11 @@ def alpha_across_prompts(by_prompt: dict[str, np.ndarray]) -> dict[str, JSON]:
     }
 
 
-def majority_agreement(by_prompt: dict[str, np.ndarray], majority: np.ndarray) -> dict[str, JSON]:
+def majority_agreement(
+    by_prompt: dict[str, np.ndarray], majority: np.ndarray
+) -> dict[str, dict[str, reliability.Stat]]:
     """Return, per prompt, the share of valid verdicts that match the author majority, overall and per judge."""
-    out: dict[str, JSON] = {}
+    out: dict[str, dict[str, reliability.Stat]] = {}
     for prompt, v in by_prompt.items():
         hits, valid = v == majority[:, None], v != score.X
         per_judge = {j: score.share(hits[:, judge_columns(j)], valid[:, judge_columns(j)]) for j in config.JUDGES}

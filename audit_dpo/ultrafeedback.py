@@ -11,7 +11,7 @@ from . import config
 
 def read_uf() -> pd.DataFrame:
     """Return UF-binarized's rows: the prompt, both answers with their lengths in characters, and GPT-4's scores."""
-    uf = pd.read_parquet(config.input_path("uf_binarized"))
+    uf = pd.read_parquet(config.INPUTS["uf_binarized"].path)
     chosen = uf.chosen.map(lambda turns: turns[1]["content"])  # turns = [user prompt, assistant answer]
     rejected = uf.rejected.map(lambda turns: turns[1]["content"])
     return pd.DataFrame(
@@ -31,7 +31,7 @@ def read_uf() -> pd.DataFrame:
 
 def read_selector() -> pd.DataFrame:
     """Return Selective DPO's learning order (Qwen2.5-7B's held-out loss) for each prompt_id, as exact strings."""
-    path = config.input_path("selector")
+    path = config.INPUTS["selector"].path
     return pd.read_csv(path, usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False)
 
 
@@ -59,7 +59,7 @@ def load_ranked_pairs() -> pd.DataFrame:
 def raw_paths() -> dict[str, Path]:
     """Return the six raw UltraFeedback files as ``{source: path}``, in name order."""
     names = sorted(name for name in config.INPUTS if name.startswith("uf_raw_"))
-    return {name.removeprefix("uf_raw_"): config.input_path(name) for name in names}
+    return {name.removeprefix("uf_raw_"): config.INPUTS[name].path for name in names}
 
 
 def sources(instructions: pd.Series) -> pd.Series:

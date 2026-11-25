@@ -15,8 +15,8 @@ def test_main_uploads_the_table_with_its_card_and_prints_the_revision_to_pin(mon
     assert sent == [("length-subsets", {"README.md": publish_subsets.CARD, "length_subsets.csv": TABLE})]
     out = capsys.readouterr().out
     assert f"published {config.HF_ORG}/length-subsets at commit {COMMIT}" in out
-    assert f'INPUTS["length_subsets"]["revision"] = "{COMMIT}"' in out
-    assert config.INPUTS["length_subsets"]["repo"] == f"{config.HF_ORG}/{publish_subsets.REPO}"
+    assert f'set revision="{COMMIT}" in INPUTS["length_subsets"]' in out
+    assert config.INPUTS["length_subsets"].repo == f"{config.HF_ORG}/{publish_subsets.REPO}"
 
 
 def test_the_card_names_the_license_the_columns_and_the_builder():

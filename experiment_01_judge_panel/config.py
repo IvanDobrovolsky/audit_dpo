@@ -1,9 +1,8 @@
 """Settings of Experiment 1: the three judges and their pins, the prompt, the data folders and the audit sizes."""
 
-from dataclasses import dataclass, field
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 import audit_dpo.config
-from audit_dpo.config import JSON
 
 FOLDER = audit_dpo.config.REPO_ROOT / "experiment_01_judge_panel"
 ANSWERS = FOLDER / "answers"  # answers/<judge>.jsonl: one line per call attempt
@@ -22,7 +21,8 @@ PROMPT = """<instruction>
 {{RESPONSE_B}}
 </response_B>
 
-Which response better answers the instruction? Answer with the single letter A or B."""
+Which response better answers the instruction? You must pick one, even if both are flawed.
+Reply with only the letter A or B."""
 
 REWORDINGS: dict[str, str] = {}  # the two wording-check prompts, added once the team approves their text
 
@@ -31,9 +31,10 @@ ORDERS = (CHOSEN_FIRST, REJECTED_FIRST)
 SLICES = (audit_dpo.config.H50, audit_dpo.config.E20)  # the slices the panel judges
 
 
-@dataclass(frozen=True)
-class Judge:
+class Judge(BaseModel):
     """One judge: its model, pinned endpoint and prices, the request settings, and what a reply from it must name."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     model: str
     endpoint: str
@@ -41,9 +42,9 @@ class Judge:
     max_tokens: int
     served_models: tuple[str, ...]
     served_provider: str
-    sampling: dict[str, int | float] = field(default_factory=dict)
-    provider: dict[str, JSON] = field(default_factory=dict)  # extra provider routing
-    options: dict[str, JSON] = field(default_factory=dict)  # extra request fields, sent last
+    sampling: dict[str, int | float] = {}
+    provider: dict[str, JsonValue] = {}  # extra provider routing
+    options: dict[str, JsonValue] = {}  # extra request fields, sent last
 
 
 # Prices are USD per million tokens at the pinned endpoint (2026-11-10); max_price sends these strings unchanged.

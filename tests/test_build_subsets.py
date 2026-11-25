@@ -1,6 +1,7 @@
 """Tests of build_subsets.py and reproduce.py with a fake build: the published-table check and the compare."""
 
 import pytest
+from conftest import REV
 
 from audit_dpo import config
 from experiment_03_length_vs_hardness import build_subsets, length_vs_hardness, reproduce
@@ -8,16 +9,15 @@ from experiment_03_length_vs_hardness import build_subsets, length_vs_hardness, 
 TABLE = "prompt_id,in_easy50\np1,1\n"
 SUMMARY = '{\n "arms": {}\n}\n'
 REPORT = '{\n "uf_n": 2\n}\n'
-PUBLISHED = "data/hf/datasets/auditdpo/length-subsets/c0/t.csv"
+PUBLISHED = f"data/hf/datasets/auditdpo/length-subsets/{REV}/t.csv"
 
 
 @pytest.fixture
 def root(monkeypatch, tmp_path):
     """Put the results and the published table under tmp_path, and replace the build and the report with fakes."""
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(
-        config, "INPUTS", {"length_subsets": {"repo": "auditdpo/length-subsets", "revision": "c0", "file": "t.csv"}}
-    )
+    pin = config.Pin(repo="auditdpo/length-subsets", revision=REV, file="t.csv")
+    monkeypatch.setattr(config, "INPUTS", {"length_subsets": pin})
     (tmp_path / "results").mkdir()
     monkeypatch.setattr(build_subsets, "SUMMARY", tmp_path / "results" / "length_subsets.json")
     monkeypatch.setattr(length_vs_hardness, "OUT", tmp_path / "results" / "length_vs_hardness.json")

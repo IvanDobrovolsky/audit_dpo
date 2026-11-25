@@ -4,12 +4,14 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 
+import pydantic
 import pytest
+from conftest import REV
 
 from audit_dpo import config, huggingface
 
 TOKEN = "hf_test_token_never_shown"
-PIN = {"repo": "org/ds", "revision": "abc", "file": "data/t.csv"}
+PIN = config.Pin(repo="org/ds", revision=REV, file="data/t.csv")
 
 
 class FakeHub:
@@ -53,8 +55,8 @@ def hub(tmp_path, monkeypatch):
 
 def test_download_writes_the_pinned_file_once(hub, tmp_path):
     path = huggingface.download(PIN)
-    assert path == tmp_path / "data/hf/datasets/org/ds/abc/data/t.csv" and path.read_bytes() == b"a,b\n1,2\n"
-    assert hub.calls == [("download", "org/ds", "data/t.csv", "dataset", "abc")] and hub.tokens == [None]
+    assert path == tmp_path / f"data/hf/datasets/org/ds/{REV}/data/t.csv" and path.read_bytes() == b"a,b\n1,2\n"
+    assert hub.calls == [("download", "org/ds", "data/t.csv", "dataset", REV)] and hub.tokens == [None]
     assert huggingface.download(PIN) == path and len(hub.calls) == 1
 
 
@@ -85,8 +87,15 @@ def test_upload_without_a_token_file_stops_before_any_call(hub, monkeypatch, tmp
 
 def test_main_downloads_every_pin(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(config, "INPUTS", {name: {**PIN, "file": f"{name}.csv"} for name in "ab"})
-    monkeypatch.setattr(huggingface, "download", lambda pin: config.pin_dir(pin) / pin["file"])
+    monkeypatch.setattr(
+        config, "INPUTS", {name: config.Pin(repo="org/ds", revision=REV, file=f"{name}.csv") for name in "ab"}
+    )
+    monkeypatch.setattr(huggingface, "download", lambda pin: pin.path)
     huggingface.main()
-    lines = ["[ok] a: data/hf/datasets/org/ds/abc/a.csv", "[ok] b: data/hf/datasets/org/ds/abc/b.csv"]
+    lines = [f"[ok] {n}: data/hf/datasets/org/ds/{REV}/{n}.csv" for n in "ab"]
     assert capsys.readouterr().out.splitlines() == lines
+
+
+def test_a_pin_names_a_commit_not_a_branch():
+    with pytest.raises(pydantic.ValidationError, match="revision"):
+        config.Pin(repo="org/ds", revision="main", file="t.csv")

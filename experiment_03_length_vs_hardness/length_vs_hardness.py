@@ -3,14 +3,15 @@
 import gzip
 import json
 import math
+from typing import Literal
 
 import numpy as np
 import pandas as pd
+from pydantic import BaseModel, Field, JsonValue
 from scipy.stats import spearmanr
 
 import audit_dpo.config
 from audit_dpo import ultrafeedback
-from audit_dpo.config import JSON
 from experiment_03_length_vs_hardness import config
 
 OUT = config.RESULTS / "length_vs_hardness.json"
@@ -39,7 +40,7 @@ def load_pairs() -> pd.DataFrame:
     pairs["total"] = pairs.lc + pairs.lr
     pairs["chosen_longer"] = np.where(pairs.lc == pairs.lr, np.nan, (pairs.lc > pairs.lr).astype(float))
     for name, pin in ORDERINGS.items():
-        selector = pd.read_csv(audit_dpo.config.input_path(pin), usecols=["prompt_id", "learning_order"])
+        selector = pd.read_csv(audit_dpo.config.INPUTS[pin].path, usecols=["prompt_id", "learning_order"])
         loss = selector.set_index("prompt_id").learning_order.reindex(pairs.prompt_id).to_numpy()
         p = np.exp(-loss)
         pairs[f"z_{name}"] = np.log(p / (1 - p))  # beta * margin toward the label
@@ -47,7 +48,7 @@ def load_pairs() -> pd.DataFrame:
     return pairs
 
 
-def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JSON]:
+def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return length and chosen-longer shares by model-loss percentile bin and by length decile, per ordering."""
     out = {}
     len_dec = pd.qcut(pairs.total, 10, labels=False)
@@ -101,7 +102,7 @@ def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JSON]:
     return out
 
 
-def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JSON]]:
+def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JsonValue]]:
     """Return length and chosen-longer shares by GPT-4's score gap, chosen minus rejected (0 = tie = hardest call)."""
     gap = pairs.score_chosen - pairs.score_rejected
     bins = [
@@ -131,17 +132,25 @@ def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JSON]]:
     return rows
 
 
-def hs3() -> dict[str, JSON]:
+class HelpSteer3Pair(BaseModel):
+    """The fields of a HelpSteer3 preference line that the report reads; the others are ignored."""
+
+    domain: Literal["general", "stem", "code", "multilingual"]
+    response1: str
+    response2: str
+    overall_preference: int = Field(ge=-3, le=3)  # < 0: response1 is preferred
+
+
+def hs3() -> dict[str, JsonValue]:
     """Return longer-preferred shares in HelpSteer3 train by |overall_preference| (0 = tie, 3 = much better)."""
     rows = []
-    with gzip.open(audit_dpo.config.input_path("hs3_train"), "rt") as lines:
+    with gzip.open(audit_dpo.config.INPUTS["hs3_train"].path, "rt") as lines:
         for line in lines:
-            d = json.loads(line)
-            pref = int(d["overall_preference"])
-            l1, l2 = len(d["response1"]), len(d["response2"])
+            d = HelpSteer3Pair.model_validate(json.loads(line))
+            pref, l1, l2 = d.overall_preference, len(d.response1), len(d.response2)
             longer_preferred = None if pref == 0 or l1 == l2 else float((l1 > l2) == (pref < 0))
             rows.append(
-                {"domain": d["domain"], "strength": abs(pref), "total": l1 + l2, "longer_preferred": longer_preferred}
+                {"domain": d.domain, "strength": abs(pref), "total": l1 + l2, "longer_preferred": longer_preferred}
             )
     df = pd.DataFrame(rows)
     out = {"n": len(df), "by_strength": []}

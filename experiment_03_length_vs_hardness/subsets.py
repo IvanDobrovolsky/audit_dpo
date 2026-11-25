@@ -2,10 +2,10 @@
 
 import numpy as np
 import pandas as pd
+from pydantic import JsonValue
 from scipy.stats import ks_2samp
 
 from audit_dpo import sampling
-from audit_dpo.config import JSON
 from experiment_03_length_vs_hardness import config, length_vs_hardness
 
 ARMS = ["easy50", "rand50", "len50", "easylen50"]
@@ -55,7 +55,7 @@ def table(pairs: pd.DataFrame) -> pd.DataFrame:
     return t.sort_values("prompt_id").reset_index(drop=True)[COLUMNS]
 
 
-def layout(t: pd.DataFrame) -> dict[str, JSON]:
+def layout(t: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the table's size, its length groups and its Len-50 cells, as the summary records them."""
     groups = t.groupby("len_group").total
     cells = t.groupby(config.LEN50_CELLS).in_easy50.sum()
@@ -73,11 +73,11 @@ def layout(t: pd.DataFrame) -> dict[str, JSON]:
     }
 
 
-def balance(t: pd.DataFrame) -> dict[str, JSON]:
+def balance(t: pd.DataFrame) -> dict[str, JsonValue]:
     """Return per-subset numbers for reading the subsets side by side: overlaps, lengths, regimes and ties."""
     member = {arm: t[f"in_{arm}"] == 1 for arm in ARMS}
     easy_total = t.total[member["easy50"]]
-    out: dict[str, JSON] = {}
+    out: dict[str, JsonValue] = {}
     for arm in ARMS:
         s = t[member[arm]]
         decided = s[(s.tie == 0) & (s.lc != s.lr)]  # Experiment 3's chosen-longer base

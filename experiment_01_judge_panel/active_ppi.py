@@ -4,8 +4,6 @@ import math
 
 import numpy as np
 
-from audit_dpo.config import JSON
-
 Z95 = 1.959963984540054  # the normal quantile of every 95% interval
 
 
@@ -42,7 +40,9 @@ def ppi_estimate(coef: float, f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, p
     }
 
 
-def ppi_report(f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, pi: np.ndarray) -> dict[str, JSON]:
+def ppi_report(
+    f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, pi: np.ndarray
+) -> dict[str, int | float | dict[str, float]]:
     """Return the estimates at l = 0, 1 and l* of the mean of y over ``f_pop``, from the labelled units' f, y and pi."""
     w = (1 - pi) / pi**2
     den = float(np.sum(w * f * f))

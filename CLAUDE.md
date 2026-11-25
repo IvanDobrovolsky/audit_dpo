@@ -74,7 +74,8 @@ checks, review).
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
-  (`audit_dpo.config.JSON` for open JSON).
+  (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
+  pydantic models; tables stay in pandas.
 - Judge answers are append-only JSON lines, one per call attempt, in `answers/<judge>.jsonl`; the answer and label
   files exist from the start, so code never checks whether they are there. A rerun sends only the jobs not done.
 - Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes

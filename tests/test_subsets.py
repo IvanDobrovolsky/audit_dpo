@@ -197,7 +197,7 @@ def test_settings_are_v1():
 @needs_data
 def test_real_subsets_match_the_published_table_and_the_summary(ranked, raw_sources):
     t = subsets.table(ranked.assign(regime=ultrafeedback.regime(raw_sources)))
-    published = audit_dpo.config.input_path("length_subsets").read_bytes()
+    published = audit_dpo.config.INPUTS["length_subsets"].path.read_bytes()
     assert t.to_csv(index=False, lineterminator="\n").encode("utf-8") == published
     arms = subsets.balance(t)
     assert arms["easy50"]["overlap"] == {"rand50": 15075, "len50": 16873, "easylen50": 26951}

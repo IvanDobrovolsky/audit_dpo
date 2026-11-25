@@ -7,6 +7,8 @@ import pytest
 import experiment_01_judge_panel.config
 from audit_dpo import config, ultrafeedback
 
+REV = "0123456789abcdef0123456789abcdef01234567"  # a commit id for fake pins
+
 
 def refuse_connection(*args, **kwargs):
     raise AssertionError("a test tried to open a network connection")
@@ -21,7 +23,7 @@ def no_network(monkeypatch):
 
 def pinned_data_present():
     """Return whether every pinned input is downloaded."""
-    return all(config.input_path(name).exists() for name in config.INPUTS)
+    return all(pin.path.exists() for pin in config.INPUTS.values())
 
 
 needs_data = pytest.mark.skipif(not pinned_data_present(), reason="pinned data not present")
