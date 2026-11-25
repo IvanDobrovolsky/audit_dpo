@@ -7,7 +7,7 @@ from test_panel import fake_judges, make_pairs
 
 import audit_dpo.config
 from audit_dpo import sampling
-from experiment_01_judge_panel import active_ppi, audit, config, panel
+from experiment_01_judge_panel import active_ppi, audit, config, panel, reproduce
 
 H50, E20 = audit_dpo.config.H50, audit_dpo.config.E20
 F_OF = {"rev": 1.0, "conf": 0.0, "pos": 0.5, "split": 1 / 3}
@@ -112,3 +112,9 @@ def test_the_audit_waits_for_a_complete_panel_run(exp1):
 
 def score_labels_are_empty():
     return all(len(open(config.LABELS / f"{a}.csv").read().splitlines()) == 1 for a in config.AUTHORS)
+
+
+def test_reproduce_reads_a_label_file_byte_exact(tmp_path):
+    path = tmp_path / "sheet.csv"
+    pd.DataFrame({"id": ["x1"], "text": ["a\r\nb\rc\n"]}).to_csv(path, index=False, lineterminator="\n")
+    assert reproduce.read_text_csv(path).text[0] == "a\r\nb\rc\n"

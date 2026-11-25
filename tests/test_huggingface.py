@@ -1,9 +1,12 @@
 """Tests of audit_dpo/huggingface.py with a fake HfApi; conftest.py blocks the network."""
 
+import io
 import logging
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas as pd
+import pyarrow as pa
 import pydantic
 import pytest
 from conftest import REV
@@ -99,3 +102,21 @@ def test_main_downloads_every_pin(tmp_path, monkeypatch, capsys):
 def test_a_pin_names_a_commit_not_a_branch():
     with pytest.raises(pydantic.ValidationError, match="revision"):
         config.Pin(repo="org/ds", revision="main", file="t.csv")
+
+
+def test_a_table_becomes_parquet_with_the_schema_types_and_a_wrong_type_is_refused():
+    schema = pa.schema([("name", pa.string()), ("cost", pa.float64())])
+    table = pd.DataFrame({"name": ["a", None], "cost": [0, 0.25]})
+    back = pd.read_parquet(io.BytesIO(huggingface.parquet(table, schema)))
+    assert back.name[0] == "a" and back.name.isna().tolist() == [False, True]
+    assert back.cost.tolist() == [0.0, 0.25] and back.cost.dtype == "float64"
+    with pytest.raises((pa.ArrowInvalid, pa.ArrowTypeError)):
+        huggingface.parquet(table.assign(name=[1, ["x"]]), schema)
+
+
+def test_a_card_table_is_github_markdown():
+    rows = pd.DataFrame({"Judge": ["claude", "llama"], "Cost (USD)": ["9.82", "12.70"]})
+    assert (
+        huggingface.markdown_table(rows)
+        == "| Judge | Cost (USD) |\n| --- | --- |\n| claude | 9.82 |\n| llama | 12.70 |"
+    )

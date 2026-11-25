@@ -32,7 +32,7 @@ continue where they stopped when run again.
 
 ```bash
 nice .venv/bin/python -B -m experiment_01_judge_panel.panel     # paid: run again until every job is done
-nice .venv/bin/python -B -m experiment_01_judge_panel.publish_answers  # then pin the revision it prints
+nice .venv/bin/python -B -m experiment_01_judge_panel.publish   # then pin the revision it prints
 nice .venv/bin/python -B -m experiment_01_judge_panel.audit     # draws the 100 pairs into labels/
 make rater                                                      # each author labels the pairs in the browser
 nice .venv/bin/python -B -m experiment_01_judge_panel.score     # writes results/ once every label is in
@@ -41,8 +41,9 @@ nice .venv/bin/python -B -m experiment_01_judge_panel.wording   # paid: run agai
 
 ## Panel run
 
-Run on 2026-11-25, 00:49 to 03:49 UTC. Every answer is on Hugging Face,
-[auditdpo/panel-answers](https://huggingface.co/datasets/auditdpo/panel-answers), pinned in `audit_dpo/config.py`.
+Run on 2026-11-25, 00:49 to 03:49 UTC. Every answer is one table on Hugging Face,
+[auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) (`panel.parquet`), pinned in `audit_dpo/config.py`.
+Paid runs log new answers in `runs/panel/`; `publish.py` adds them to the table as a new revision.
 
 | Judge | Model | Jobs | ok | rejected | not A or B | Cost (USD) |
 |---|---|---|---|---|---|---|

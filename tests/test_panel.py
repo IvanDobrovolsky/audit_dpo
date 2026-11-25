@@ -130,7 +130,7 @@ def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, 
     by_message = pd.Series([p["model"] for p in posts]).groupby([p["messages"][0]["content"] for p in posts]).nunique()
     assert len(by_message) == N_JOBS and (by_message == 3).all()  # every judge sees the same message
     assert "claude: 56 of 56 jobs done, $14.00 spent" in capsys.readouterr().out
-    first = (config.ANSWERS / "claude.jsonl").read_text(encoding="utf-8").splitlines()[0]
+    first = (config.NEW_ANSWERS / "claude.jsonl").read_text(encoding="utf-8").splitlines()[0]
     names = ["item_key", "order", "prompt", "status", "text", "model", "cost_usd", "error", "t_utc"]
     assert list(json.loads(first)) == names and first.startswith('{"item_key": "p')
     panel.main()
@@ -198,5 +198,6 @@ def test_a_last_line_torn_by_a_crash_is_skipped_so_its_job_is_sent_again(exp1):
     whole = json.dumps(
         dict.fromkeys(panel.FIELDS) | {"item_key": "p1", "order": "o1", "prompt": "main", "status": "ok"}
     )
-    (config.ANSWERS / "claude.jsonl").write_text(whole + "\n" + whole[:20], encoding="utf-8")
+    config.NEW_ANSWERS.mkdir()
+    (config.NEW_ANSWERS / "claude.jsonl").write_text(whole + "\n" + whole[:20], encoding="utf-8")
     assert len(panel.read_answers("claude")) == 1

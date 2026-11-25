@@ -16,9 +16,9 @@ format:
 	$(RUFF) format .
 	$(RUFF) check --fix .
 
-# Recomputes every result from data/ (the judges' answers included) and the tracked labels, and compares it byte for
-# byte with results/ and the published table. Needs no token; writes and sends nothing.
-reproduce:
+# Pulls the pinned data, then recomputes the audit draw and every result from it (the judges' answers included) and the
+# tracked labels, and compares them with labels/, results/ and the published table. Needs no token; sends nothing.
+reproduce: data
 	$(PY) -m experiment_03_length_vs_hardness.reproduce
 	$(PY) -m experiment_01_judge_panel.reproduce
 

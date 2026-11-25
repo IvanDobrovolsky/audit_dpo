@@ -15,6 +15,9 @@ H50_KINDS = ["rev"] * 12 + ["conf"] * 20 + ["pos"] * 10 + ["split"] * 4 + ["mute
 KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS  # E20 is ranks 0-19, H50 50-99
 RESULT_FILES = ["pairs.csv", "q1.json", "flips.csv", "reversed_ties.csv", "agreement.json", "length_baseline.json"]
 RESULT_FILES += ["job_counts.csv", "audit.json", "audit_pairs.csv"]
+AUDIT_LINES = [
+    f"[same] experiment_01_judge_panel/labels/{n}" for n in ["key.csv", "rater1.csv", "rater2.csv", "rater3.csv"]
+]
 
 
 @pytest.fixture
@@ -33,8 +36,14 @@ def test_experiment_1_end_to_end(study, monkeypatch, capsys):
     posts = fake_judges(monkeypatch)
     panel.main()
     assert all(len(panel.done_jobs(panel.read_answers(j))) == 70 * 2 for j in config.JUDGES) and posts
-    assert reproduce.main() == 0 and "no results yet" in capsys.readouterr().out
+    out = capsys.readouterr().out if reproduce.main() == 0 else ""
+    assert "no audit yet" in out and "no results yet" in out
     audit.main()
+    capsys.readouterr()
+    assert reproduce.main() == 0 and capsys.readouterr().out.splitlines() == [
+        "experiment 1: no results yet",
+        *AUDIT_LINES,
+    ]
     with pytest.raises(SystemExit, match="labels/ is not complete"):
         score.main()
     assert not any(word in capsys.readouterr().out for word in CLASS_WORDS)  # nothing is shown before the labels
@@ -50,8 +59,19 @@ def test_experiment_1_end_to_end(study, monkeypatch, capsys):
     capsys.readouterr()
     assert reproduce.main() == 0
     assert capsys.readouterr().out.splitlines() == [
-        f"[same] experiment_01_judge_panel/results/{n}" for n in RESULT_FILES
+        *AUDIT_LINES,
+        *(f"[same] experiment_01_judge_panel/results/{n}" for n in RESULT_FILES),
     ]
     with open(config.RESULTS / "flips.csv", "a", encoding="utf-8") as f:
         f.write("p9999,0\n")
     assert reproduce.main() == 1 and "[differs] experiment_01_judge_panel/results/flips.csv" in capsys.readouterr().out
+    sheet = config.LABELS / "rater2.csv"
+    sheet.write_text(sheet.read_text(encoding="utf-8").replace("answer", "answers", 1), encoding="utf-8")
+    key = pd.read_csv(config.LABELS / "key.csv", dtype=str)
+    key.assign(part=key.part.replace({"F": "A", "A": "F"})).to_csv(config.LABELS / "key.csv", index=False)
+    out = capsys.readouterr().out if reproduce.main() == 1 else ""
+    assert (
+        "[differs] experiment_01_judge_panel/labels/rater2.csv" in out
+        and "[same] experiment_01_judge_panel/labels/rater1.csv" in out
+    )
+    assert "[differs] experiment_01_judge_panel/labels/key.csv" in out

@@ -79,7 +79,7 @@ def main() -> None:
         (config.LABELS / f"{author}.csv").write_bytes(sheet.encode("utf-8"))
     key.to_csv(config.LABELS / "key.csv", index=False, lineterminator="\n")
     print(f"audit: {len(key)} pairs drawn from the complete panel run")
-    print(f"audit: each author labels labels/<name>.csv; nobody opens {config.LABELS / 'key.csv'} until all are back")
+    print(f"audit: each author labels with make rater; nobody opens {config.LABELS / 'key.csv'} until all are back")
 
 
 if __name__ == "__main__":

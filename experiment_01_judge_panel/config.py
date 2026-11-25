@@ -5,7 +5,8 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 import audit_dpo.config
 
 FOLDER = audit_dpo.config.REPO_ROOT / "experiment_01_judge_panel"
-ANSWERS = audit_dpo.config.INPUTS["panel_answers_claude"].folder  # <judge>.jsonl, pinned on Hugging Face
+ANSWERS = audit_dpo.config.INPUTS["panel"].path  # panel.parquet: every answer, published on Hugging Face
+NEW_ANSWERS = audit_dpo.config.REPO_ROOT / "runs" / "panel"  # <judge>.jsonl: answers logged since, not published
 LABELS = FOLDER / "labels"  # labels/<author>.csv and the audit key, labels/key.csv
 RESULTS = FOLDER / "results"
 

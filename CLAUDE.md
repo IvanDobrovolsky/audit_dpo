@@ -10,7 +10,8 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - `audit_dpo/`: code and pins shared by the experiments.
 - `experiment_01_judge_panel/`, `experiment_02_label_swap/`, `experiment_03_length_vs_hardness/`: one folder per
   experiment, with its `config.py`, one script per step and its tracked `results/`. Experiment 1 also tracks
-  `labels/` (the authors' label files and `key.csv`); its judge answers are on Hugging Face (`auditdpo/panel-answers`).
+  `labels/` (the authors' label files and `key.csv`); its judge answers are one table on Hugging Face
+  (`auditdpo/panel`).
 - `tests/`; `docs/plan.md` and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
@@ -21,7 +22,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
-  answer is logged in `<judge>.jsonl` in Experiment 1's `config.ANSWERS`. Keys: OpenRouter from `OPENROUTER_API_KEY` or
+  call attempt is logged in `runs/panel/<judge>.jsonl`. Keys: OpenRouter from `OPENROUTER_API_KEY` or
   `/etc/secrets/open-router` (panel and wording only), Hugging Face from `/etc/secrets/hf` (publishing only);
   `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
@@ -76,14 +77,14 @@ checks, review).
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
   (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
   pydantic models; tables stay in pandas.
-- Judge answers are append-only JSON lines, one per call attempt, in `<judge>.jsonl` in `config.ANSWERS`, the folder
-  of the pinned `panel_answers` inputs (`make data`). `panel.py` and `wording.py` append there, and
-  `publish_answers.py` publishes a new revision to pin. Code never checks whether the answer and label files exist. A
-  rerun sends only the jobs not done.
+- Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel.py` and
+  `wording.py` append one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `panel.read_answers` reads the
+  table and those lines, and `publish.py` publishes both as a new revision to pin. A rerun sends only the jobs
+  not done.
 - Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes
   them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
-  lineterminator="\n")`); there is no results module. `make reproduce` recomputes them in memory and fails if any
-  differs from its file.
+  lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, recomputes them and the
+  audit draw in memory, and fails if any differs from its file.
 - Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
   label-file ids and orders use a random generator. On GPU, turn on deterministic algorithms and measure what
   nondeterminism remains.

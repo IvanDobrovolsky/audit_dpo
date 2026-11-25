@@ -7,12 +7,14 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
+import pyarrow as pa
 
 from audit_dpo import ultrafeedback
 from experiment_01_judge_panel import config, openrouter
 
 JOB = ["item_key", "order", "prompt"]  # one job: a pair (its prompt_id), an answer order and a prompt name
-FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one line of <judge>.jsonl in config.ANSWERS
+FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one answer: a job and one call attempt
+TABLE = pa.schema([("judge", pa.string()), *((f, pa.float64() if f == "cost_usd" else pa.string()) for f in FIELDS)])
 Job = tuple[str, str, str]
 Texts = dict[str, tuple[str, str, str]]  # item_key -> (instruction, UF-chosen, UF-rejected)
 
@@ -40,11 +42,17 @@ def render(texts: Texts, item_key: str, order: str, prompt: str) -> str:
 
 
 def read_answers(judge: str) -> pd.DataFrame:
-    """Return every line of the judge's answers file, oldest first; a last line torn by a crash is skipped and resent."""
-    lines = (config.ANSWERS / f"{judge}.jsonl").read_text(encoding="utf-8").splitlines()
-    if lines and not lines[-1].endswith("}"):
+    """Return a judge's answers, oldest first: the published table, then the lines logged after its newest one."""
+    published = pd.read_parquet(config.ANSWERS, columns=FIELDS, filters=[("judge", "==", judge)])
+    path = config.NEW_ANSWERS / f"{judge}.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if lines and not lines[-1].endswith("}"):  # a last line torn by a crash is skipped, so its job is sent again
         lines.pop()
-    return pd.DataFrame([json.loads(line) for line in lines], columns=FIELDS)
+    logged = pd.DataFrame([json.loads(line) for line in lines], columns=FIELDS)
+    if published.empty:
+        return logged
+    newer = logged[logged.t_utc > published.t_utc.max()]  # the table holds every line up to its newest
+    return pd.concat([published, newer], ignore_index=True) if len(newer) else published
 
 
 def done_jobs(answers: pd.DataFrame) -> set[Job]:
@@ -56,13 +64,14 @@ def done_jobs(answers: pd.DataFrame) -> set[Job]:
 def send(jobs: list[Job], texts: Texts) -> None:
     """Send each job a judge has not done, each judge with its own config.WORKERS calls in flight; a stop stops all."""
     http, lock, stopped = openrouter.client(), threading.Lock(), threading.Event()
+    config.NEW_ANSWERS.mkdir(parents=True, exist_ok=True)
 
     def ask(judge: str, job: Job) -> None:
         if stopped.is_set():
             return
         try:
             for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
-                with lock, open(config.ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
+                with lock, open(config.NEW_ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
                     f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
         except SystemExit:
             stopped.set()

@@ -45,8 +45,9 @@ def judged(exp1, monkeypatch):
 
 
 def append(judge, *rows):
-    """Append answer lines to a judge's file."""
-    with open(config.ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
+    """Append answer lines to a judge's log."""
+    config.NEW_ANSWERS.mkdir(exist_ok=True)
+    with open(config.NEW_ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
         f.writelines(json.dumps(dict(zip(panel.FIELDS, r, strict=False))) + "\n" for r in rows)
 
 

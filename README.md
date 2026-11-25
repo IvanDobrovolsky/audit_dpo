@@ -20,7 +20,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 make data        # pinned public datasets and the team's published data (huggingface.co/auditdpo) into data/ (1.4 GB)
 make check       # lint and tests
-make reproduce   # recompute every result and compare it with results/ (needs make data)
+make reproduce   # make data, then recompute the audit draw and every result and compare them with the files
 make rater       # the author audit's labelling page at http://127.0.0.1:8329 (after the audit is drawn)
 make format
 ```
@@ -38,15 +38,15 @@ Secrets are read at run time and never printed or logged.
 | Publishing data to huggingface.co/auditdpo | Hugging Face token: `/etc/secrets/hf` | `audit_dpo/config.py` |
 | `make data`, `make check`, `make reproduce` | none | |
 
-`make data` only downloads the pinned public data. `make reproduce` only recomputes the numbers from that data and the
-judges' answers it includes and the tracked labels, and sends nothing.
+`make data` only downloads the pinned public data. `make reproduce` runs it, then only recomputes from that data and the
+tracked answers and labels, and sends nothing.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `audit_dpo/` | Code and pins shared by the experiments: pinned inputs, the seed and pair counts, the ranked UltraFeedback pairs, sampling, Hugging Face download and upload |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel), with its tracked labels and results; the judges' answers are on huggingface.co/datasets/auditdpo/panel-answers |
+| `experiment_01_judge_panel/` | Experiment 1 (judge panel), with its tracked answers, labels and results |
 | `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
 | `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 |
 | `tests/` | Unit tests |

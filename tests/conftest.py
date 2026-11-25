@@ -2,9 +2,11 @@
 
 import socket
 
+import pyarrow.parquet as pq
 import pytest
 
 import experiment_01_judge_panel.config
+import experiment_01_judge_panel.panel
 from audit_dpo import config, ultrafeedback
 
 REV = "0123456789abcdef0123456789abcdef01234567"  # a commit id for fake pins
@@ -43,17 +45,16 @@ def raw_sources(ranked):
 
 @pytest.fixture
 def exp1(tmp_path, monkeypatch):
-    """Point Experiment 1 at empty answers files and header-only label files in tmp_path.
+    """Point Experiment 1 at an empty published table, no logged answers and header-only label files in tmp_path.
 
     Return a list: the ranked pairs last appended to it are what ultrafeedback.load_ranked_pairs serves.
     """
     e1 = experiment_01_judge_panel.config
-    for name in ("ANSWERS", "LABELS", "RESULTS"):
+    for name in ("NEW_ANSWERS", "LABELS", "RESULTS"):
         monkeypatch.setattr(e1, name, tmp_path / name.lower())
-    e1.ANSWERS.mkdir()
+    monkeypatch.setattr(e1, "ANSWERS", tmp_path / "panel.parquet")
+    pq.write_table(experiment_01_judge_panel.panel.TABLE.empty_table(), e1.ANSWERS)
     e1.LABELS.mkdir()
-    for judge in e1.JUDGES:
-        (e1.ANSWERS / f"{judge}.jsonl").write_text("")
     for author in e1.AUTHORS:
         (e1.LABELS / f"{author}.csv").write_text("id,instruction,response_A,response_B,label\n")
     served = []
