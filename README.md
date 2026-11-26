@@ -5,12 +5,32 @@
 Data selection methods for Direct Preference Optimization (DPO) often drop a large amount of costly and scarce
 preference data. For example, Selective DPO removes the 50% of preference pairs that a model finds hardest to learn,
 reporting increased performance. However, a high DPO loss can also indicate examples with incorrectly flipped labels,
-or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using an AI
-jury. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
+or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using a
+judge panel. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
 sampling matching Selective DPO’s length distribution) and Easy-Len-50 (Selective DPO difficulty filtering within each
 length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0, Arena-Hard-Auto, and
 MT-Bench. Our results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and
 investigate if Selective DPO’s gains are indeed from length bias.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 260, "nodeSpacing": 30, "rankSpacing": 40}}}%%
+flowchart LR
+    data[("Datasets on Hugging Face")] --> exp1["Experiment 1: judge panel<br/>are the dropped pairs mislabeled?"]
+    data --> exp3["Experiment 3: length vs hardness<br/>is hard just long?"]
+    exp1 --> exp2["Experiment 2: DPO training<br/>fix, drop or control for length"]
+    exp3 --> exp2
+
+    classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
+    class data,exp1,exp2,exp3 step
+    linkStyle default stroke:#B1040E
+```
+## Experiments
+
+| Experiment | Question | Details |
+|---|---|---|
+| Experiment 1. Judge panel | Q1: How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how many are actually hard? | [README](experiment_01_judge_panel/README.md) |
+| Experiment 2. DPO training | Q2: Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (DPO)? | [README](experiment_02_label_swap/README.md) |
+| Experiment 3. Length vs hardness | Q3: How much of the ranking, and of the gain, comes from response length? | [README](experiment_03_length_vs_hardness/README.md) |
 
 ## Setup
 
@@ -20,15 +40,14 @@ Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the ex
 uv sync
 ```
 
-Downloads the pinned datasets and reproduces every result. This step does not require API and GPU compute: the
-outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only pulled.
+Downloads the datasets and reproduces every result. This step does not require API and GPU compute: the
+outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth for results calculation. 
 
 ```bash
 make reproduce
 ```
 
-## Data
-
+## Datasets
 
 | Input | Revision | Used by |
 |---|---|---|
@@ -42,21 +61,14 @@ make reproduce
 
 ## Runtime and compute
 
-`make reproduce` needs no secret, API or GPU. Recreating the experiments from scratch does:
+To recreate full experiments from scratch including API calls, GPU compute and to re-publish datasets, add the following secrets
 
 | Step | Runs on | Secret | Time | Cost |
 |---|---|---|---|---|
-| Experiment 1: AI panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
+| Experiment 1: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
 | Experiment 2: DPO training | GPU | TODO | TODO | TODO |
 | Publishing the datasets | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | | none |
 
-## Experiments
-
-| Experiment | Question | Details |
-|---|---|---|
-| 1. AI panel | Are the pairs Selective DPO drops mislabeled, contested or hard? Three LLM judges label every dropped pair and the easiest ones; the authors check a blinded sample of 100. | [README](experiment_01_judge_panel/README.md) |
-| 2. DPO training | Does fixing the mislabeled pairs beat dropping them, and does Selective DPO's gain come from length? Qwen3 trained on six training sets from Experiments 1 and 3. Planned. | [README](experiment_02_label_swap/README.md) |
-| 3. Length vs hardness | How much of Selective DPO's difficulty ranking is response length? It also builds the length-controlled training subsets for Experiment 2. | [README](experiment_03_length_vs_hardness/README.md) |
 
 ## Project structure
 

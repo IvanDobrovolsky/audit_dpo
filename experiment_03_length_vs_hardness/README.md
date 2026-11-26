@@ -1,6 +1,6 @@
 # Experiment 3: length vs hardness
 
-**Question.** How much of Selective DPO's difficulty ranking, and of its gain, comes from response length?
+**Question (Q3)** How much of the ranking, and of the gain, comes from response length?
 
 This experiment measures the ranking half and builds the training subsets with which Experiment 2 measures the gain
 half. The rules are Step 6 of [`docs/plan.md`](../docs/plan.md).
@@ -8,7 +8,7 @@ half. The rules are Step 6 of [`docs/plan.md`](../docs/plan.md).
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    data[("Pinned datasets on Hugging Face")] --> lengths["Measure length against difficulty: 4 orderings, GPT-4 scores, human preference"]
+    data[("Datasets on Hugging Face")] --> lengths["Measure length against difficulty: 4 orderings, GPT-4 scores, human preference"]
     data --> subsets["Pick the training subsets: Easy-50, Rand-50, Len-50, Easy-Len-50"]
     subsets --> build["Build the training table and check it against the published one"]
     build --> published[("Published: auditdpo/length-subsets")]

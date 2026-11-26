@@ -21,7 +21,7 @@
   .note { margin: 0 0 10px; color: var(--muted); }
   .box { padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
   .box h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
   .choice { cursor: pointer; }
   .choice:hover { border-color: var(--cardinal); }
   .picked { outline: 3px solid var(--cardinal); outline-offset: -1px; }
@@ -32,14 +32,14 @@
   .text pre { margin: 0 0 0.6em; padding: 8px 10px; overflow-x: auto; background: var(--code); border-radius: 4px; }
   .text code { font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
   .text :not(pre) > code { padding: 0 3px; background: var(--code); border-radius: 3px; }
-  .text table { margin: 0 0 0.6em; border-collapse: collapse; }
+  .text table { display: block; max-width: 100%; margin: 0 0 0.6em; overflow-x: auto; border-collapse: collapse; }
   .text th, .text td { padding: 2px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
   .text blockquote { margin: 0 0 0.6em; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
   .text hr { border: 0; border-top: 1px solid var(--line); }
   .text.raw { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
   button, select { font: inherit; padding: 5px 11px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
                    color: var(--ink); cursor: pointer; }
-  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>

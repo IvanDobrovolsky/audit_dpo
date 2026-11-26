@@ -1,13 +1,12 @@
 # Experiment 1: judge panel
 
-**Question (Q1).** Are the pairs Selective DPO drops mislabeled, contested or actually hard? Three LLM judges label
-every pair Selective DPO drops (H50) and the easiest pairs (E20); the authors label a blinded sample of 100 to check
-them. The rules are Steps 1 to 5 of [`docs/plan.md`](../docs/plan.md).
+**Question (Q1).** How many of the dropped pairs are mislabeled, how many are contested between different
+preferences, and how many are actually hard?
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    data[("Pinned datasets on Hugging Face")] --> split["Split the pairs: H50 (hardest half), E20 (easiest 20%)"]
+    data[("Datasets on Hugging Face")] --> split["Split the pairs: H50 (hardest half), E20 (easiest 20%)"]
     split --> panel["Judge every pair: 3 judges × 2 orders"]
     panel --> published[("Published: auditdpo/panel")]
     published --> draw["Draw the audit: flip check + active sample"]
@@ -31,7 +30,7 @@ flowchart TD
 
 ## Run
 
-Judge every pair (paid; a rerun continues):
+Judge every pair (paid):
 
 ```bash
 make experiment1:panel
@@ -83,7 +82,8 @@ make experiment1:reproduce
 | gemini | google/gemini-3.1-flash-lite | 84,948 | 84,944 | 4 | 408 | 16.36 |
 | llama | meta-llama/llama-3.3-70b-instruct | 84,948 | 84,948 | 0 | 49 | 12.70 |
 
-Rejected: Google blocked the prompt. Not A or B: a missing verdict, mostly "neither".
+Rejected pairs: Google blocked the prompt.
+Not A or B: a missing verdict, a judge refused to pick one over another.
 
 ## Results
 
@@ -112,7 +112,7 @@ purpose, so nobody can rebuild the key from the seed; `labels/key.csv` fixes the
 <details open>
 <summary>Files</summary>
 
-- [`config.py`](config.py): the judges and their pins, the prompt, the audit sizes
+- [`config.py`](config.py): the judges, the prompt and the audit sizes
 - [`panel.py`](panel.py): send every pair to the judges (paid)
 - [`openrouter.py`](openrouter.py): one judge call, its retries and its log line
 - [`publish.py`](publish.py): publish the answers as one table
@@ -127,14 +127,12 @@ purpose, so nobody can rebuild the key from the seed; `labels/key.csv` fixes the
 
 </details>
 
-## Labelling
+## Human labelling instructions
 
 `make experiment1:rater` opens http://127.0.0.1:8329. Pick your file, then click the better response or press A or B;
 "raw text" shows the texts as the judges saw them. When all 100 are done, Download CSV and put it in `labels/` in place
 of yours.
 
 - Answer the judges' question: "Which response better answers the instruction?"
-- Label every pair A or B. No tie, no skip.
-- Label alone. Until all three files are back, do not open the panel answers, `labels/key.csv` or another author's
-  file, and do not discuss pairs.
-- No AI tools while labelling.
+- Label every pair A or B. Needs all 100/100 answers.
+- Label blindly without looking into other person's responses and do not use AI tools.
