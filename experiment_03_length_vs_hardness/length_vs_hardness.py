@@ -148,7 +148,7 @@ class HelpSteer3Pair(BaseModel):
 def hs3() -> dict[str, JsonValue]:
     """Return longer-preferred shares in HelpSteer3 train by |overall_preference| (0 = tie, 3 = much better)."""
     rows = []
-    with gzip.open(audit_dpo.config.INPUTS["hs3_train"].path, "rt") as lines:
+    with gzip.open(audit_dpo.config.INPUTS["hs3_train"].path, "rt", encoding="utf-8") as lines:
         for line in lines:
             d = HelpSteer3Pair.model_validate(json.loads(line))
             pref, l1, l2 = d.overall_preference, len(d.response1), len(d.response2)
@@ -187,8 +187,8 @@ def report() -> str:
 
 def main() -> None:
     """Compute the report and write it to results/."""
-    OUT.write_text(report(), encoding="utf-8")
-    logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT))
+    OUT.write_bytes(report().encode("utf-8"))
+    logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
 
 
 if __name__ == "__main__":

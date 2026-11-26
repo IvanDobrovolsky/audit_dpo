@@ -35,7 +35,7 @@ def publish(root, text):
 def test_a_build_equal_to_the_published_table_writes_the_summary(root, logs):
     publish(root, TABLE)
     build_subsets.main()
-    assert build_subsets.SUMMARY.read_text() == SUMMARY and "is the published one" in "\n".join(logs())
+    assert build_subsets.SUMMARY.read_bytes() == SUMMARY.encode() and "is the published one" in "\n".join(logs())
 
 
 @pytest.mark.parametrize("text", ["prompt_id,in_easy50\np1,0\n", TABLE.replace("\n", "\r\n")])
@@ -49,13 +49,13 @@ def test_a_build_unlike_the_published_table_stops_with_one_line_and_writes_nothi
 def test_reproduce_passes_on_matching_files_and_fails_on_a_changed_one(root, logs):
     publish(root, TABLE)
     build_subsets.main()
-    length_vs_hardness.OUT.write_text(REPORT)
+    length_vs_hardness.OUT.write_bytes(REPORT.encode())
     logs()
     with pytest.raises(SystemExit) as stop:
         reproduce.main()
     want = ["results/length_vs_hardness.json", "results/length_subsets.json", PUBLISHED]
     assert stop.value.code == 0 and logs() == [f"[same] {p}" for p in want]
-    length_vs_hardness.OUT.write_text(REPORT.replace("2", "3"))
+    length_vs_hardness.OUT.write_bytes(REPORT.replace("2", "3").encode())
     with pytest.raises(SystemExit) as stop:
         reproduce.main()
     assert stop.value.code == 1 and "[differs] results/length_vs_hardness.json" in "\n".join(logs())

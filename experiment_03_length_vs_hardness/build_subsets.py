@@ -45,8 +45,10 @@ def main() -> None:
     table, summary = build()
     if audit_dpo.config.INPUTS["length_subsets"].path.read_bytes() != table.encode("utf-8"):
         sys.exit("build_subsets: the built table differs from the published one; publish it with publish_subsets")
-    SUMMARY.write_text(summary, encoding="utf-8")
-    logger.info("the built table is the published one; wrote %s", SUMMARY.relative_to(audit_dpo.config.REPO_ROOT))
+    SUMMARY.write_bytes(summary.encode("utf-8"))
+    logger.info(
+        "the built table is the published one; wrote %s", SUMMARY.relative_to(audit_dpo.config.REPO_ROOT).as_posix()
+    )
 
 
 if __name__ == "__main__":

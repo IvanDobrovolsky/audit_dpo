@@ -47,7 +47,7 @@ def markdown_table(rows: pd.DataFrame) -> str:
 def main() -> None:
     """Download every input pinned in ``config.INPUTS``."""
     for name, pin in config.INPUTS.items():
-        logger.info("[ok] %s: %s", name, download(pin).relative_to(config.REPO_ROOT))
+        logger.info("[ok] %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
 
 
 if __name__ == "__main__":
