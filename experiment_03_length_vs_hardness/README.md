@@ -49,22 +49,17 @@ make experiment3:reproduce
 
 ## Length against difficulty
 
-`length_vs_hardness.py` counts length against three notions of difficulty, all from released files:
-- Selective DPO's held-out loss for each of its four released orderings;
-- GPT-4's score gap in UltraFeedback;
-- annotators' preference strength in HelpSteer3.
-
-The split into task prompts (FLAN, FalseQA) and chat prompts comes from the six raw UltraFeedback files that
-`make data` downloads.
+`length_vs_hardness.py` compares length with three measures of difficulty, all from released files. The measures are
+Selective DPO's held-out loss for each of its four released orderings, GPT-4's score gap in UltraFeedback, and
+annotators' preference strength in HelpSteer3. The split into task prompts (FLAN, FalseQA) and chat prompts comes from
+the six raw UltraFeedback files that `make data` downloads.
 
 **Findings** (`results/length_vs_hardness.json`):
-- The size of the difficulty score grows with total pair length: Spearman 0.34–0.54 across the four orderings.
-- Length against difficulty is U-shaped. Under the Qwen2.5-7B ordering, the median combined length of both answers is:
-  - 4,531 characters in the easiest 5%;
-  - 578 characters around the 65th percentile;
-  - 3,960 characters in the hardest 5%.
-
-  The discarded middle is short.
+- Longer pairs tend to have more extreme difficulty scores, very easy or very hard (Spearman 0.34–0.54 across the four
+  orderings).
+- Length is U-shaped against difficulty. Under the Qwen2.5-7B ordering, the median length of both answers together is
+  4,531 characters in the easiest 5%, 578 around the 65th percentile and 3,960 in the hardest 5%. The shortest
+  pairs, at the bottom of the U, are in the half Selective DPO drops.
 
 ## Training subsets
 
