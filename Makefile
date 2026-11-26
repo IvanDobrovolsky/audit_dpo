@@ -1,7 +1,7 @@
 PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
-.PHONY: data check format reproduce rater
+.PHONY: data check format reproduce FORCE
 
 # Downloads every input pinned in audit_dpo/config.py into data/; needs no token.
 data:
@@ -16,11 +16,42 @@ format:
 	$(RUFF) format .
 	$(RUFF) check --fix .
 
-# Pulls the pinned data, then recomputes the audit draw and every result from it (the judges' answers included) and the
-# tracked labels, and compares them with labels/, results/ and the published table. Needs no token; sends nothing.
+# Make cannot list a target with a colon as a prerequisite, so reproduce calls them.
 reproduce: data
-	$(PY) -m experiment_03_length_vs_hardness.reproduce
+	@$(MAKE) --no-print-directory experiment3:reproduce
+	@$(MAKE) --no-print-directory experiment1:reproduce
+
+experiment1\:panel: FORCE
+	$(PY) -m experiment_01_judge_panel.panel
+
+experiment1\:publish: FORCE
+	$(PY) -m experiment_01_judge_panel.publish
+
+experiment1\:audit: FORCE
+	$(PY) -m experiment_01_judge_panel.audit
+
+experiment1\:rater: FORCE
+	$(PY) -m experiment_01_judge_panel.rater.rater
+
+experiment1\:score: FORCE
+	$(PY) -m experiment_01_judge_panel.score
+
+experiment1\:wording: FORCE
+	$(PY) -m experiment_01_judge_panel.wording
+
+experiment1\:reproduce: FORCE
 	$(PY) -m experiment_01_judge_panel.reproduce
 
-rater:
-	$(PY) -m experiment_01_judge_panel.rater.rater
+experiment3\:length_vs_hardness: FORCE
+	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
+
+experiment3\:build_subsets: FORCE
+	$(PY) -m experiment_03_length_vs_hardness.build_subsets
+
+experiment3\:publish_subsets: FORCE
+	$(PY) -m experiment_03_length_vs_hardness.publish_subsets
+
+experiment3\:reproduce: FORCE
+	$(PY) -m experiment_03_length_vs_hardness.reproduce
+
+FORCE:

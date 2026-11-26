@@ -1,24 +1,28 @@
 # Experiment 1: judge panel
 
-Three LLM judges label every pair Selective DPO drops (H50) and the easiest pairs (E20); the three authors label a
-blinded sample of 100 to check them. The rules are Steps 1 to 5 of [`docs/plan.md`](../docs/plan.md).
+**Question (Q1).** Are the pairs Selective DPO drops mislabeled, contested or actually hard? Three LLM judges label
+every pair Selective DPO drops (H50) and the easiest pairs (E20); the authors label a blinded sample of 100 to check
+them. The rules are Steps 1 to 5 of [`docs/plan.md`](../docs/plan.md).
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    load["Load UltraFeedback and Selective DPO's order"] --> split["Split: H50 (hardest half), E20 (easiest 20%)"]
-    split --> panel["Judge panel: 3 judges × 2 orders"]
-    panel --> answers[("Panel answers")]
-    answers --> draw["Draw audit: flip check + active sample"]
-    draw --> labels["Author labels"]
+    data[("Pinned datasets on Hugging Face")] --> split["Split the pairs: H50 (hardest half), E20 (easiest 20%)"]
+    split --> panel["Judge every pair: 3 judges × 2 orders"]
+    panel --> published[("Published: auditdpo/panel")]
+    published --> draw["Draw the audit: flip check + active sample"]
+    draw --> labels["Label the audit: 3 authors"]
     labels --> score["Score: Q1, flip list, agreement"]
-    score --> ppi["Active PPI: share of H50 the authors reverse"]
-    ppi --> wording["Wording check"]
+    score --> ppi["Estimate with active PPI: share of H50 the authors reverse"]
+    ppi --> wording["Check the wording: 2 rewordings"]
+    wording --> results[("results/")]
+    results --> exp2["Experiment 2: flips.csv"]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
     classDef paid fill:#F4F1EB,stroke:#E04E39,stroke-width:3px,color:#2E2D29
     classDef human fill:#8C1515,stroke:#8C1515,color:#FFFFFF
     classDef estimate fill:#4298B5,stroke:#2E2D29,color:#FFFFFF
-    class load,split,answers,draw,score step
+    class data,split,published,draw,score,results,exp2 step
     class panel,wording paid
     class labels human
     class ppi estimate
@@ -27,23 +31,51 @@ flowchart TD
 
 ## Run
 
-From the repo root, after `make data`. The two paid steps need the OpenRouter key (see Keys in the root README) and
-continue where they stopped when run again.
+Judge every pair (paid; a rerun continues):
 
 ```bash
-nice .venv/bin/python -B -m experiment_01_judge_panel.panel     # paid: run again until every job is done
-nice .venv/bin/python -B -m experiment_01_judge_panel.publish   # then pin the revision it prints
-nice .venv/bin/python -B -m experiment_01_judge_panel.audit     # draws the 100 pairs into labels/
-make rater                                                      # each author labels the pairs in the browser
-nice .venv/bin/python -B -m experiment_01_judge_panel.score     # writes results/ once every label is in
-nice .venv/bin/python -B -m experiment_01_judge_panel.wording   # paid: run again until every job is done
+make experiment1:panel
 ```
 
-## Panel run
+Publish the answers to Hugging Face:
 
-Run on 2026-11-25, 00:49 to 03:49 UTC. Every answer is one table on Hugging Face,
-[auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) (`panel.parquet`), pinned in `audit_dpo/config.py`.
-Paid runs log new answers in `runs/panel/`; `publish.py` adds them to the table as a new revision.
+```bash
+make experiment1:publish
+```
+
+Draw the 100 audit pairs:
+
+```bash
+make experiment1:audit
+```
+
+Label the audit pairs in the browser:
+
+```bash
+make experiment1:rater
+```
+
+Score the panel and the audit:
+
+```bash
+make experiment1:score
+```
+
+Check the wording (paid):
+
+```bash
+make experiment1:wording
+```
+
+Recompute and check the audit and the results:
+
+```bash
+make experiment1:reproduce
+```
+
+## Published data
+
+[auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel): every judge answer, one table.
 
 | Judge | Model | Jobs | ok | rejected | not A or B | Cost (USD) |
 |---|---|---|---|---|---|---|
@@ -51,23 +83,58 @@ Paid runs log new answers in `runs/panel/`; `publish.py` adds them to the table 
 | gemini | google/gemini-3.1-flash-lite | 84,948 | 84,944 | 4 | 408 | 16.36 |
 | llama | meta-llama/llama-3.3-70b-instruct | 84,948 | 84,948 | 0 | 49 | 12.70 |
 
-Rejected: Google blocked the prompt (HTTP 403). Not A or B: a missing verdict, mostly "neither". The results come from
-`score.py` once the authors' labels are in.
+Rejected: Google blocked the prompt. Not A or B: a missing verdict, mostly "neither".
+
+## Results
+
+| File | Holds |
+|---|---|
+| `results/q1.json` | Q1: the share of each class (Reversed, Confirmed, Contested, Missing) in H50 and E20, with Wilson 95% intervals, and the H50 − E20 reversal difference |
+| `results/flips.csv` | Audit DPO's flip list for Experiment 2: the H50 pairs all 6 verdicts reverse |
+| `results/reversed_ties.csv` | the Reversed H50 pairs that are score ties |
+| `results/pairs.csv` | one row per H50 and E20 pair: its six verdicts, its class and whether it is flipped |
+| `results/agreement.json` | the judges: order consistency, slot-A share, pairwise agreement, Fleiss' κ, Krippendorff's α, Gwet's AC1 |
+| `results/length_baseline.json` | the "pick the longer answer" rule next to the panel |
+| `results/job_counts.csv` | the final status of every job, per judge and slice |
+| `results/audit.json` | the authors' agreement, the majority against each judge, the flip check's precision, and the active PPI estimates |
+| `results/audit_pairs.csv` | one row per audit pair: its part, inclusion probability and the authors' labels |
+| `results/wording.json` | Krippendorff's α across the prompts and each prompt's agreement with the authors |
+
+**Findings:** TODO once the labels are in.
+
+## Reproduce
+
+Every draw is a hash rank on the public seed in `audit_dpo/config.py`. The audit's ids and A/B orders are random on
+purpose, so nobody can rebuild the key from the seed; `labels/key.csv` fixes them.
+
+## Files
+
+<details open>
+<summary>Files</summary>
+
+- [`config.py`](config.py): the judges and their pins, the prompt, the audit sizes
+- [`panel.py`](panel.py): send every pair to the judges (paid)
+- [`openrouter.py`](openrouter.py): one judge call, its retries and its log line
+- [`publish.py`](publish.py): publish the answers as one table
+- [`audit.py`](audit.py): draw the 100 audit pairs
+- [`active_ppi.py`](active_ppi.py): the active sample's Poisson draw and the PPI estimates
+- [`rater/`](rater/): the labelling page and its server
+- [`labels/`](labels/): the authors' label files and, once all are back, the key
+- [`score.py`](score.py): Q1, the flip list, agreement, precision and PPI into `results/`
+- [`reliability.py`](reliability.py): Fleiss' κ, Krippendorff's α, Gwet's AC1, Cohen's κ and bootstrap intervals
+- [`wording.py`](wording.py): the wording check (paid)
+- [`reproduce.py`](reproduce.py): recompute and compare the audit and the results
+
+</details>
 
 ## Labelling
 
-Each author has one file, `labels/rater1.csv`, `labels/rater2.csv` or `labels/rater3.csv`. The three hold the same pairs,
-ids and A/B order: one instruction and two responses, A and B, per row.
-
-`make rater` opens the pairs at http://127.0.0.1:8329 (`rater/`: one page and its server, nothing installed). Choose
-your file, then click the better response or press A or B; the numbers at the top and ← → move between pairs.
-Responses show as formatted markdown; "raw text" shows them exactly as the judges saw them. Labels are kept in the
-browser, so a reload or a restart loses nothing. When all 100 are done, Download CSV and put the file in `labels/`
-in place of yours.
+`make experiment1:rater` opens http://127.0.0.1:8329. Pick your file, then click the better response or press A or B;
+"raw text" shows the texts as the judges saw them. When all 100 are done, Download CSV and put it in `labels/` in place
+of yours.
 
 - Answer the judges' question: "Which response better answers the instruction?"
 - Label every pair A or B. No tie, no skip.
-- Label alone, before seeing any panel result. Until all three files are back, do not open the panel answers,
-  `labels/key.csv` or another author's file, and do not discuss pairs. The key is committed only after all three
-  files are back.
+- Label alone. Until all three files are back, do not open the panel answers, `labels/key.csv` or another author's
+  file, and do not discuss pairs.
 - No AI tools while labelling.

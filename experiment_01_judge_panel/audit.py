@@ -83,7 +83,7 @@ def main() -> None:
         (config.LABELS / f"{author}.csv").write_bytes(sheet.encode("utf-8"))
     key.to_csv(config.LABELS / "key.csv", index=False, lineterminator="\n")
     logger.info("%s pairs drawn from the complete panel run", len(key))
-    logger.info("each author labels with make rater; nobody opens %s until all are back", config.LABELS / "key.csv")
+    logger.info("label with make experiment1:rater; nobody opens %s until all are back", config.LABELS / "key.csv")
 
 
 if __name__ == "__main__":

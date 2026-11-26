@@ -156,10 +156,19 @@ def test_an_error_is_retried_after_2_8_and_32_seconds_then_left(monkeypatch):
     assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["rejected"] and len(sent) == 1
 
 
-def test_the_client_sends_the_key_from_the_environment_or_the_secrets_file(monkeypatch, tmp_path):
-    monkeypatch.setenv(config.KEY_ENV, "test-key-from-env")
-    assert openrouter.client().headers["authorization"] == "Bearer test-key-from-env"
-    monkeypatch.delenv(config.KEY_ENV)
-    (tmp_path / "key").write_text("test-key-from-file\n")
+def test_the_client_reads_the_key_only_from_the_secrets_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-from-env")
     monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "key"))
+    (tmp_path / "key").write_text("test-key-from-file\n")
     assert openrouter.client().headers["authorization"] == "Bearer test-key-from-file"
+
+
+@pytest.mark.parametrize("content", [None, "", " \n"])
+def test_a_missing_or_empty_key_file_stops_before_any_call(monkeypatch, tmp_path, content):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-from-env")
+    monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "key"))
+    if content is not None:
+        (tmp_path / "key").write_text(content)
+    with pytest.raises(SystemExit, match="put the OpenRouter key in") as stop:
+        openrouter.client()
+    assert "test-key" not in str(stop.value)

@@ -1,7 +1,6 @@
 """OpenRouter calls: build a judge's pinned request, send it with a few retries, and turn each reply into a log line."""
 
 import datetime
-import os
 import re
 import time
 from collections.abc import Iterator
@@ -67,8 +66,11 @@ class Attempt(BaseModel):
 
 
 def client() -> httpx.Client:
-    """Return an HTTP client that sends the OpenRouter key, from config.KEY_ENV or else config.KEY_FILE, in a header."""
-    key = os.environ.get(config.KEY_ENV) or Path(config.KEY_FILE).read_text(encoding="utf-8").strip()
+    """Return an HTTP client that sends the OpenRouter key, read only from config.KEY_FILE, in a header."""
+    path = Path(config.KEY_FILE)
+    key = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    if not key:
+        raise SystemExit(f"openrouter: put the OpenRouter key in {path}")
     return httpx.Client(headers={"Authorization": f"Bearer {key}", "X-OpenRouter-Metadata": "enabled"}, timeout=120)
 
 

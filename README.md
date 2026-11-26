@@ -14,41 +14,78 @@ investigate if Selective DPO’s gains are indeed from length bias.
 
 ## Setup
 
-Requires [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the exact package versions in `uv.lock`.
 
 ```bash
 uv sync
-make data        # pinned public datasets and the team's published data (huggingface.co/auditdpo) into data/ (1.4 GB)
-make check       # lint and tests
-make reproduce   # make data, then recompute the audit draw and every result and compare them with the files
-make rater       # the author audit's labelling page at http://127.0.0.1:8329 (after the audit is drawn)
-make format
 ```
 
-Code follows the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html), checked by ruff;
-`make check` also keeps every Python file at 500 lines or fewer.
+Downloads the pinned datasets and reproduces every result. This step does not require API and GPU compute: the
+outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only pulled.
 
-## Keys
+```bash
+make reproduce
+```
 
-Secrets are read at run time and never printed or logged.
+## Data
 
-| Step | Secret | Set in |
+
+| Input | Revision | Used by |
 |---|---|---|
-| Experiment 1 `panel` and `wording` (paid) | OpenRouter key: `OPENROUTER_API_KEY`, else `/etc/secrets/open-router` | `experiment_01_judge_panel/config.py` |
-| Publishing data to huggingface.co/auditdpo | Hugging Face token: `/etc/secrets/hf` | `audit_dpo/config.py` |
-| `make data`, `make check`, `make reproduce` | none | |
+| [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | Experiments 1, 2 and 3 |
+| [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | Experiment 3 |
+| [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | Experiment 3 |
+| [auditdpo/selective-dpo-orderings](https://huggingface.co/datasets/auditdpo/selective-dpo-orderings) | `7a1fa93` | Experiments 1, 2 and 3 |
+| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `b3ef5e4` | Experiment 1 |
+| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | Experiments 2 and 3 |
 
-`make data` only downloads the pinned public data. `make reproduce` runs it, then only recomputes from that data and the
-tracked answers and labels, and sends nothing.
 
-## Layout
+## Runtime and compute
 
-| Path | Contents |
-|---|---|
-| `audit_dpo/` | Code and pins shared by the experiments: pinned inputs, the seed and pair counts, the ranked UltraFeedback pairs, sampling, Hugging Face download and upload |
-| `experiment_01_judge_panel/` | Experiment 1 (judge panel), with its tracked answers, labels and results |
-| `experiment_02_label_swap/` | Experiment 2 (label-swap training): planned |
-| `experiment_03_length_vs_hardness/` | Experiment 3 (length vs hardness) and the training subsets for Experiment 2 |
-| `tests/` | Unit tests |
-| `docs/` | The study plan (`plan.md`) and `references.bib` |
-| `data/`, `runs/` | Downloaded inputs and training outputs, git-ignored |
+`make reproduce` needs no secret, API or GPU. Recreating the experiments from scratch does:
+
+| Step | Runs on | Secret | Time | Cost |
+|---|---|---|---|---|
+| Experiment 1: AI panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
+| Experiment 2: DPO training | GPU | TODO | TODO | TODO |
+| Publishing the datasets | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | | none |
+
+## Experiments
+
+| Experiment | Question | Details |
+|---|---|---|
+| 1. AI panel | Are the pairs Selective DPO drops mislabeled, contested or hard? Three LLM judges label every dropped pair and the easiest ones; the authors check a blinded sample of 100. | [README](experiment_01_judge_panel/README.md) |
+| 2. DPO training | Does fixing the mislabeled pairs beat dropping them, and does Selective DPO's gain come from length? Qwen3 trained on six training sets from Experiments 1 and 3. Planned. | [README](experiment_02_label_swap/README.md) |
+| 3. Length vs hardness | How much of Selective DPO's difficulty ranking is response length? It also builds the length-controlled training subsets for Experiment 2. | [README](experiment_03_length_vs_hardness/README.md) |
+
+## Project structure
+
+<details open>
+<summary>Folders</summary>
+
+- [`audit_dpo/`](audit_dpo/): code and pins every experiment shares
+- [`experiment_01_judge_panel/`](experiment_01_judge_panel/): Experiment 1
+- [`experiment_02_label_swap/`](experiment_02_label_swap/): Experiment 2
+- [`experiment_03_length_vs_hardness/`](experiment_03_length_vs_hardness/): Experiment 3
+- [`tests/`](tests/): one test file per module
+- [`docs/`](docs/): the study plan and the references
+- `data/` and `runs/`: downloaded inputs and run outputs, git-ignored
+
+</details>
+
+## Styleguide and tests
+
+[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html), checked by
+[ruff](https://docs.astral.sh/ruff/).
+
+Lint, check the formatting and run the tests:
+
+```bash
+make check
+```
+
+Reformat and apply linting fixes:
+
+```bash
+make format
+```

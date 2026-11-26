@@ -2,6 +2,51 @@
 
 **Question.** How much of Selective DPO's difficulty ranking, and of its gain, comes from response length?
 
+This experiment measures the ranking half and builds the training subsets with which Experiment 2 measures the gain
+half. The rules are Step 6 of [`docs/plan.md`](../docs/plan.md).
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
+flowchart TD
+    data[("Pinned datasets on Hugging Face")] --> lengths["Measure length against difficulty: 4 orderings, GPT-4 scores, human preference"]
+    data --> subsets["Pick the training subsets: Easy-50, Rand-50, Len-50, Easy-Len-50"]
+    subsets --> build["Build the training table and check it against the published one"]
+    build --> published[("Published: auditdpo/length-subsets")]
+    lengths --> results[("results/")]
+    build --> results
+    published --> exp2["Experiment 2: training subsets"]
+
+    classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
+    class data,lengths,subsets,build,published,results,exp2 step
+    linkStyle default stroke:#B1040E
+```
+
+## Run
+
+Measure length against difficulty:
+
+```bash
+make experiment3:length_vs_hardness
+```
+
+Build the training table and check it against the published one:
+
+```bash
+make experiment3:build_subsets
+```
+
+Publish the training table to Hugging Face:
+
+```bash
+make experiment3:publish_subsets
+```
+
+Recompute and check the results and the training table:
+
+```bash
+make experiment3:reproduce
+```
+
 ## Length against difficulty
 
 `length_vs_hardness.py` counts length against three notions of difficulty, all from released files:
@@ -39,16 +84,34 @@ at [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-sub
 - `publish_subsets.py` builds the table, uploads it with its dataset card (token from `/etc/secrets/hf`), and prints
   the commit id to set as the `revision` of `INPUTS["length_subsets"]` in `audit_dpo/config.py`.
 
-```bash
-nice .venv/bin/python -B -m experiment_03_length_vs_hardness.build_subsets
-nice .venv/bin/python -B -m experiment_03_length_vs_hardness.publish_subsets  # uploads to Hugging Face
-```
+## Results
+
+| File | Made by | Holds |
+|---|---|---|
+| `results/length_vs_hardness.json` | `length_vs_hardness.py` | for each of the four orderings, length by difficulty and by length decile with Spearman correlations; length against GPT-4's score gap, also for task and chat prompts; against HelpSteer3's preference strength |
+| `results/length_subsets.json` | `build_subsets.py` | the rules' settings and checks, and per subset its size, overlaps, length groups, length against Easy-50 (KS test), and task and tie shares |
+| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `publish_subsets.py` | the training table Experiment 2 reads |
 
 ## Reproduce
 
 `make reproduce` runs `reproduce.py`. It recomputes both files in `results/` and the training table in memory,
 compares them byte for byte with the files on disk and the published table, and exits 1 unless all match. It writes
 nothing and needs no token.
+
+## Files
+
+<details open>
+<summary>Files</summary>
+
+- [`config.py`](config.py): the results folder and the training subsets' rules
+- [`length_vs_hardness.py`](length_vs_hardness.py): length against difficulty
+- [`subsets.py`](subsets.py): pick the four training subsets
+- [`build_subsets.py`](build_subsets.py): build and check the training table
+- [`publish_subsets.py`](publish_subsets.py): publish the training table
+- [`reproduce.py`](reproduce.py): recompute and compare the results and the table
+- [`results/`](results/): the results files
+
+</details>
 
 ## Open questions for the team
 

@@ -22,9 +22,9 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
-  call attempt is logged in `runs/panel/<judge>.jsonl`. Keys: OpenRouter from `OPENROUTER_API_KEY` or
-  `/etc/secrets/open-router` (panel and wording only), Hugging Face from `/etc/secrets/hf` (publishing only);
-  `make data` and `make reproduce` need none. Never read, print or log a key.
+  call attempt is logged in `runs/panel/<judge>.jsonl`. Keys come only from files, never environment variables:
+  OpenRouter from `/etc/secrets/open-router` (panel and wording only), Hugging Face from `/etc/secrets/hf` (publishing
+  only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.
@@ -61,9 +61,8 @@ checks, review).
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) via ruff with 120-character lines.
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
-- Flat scripts, one job each, named for the job, run as modules
-  (`nice .venv/bin/python -B -m experiment_01_judge_panel.panel`). No command-line arguments: settings live in the
-  experiment's `config.py`.
+- Flat scripts, one job each, named for the job, run as modules, each with a `make experimentN:<script>` target
+  (`make experiment1:panel`). No command-line arguments: settings live in the experiment's `config.py`.
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.

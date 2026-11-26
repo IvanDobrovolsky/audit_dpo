@@ -3,6 +3,8 @@ name = "audit-dpo"
 version = "0.0.1"
 description = "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization"
 requires-python = "==3.12.*"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "httpx",
     "huggingface_hub",
