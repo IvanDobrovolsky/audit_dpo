@@ -113,6 +113,33 @@ def test_q1_flips_and_job_counts(judged, monkeypatch):
     assert list(score.pair_table(items, jobs).query("flip == 1").item_key) == ["p0021", "p0022", "p0023", "p0025"]
 
 
+def test_scoring_stops_while_a_job_is_not_done(judged):
+    items, *_ = judged
+    assert len(score.complete_job_table(items)) == N_JOBS
+    with pytest.raises(SystemExit, match=r"not complete \(prompt plain\)"):
+        score.complete_job_table(items, "plain")  # never sent
+    append("claude", (items.item_key[0], config.ORDERS[0], "main", "error", None))
+    with pytest.raises(SystemExit, match=r"panel run is not complete \(prompt main\)"):
+        score.complete_job_table(items)
+
+
+def test_the_precision_and_its_length_baselines_skip_equal_lengths():
+    table = pd.DataFrame(
+        {
+            "part": ["F", "F", "F", "F", "A"],
+            "majority": ["R", "R", "C", "R", "R"],
+            "lc": [1, 5, 3, 4, 1],
+            "lr": [2, 5, 1, 9, 2],
+            "tie": [0, 1, 0, 0, 0],
+        }
+    )
+    p = score.flip_check_precision(table)
+    assert (p["precision"]["k"], p["precision"]["n"], p["lower_bound_above_half"], p["ties"]) == (3, 4, False, 1)
+    assert (p["rejected_longer"]["k"], p["rejected_longer"]["n"]) == (2, 3)
+    rule = p["length_rule_agrees_with_majority"]
+    assert (rule["k"], rule["n"]) == (3, 3)
+
+
 def write_labels(rows_by_author):
     """Write each author's label file from a list of (id, label) rows."""
     for author, rows in rows_by_author.items():

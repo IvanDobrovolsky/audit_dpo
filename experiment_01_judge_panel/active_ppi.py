@@ -26,9 +26,9 @@ def ppi_estimate(coef: float, f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, p
     n_pop, r, w = len(f_pop), y - coef * f, 1 / pi
     theta = coef * float(f_pop.mean()) + float(np.sum(r * w)) / n_pop
     se = math.sqrt(float(np.sum((1 - pi) * (r * w) ** 2))) / n_pop
-    # A uniform sample of the same size: the weighted variance of the residuals, with the finite-population factor.
-    s2 = float(np.sum(w * (r - np.sum(w * r) / np.sum(w)) ** 2) / np.sum(w))
-    uniform_se = math.sqrt(max(0.0, 1 - len(y) / n_pop) * s2 / len(y))
+    # A uniform draw of the same size under the same formula (pi = n / N), so the two widths compare like for like.
+    m2 = float(np.sum(w * r**2) / np.sum(w))
+    uniform_se = math.sqrt(max(0.0, 1 - len(y) / n_pop) * m2 / len(y))
     return {
         "coef": float(coef),
         "theta": theta,

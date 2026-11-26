@@ -36,10 +36,10 @@ def audit_checks() -> dict[str, bool]:
 
 
 def result_checks() -> dict[str, bool]:
-    """Return, for each results file, whether it matches its text recomputed from the answers and the labels."""
+    """Return, for each results file, whether it matches its text recomputed; a file no script writes differs."""
     files = score.result_files() | (wording.result_files() if (config.RESULTS / "wording.json").exists() else {})
-    written = {path.name: path.read_bytes() for path in config.RESULTS.iterdir()}
-    return {name: written.get(name) == text.encode("utf-8") for name, text in files.items()}
+    written = {path.name: path.read_bytes() for path in config.RESULTS.iterdir() if path.is_file()}
+    return {name: name in files and written.get(name) == files[name].encode("utf-8") for name in files | written}
 
 
 def main() -> int:

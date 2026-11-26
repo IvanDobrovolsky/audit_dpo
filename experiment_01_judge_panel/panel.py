@@ -3,9 +3,11 @@
 import itertools
 import json
 import logging
+import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
@@ -50,8 +52,7 @@ def read_answers(judge: str) -> pd.DataFrame:
     published = pd.read_parquet(config.ANSWERS, columns=FIELDS, filters=[("judge", "==", judge)])
     path = config.NEW_ANSWERS / f"{judge}.jsonl"
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    if lines and not lines[-1].endswith("}"):  # a last line torn by a crash is skipped, so its job is sent again
-        lines.pop()
+    lines = [line for line in lines if line.endswith("}")]  # a line torn by a crash is skipped; its job is sent again
     logged = pd.DataFrame([json.loads(line) for line in lines], columns=FIELDS)
     if published.empty:
         return logged
@@ -65,9 +66,19 @@ def done_jobs(answers: pd.DataFrame) -> set[Job]:
     return set(last.loc[last.status.isin(["ok", "rejected"]), JOB].itertuples(index=False, name=None))
 
 
+def end_torn_line(path: Path) -> None:
+    """End a last line a crash left without its newline, so the next answer starts a line of its own."""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    with open(path, "rb+") as f:
+        f.seek(-1, os.SEEK_END)
+        if f.read(1) != b"\n":
+            f.write(b"\n")
+
+
 def send(jobs: list[Job], texts: Texts) -> None:
     """Send each job a judge has not done, each judge with its own config.WORKERS calls in flight; a stop stops all."""
-    http, lock, stopped = openrouter.client(), threading.Lock(), threading.Event()
+    lock, stopped = threading.Lock(), threading.Event()
     config.NEW_ANSWERS.mkdir(parents=True, exist_ok=True)
 
     def ask(judge: str, job: Job) -> None:
@@ -82,6 +93,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
             raise
 
     def run(judge: str) -> None:
+        end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
         done = done_jobs(read_answers(judge))
         todo = [job for job in jobs if job not in done]
         logger.info("%s: sending %s jobs", judge, f"{len(todo):,}")
@@ -89,7 +101,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
             for batch in itertools.batched(todo, 1000):
                 list(pool.map(lambda job: ask(judge, job), batch))
 
-    with ThreadPoolExecutor(len(config.JUDGES)) as pool:
+    with openrouter.client() as http, ThreadPoolExecutor(len(config.JUDGES)) as pool:
         list(pool.map(run, config.JUDGES))
 
 

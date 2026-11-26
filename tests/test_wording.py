@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import numpy as np
 import pytest
 from test_audit import fill
@@ -52,10 +53,22 @@ def test_sends_logs_and_scores_the_rewordings_and_a_rerun_sends_nothing(posts, l
     agree = report["agreement_with_author_majority"]
     assert agree["main"] == agree["plain"] and agree["slot"]["gemini"] == agree["main"]["gemini"]
     assert agree["slot"]["claude"]["p"] == 0.5  # always A: one order of each pair matches the majority
+    stable = {p: {k: (s[k]["k"], s[k]["n"]) for k in s} for p, s in report["flip_check_stability"].items()}
+    assert stable["main"] == stable["plain"] == {"all_six": (4, 4), "most_valid": (4, 4)}
+    assert stable["slot"] == {"all_six": (0, 4), "most_valid": (4, 4)}  # Claude's A keeps one order on UF-chosen
     written = (config.RESULTS / "wording.json").read_bytes()
     wording.main()
     assert len(posts) == 120 and (config.RESULTS / "wording.json").read_bytes() == written
     assert wording.result_files() == {"wording.json": written.decode()}
+
+
+def test_writes_nothing_while_a_rewording_job_has_failed(posts, monkeypatch):
+    fill()
+    busy = httpx.Response(503, text="busy")
+    fake_judges(monkeypatch, lambda j, user: busy if j == "llama" and "The better" in user else None)
+    with pytest.raises(SystemExit, match=r"not complete \(prompt slot\)"):
+        wording.main()
+    assert not (config.RESULTS / "wording.json").exists()
 
 
 def test_alpha_and_agreement_by_hand():
@@ -67,3 +80,5 @@ def test_alpha_and_agreement_by_hand():
     agree = wording.majority_agreement({"main": main}, np.array(["C", "R"]))
     assert (agree["main"]["all"]["k"], agree["main"]["all"]["n"]) == (8, 11)
     assert (agree["main"]["claude"]["k"], agree["main"]["claude"]["n"]) == (3, 4)
+    stable = wording.flip_check_stability({"main": main}, np.array([True, True]))["main"]
+    assert (stable["all_six"]["k"], stable["most_valid"]["k"], stable["most_valid"]["n"]) == (0, 1, 2)

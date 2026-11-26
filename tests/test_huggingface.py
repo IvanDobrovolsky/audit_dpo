@@ -88,15 +88,21 @@ def test_upload_without_a_token_file_stops_before_any_call(hub, monkeypatch, tmp
     assert hub.calls == [] and hub.tokens == []
 
 
-def test_main_downloads_every_pin(tmp_path, monkeypatch, logs):
+def test_main_downloads_only_the_missing_pins(tmp_path, monkeypatch, logs):
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(
         config, "INPUTS", {name: config.Pin(repo="org/ds", revision=REV, file=f"{name}.csv") for name in "ab"}
     )
-    monkeypatch.setattr(huggingface, "download", lambda pin: pin.path)
+    config.INPUTS["a"].folder.mkdir(parents=True)
+    config.INPUTS["a"].path.write_text("x\n")
+    fetched = []
+    monkeypatch.setattr(huggingface, "download", lambda pin: fetched.append(pin.file) or pin.path)
     huggingface.main()
-    lines = [f"[ok] {n}: data/hf/datasets/org/ds/{REV}/{n}.csv" for n in "ab"]
-    assert logs() == lines
+    assert fetched == ["b.csv"]
+    assert logs() == [
+        f"downloaded b: data/hf/datasets/org/ds/{REV}/b.csv",
+        "2 pinned inputs in data/, 1 downloaded now",
+    ]
 
 
 def test_a_pin_names_a_commit_not_a_branch():

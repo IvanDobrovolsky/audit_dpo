@@ -194,10 +194,16 @@ def test_an_unpinned_model_stops_the_run_and_a_rerun_continues(exp1, monkeypatch
     assert len({json.dumps(p) for p in first + second}) == N_JOBS * 3
 
 
-def test_a_last_line_torn_by_a_crash_is_skipped_so_its_job_is_sent_again(exp1):
+def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_its_own(exp1, monkeypatch):
     whole = json.dumps(
         dict.fromkeys(panel.FIELDS) | {"item_key": "p1", "order": "o1", "prompt": "main", "status": "ok"}
     )
     config.NEW_ANSWERS.mkdir()
-    (config.NEW_ANSWERS / "claude.jsonl").write_text(whole + "\n" + whole[:20], encoding="utf-8")
+    log = config.NEW_ANSWERS / "claude.jsonl"
+    log.write_text(whole + "\n" + whole[:20], encoding="utf-8")
     assert len(panel.read_answers("claude")) == 1
+    exp1.append(make_pairs())
+    fake_judges(monkeypatch)
+    panel.main()
+    assert log.read_text(encoding="utf-8").splitlines()[1] == whole[:20]
+    assert len(panel.read_answers("claude")) == 1 + N_JOBS

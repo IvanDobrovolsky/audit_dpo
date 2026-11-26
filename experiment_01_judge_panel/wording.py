@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+from pydantic import JsonValue
 
 import audit_dpo.log
 from experiment_01_judge_panel import config, panel, reliability, score
@@ -20,7 +21,10 @@ def audit_items(key: pd.DataFrame) -> pd.DataFrame:
 def prompt_verdicts(items: pd.DataFrame) -> dict[str, np.ndarray]:
     """Return each prompt's verdict codes on the audit pairs (pairs x judge-order runs), the panel prompt first."""
     prompts = ["main", *sorted(config.REWORDINGS)]
-    return {p: score.pair_table(items, score.job_table(items, p))[score.VERDICT_COLUMNS].to_numpy() for p in prompts}
+    return {
+        p: score.pair_table(items, score.complete_job_table(items, p))[score.VERDICT_COLUMNS].to_numpy()
+        for p in prompts
+    }
 
 
 def judge_columns(judge: str) -> list[int]:
@@ -52,6 +56,19 @@ def majority_agreement(
     return out
 
 
+def flip_check_stability(by_prompt: dict[str, np.ndarray], flip_check: np.ndarray) -> dict[str, JsonValue]:
+    """Return, per prompt, the Part F pairs still reversed by all six verdicts and by most of their valid verdicts."""
+    out: dict[str, JsonValue] = {}
+    for prompt, v in by_prompt.items():
+        runs = v[flip_check]
+        reversed_, valid = (runs == score.R).sum(axis=1), (runs != score.X).sum(axis=1)
+        out[prompt] = {
+            "all_six": score.share(reversed_ == runs.shape[1]),
+            "most_valid": score.share(reversed_ > valid / 2),
+        }
+    return out
+
+
 def result_files() -> dict[str, str]:
     """Return results/wording.json: alpha across the prompts and each prompt's agreement with the author majority."""
     key = score.labelled_key()
@@ -60,9 +77,11 @@ def result_files() -> dict[str, str]:
         "prompts": list(by_prompt),
         "pairs": len(key),
         "coding": f"{score.CODING}; alpha: unit = audit pair x judge x order, raters = prompts; agreement: share of "
-        "valid verdicts that match the author majority",
+        "valid verdicts that match the author majority; stability: Part F pairs, drawn as six of six reversed under "
+        "the main prompt, still reversed by all six verdicts and by most valid verdicts",
         "alpha_across_prompts": alpha_across_prompts(by_prompt),
         "agreement_with_author_majority": majority_agreement(by_prompt, score.author_codes(key).majority.to_numpy()),
+        "flip_check_stability": flip_check_stability(by_prompt, (key.part == "F").to_numpy()),
     }
     return {"wording.json": score.json_text(report)}
 

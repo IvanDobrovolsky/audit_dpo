@@ -75,3 +75,13 @@ def test_experiment_1_end_to_end(study, monkeypatch, logs):
         and "[same] experiment_01_judge_panel/labels/rater1.csv" in out
     )
     assert "[differs] experiment_01_judge_panel/labels/key.csv" in out
+
+
+def test_reproduce_skips_folders_and_flags_a_results_file_no_script_writes(exp1, monkeypatch):
+    monkeypatch.setattr(score, "result_files", lambda: {"q1.json": "{}\n"})
+    config.RESULTS.mkdir()
+    (config.RESULTS / "q1.json").write_text("{}\n")
+    (config.RESULTS / "figures").mkdir()
+    assert reproduce.result_checks() == {"q1.json": True}
+    (config.RESULTS / "old.csv").write_text("")
+    assert reproduce.result_checks() == {"q1.json": True, "old.csv": False}

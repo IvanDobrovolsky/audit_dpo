@@ -56,6 +56,15 @@ def test_estimates_match_the_formulas():
     assert exact["l_0"]["theta"] == pytest.approx(f_pop.mean()) and exact["l_0"]["se"] == 0
 
 
+def test_a_uniform_draw_has_the_uniform_width():
+    rng = np.random.default_rng(3)
+    f_pop = rng.random(50)
+    f, y = f_pop[rng.choice(50, 10, replace=False)], (rng.random(10) < 0.5).astype(float)
+    r = active_ppi.ppi_report(f_pop, f, y, np.full(10, 10 / 50))
+    for name in ("l_0", "l_1", "l_star"):
+        assert r[name]["width"] == pytest.approx(r[name]["uniform_width"])
+
+
 def simulate():
     """Return the population and, per replicate, the estimates for all pairs and for the non-tie domain.
 

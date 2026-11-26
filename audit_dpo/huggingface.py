@@ -45,9 +45,11 @@ def markdown_table(rows: pd.DataFrame) -> str:
 
 
 def main() -> None:
-    """Download every input pinned in ``config.INPUTS``."""
-    for name, pin in config.INPUTS.items():
-        logger.info("[ok] %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
+    """Download every input pinned in ``config.INPUTS`` that is not in data/ yet, one log line per download."""
+    missing = {name: pin for name, pin in config.INPUTS.items() if not pin.path.exists()}
+    for name, pin in missing.items():
+        logger.info("downloaded %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
+    logger.info("%s pinned inputs in data/, %s downloaded now", len(config.INPUTS), len(missing))
 
 
 if __name__ == "__main__":

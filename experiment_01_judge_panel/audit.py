@@ -74,10 +74,7 @@ def main() -> None:
     if not score.read_labels().empty:
         sys.exit("audit: the label files already have rows, so the audit was drawn; it is drawn once")
     items = panel.panel_pairs()
-    jobs = score.job_table(items)
-    if not jobs.status.isin(["ok", "rejected"]).all():
-        sys.exit("audit: the panel run is not complete; run panel.py again first (the audit is drawn once)")
-    key = draw_key(score.pair_table(items, jobs))
+    key = draw_key(score.pair_table(items, score.complete_job_table(items)))
     sheet = label_rows(key, items).to_csv(index=False, lineterminator="\n")
     for author in config.AUTHORS:
         (config.LABELS / f"{author}.csv").write_bytes(sheet.encode("utf-8"))

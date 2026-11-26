@@ -89,6 +89,14 @@ def job_table(items: pd.DataFrame, prompt: str = "main") -> pd.DataFrame:
     return jobs.assign(status=jobs.status.fillna("not_sent"), v=v)[[*names, "status", "v"]]
 
 
+def complete_job_table(items: pd.DataFrame, prompt: str = "main") -> pd.DataFrame:
+    """Return the job table; stop with one line unless every job's last status is ok or rejected."""
+    jobs = job_table(items, prompt)
+    if not jobs.status.isin(["ok", "rejected"]).all():
+        sys.exit(f"the panel run is not complete (prompt {prompt}); run it again first, nothing is written")
+    return jobs
+
+
 def pair_table(items: pd.DataFrame, jobs: pd.DataFrame) -> pd.DataFrame:
     """Return one row per pair: its columns, its six verdict codes, n_valid, f (the share that is R) and its class."""
     wide = jobs.assign(col="v_" + jobs.judge + "_" + jobs.order).pivot(index="item_key", columns="col", values="v")
@@ -275,7 +283,7 @@ def flip_check_precision(table: pd.DataFrame) -> dict[str, JsonValue]:
         "precision": p,
         "lower_bound_above_half": p["lo"] is not None and p["lo"] > 0.5,
         "length_rule_agrees_with_majority": longer_rule_agreement(pf),
-        "rejected_longer": share(pf.lr > pf.lc),
+        "rejected_longer": share(pf.lr > pf.lc, pf.lc != pf.lr),
         "ties": int(pf.tie.sum()),
     }
 
@@ -354,7 +362,7 @@ def result_files() -> dict[str, str]:
     """Return the text of every results file, from the answers files, the audit key and the authors' labels."""
     key = labelled_key()
     items = panel.panel_pairs()
-    jobs = job_table(items)
+    jobs = complete_job_table(items)
     pairs = pair_table(items, jobs)
     return panel_files(items, jobs, pairs) | audit_files(audit_table(key, pairs), pairs)
 

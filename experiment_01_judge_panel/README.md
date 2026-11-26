@@ -102,6 +102,12 @@ Not A or B: a missing verdict, a judge refused to pick one over another.
 
 **Findings:** TODO once the labels are in.
 
+**For the paper:**
+- In `agreement.json`, `three_judges` is the judges' agreement within one order and `six_runs` across orders, with
+  order flips counted against them; name the one reported.
+- The agreement in `audit.json` is on the 100 audit pairs, drawn towards the panel's reversals and split pairs, not on
+  H50 as a whole.
+
 ## Reproduce
 
 Every draw is a hash rank on the public seed in `audit_dpo/config.py`. The audit's ids and A/B orders are random on

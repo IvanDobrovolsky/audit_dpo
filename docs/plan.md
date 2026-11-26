@@ -232,6 +232,8 @@ rule.
   with the rewording's name as `prompt`; a rerun continues them as in Step 1. A new revision is then published.
 - **Report:** Krippendorff's α across prompts, each prompt a rater (the panel prompt's Step 1 verdicts on these pairs
   and the two rewordings), and each wording's agreement with the author-majority label.
+- **Flip stability** [Review]: per prompt, the Part F pairs still reversed by all six verdicts and by most of their
+  valid verdicts. Part F was drawn as six of six under the panel prompt, so fewer stay six of six under any rerun.
 
 ## Step 6. Length controls
 

@@ -1,9 +1,10 @@
 PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
-.PHONY: data check format reproduce FORCE
+.PHONY: data check format reproduce
 
-# Downloads every input pinned in audit_dpo/config.py into data/; needs no token.
+# Downloads every input pinned in audit_dpo/config.py that is not in data/ yet; needs no token.
+# Every experiment target runs it first.
 data:
 	$(PY) -m audit_dpo.huggingface
 
@@ -17,41 +18,39 @@ format:
 	$(RUFF) check --fix .
 
 # Make cannot list a target with a colon as a prerequisite, so reproduce calls them.
-reproduce: data
+reproduce:
 	@$(MAKE) --no-print-directory experiment3:reproduce
 	@$(MAKE) --no-print-directory experiment1:reproduce
 
-experiment1\:panel: FORCE
+experiment1\:panel: data
 	$(PY) -m experiment_01_judge_panel.panel
 
-experiment1\:publish: FORCE
+experiment1\:publish: data
 	$(PY) -m experiment_01_judge_panel.publish
 
-experiment1\:audit: FORCE
+experiment1\:audit: data
 	$(PY) -m experiment_01_judge_panel.audit
 
-experiment1\:rater: FORCE
+experiment1\:rater: data
 	$(PY) -m experiment_01_judge_panel.rater.rater
 
-experiment1\:score: FORCE
+experiment1\:score: data
 	$(PY) -m experiment_01_judge_panel.score
 
-experiment1\:wording: FORCE
+experiment1\:wording: data
 	$(PY) -m experiment_01_judge_panel.wording
 
-experiment1\:reproduce: FORCE
+experiment1\:reproduce: data
 	$(PY) -m experiment_01_judge_panel.reproduce
 
-experiment3\:length_vs_hardness: FORCE
+experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
 
-experiment3\:build_subsets: FORCE
+experiment3\:build_subsets: data
 	$(PY) -m experiment_03_length_vs_hardness.build_subsets
 
-experiment3\:publish_subsets: FORCE
+experiment3\:publish_subsets: data
 	$(PY) -m experiment_03_length_vs_hardness.publish_subsets
 
-experiment3\:reproduce: FORCE
+experiment3\:reproduce: data
 	$(PY) -m experiment_03_length_vs_hardness.reproduce
-
-FORCE:
