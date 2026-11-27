@@ -289,7 +289,7 @@ def flip_check_precision(table: pd.DataFrame) -> dict[str, JsonValue]:
 
 
 def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
-    """Return, for Parts F and A, the author majority's agreement with the panel and with picking the longer one."""
+    """Return, for Parts F and A, the agreement groups and the majority's agreement with the panel and length rule."""
     out = {}
     for part in ("F", "A"):
         p = table[table.part == part]
@@ -297,6 +297,7 @@ def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
         panel_side = np.where(directed.cls == "Reversed", R, C)
         out[part] = {
             "pairs": len(p),
+            "agreement": agreement_groups(p),
             "agrees_with_panel": share(directed.majority.to_numpy() == panel_side),
             "length_rule_agrees_with_majority": longer_rule_agreement(p),
             "majority_by_class": {

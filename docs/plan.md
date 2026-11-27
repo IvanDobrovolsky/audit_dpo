@@ -201,6 +201,9 @@ other than A or B, or a rejected request.
   across the three authors; across the authors and the three judges, a judge counting only where its two orders agree;
   across the authors and the six judge × order runs. Cohen's κ and raw agreement of the author majority with each
   judge. Agreement with the panel in Part F and Part A, next to the "pick the longer" rule.
+- **Per part** [Review; added after the results, a reported addition]: the same three agreement groups within Part F
+  and within Part A (`audit.json` `per_part`). Part F was drawn as six of six reversed, so its κ is near 0 by
+  prevalence; AC1 and raw agreement are the readable figures there.
 
 **Active PPI** [L14; `angelopoulos2023prediction`; Angelopoulos, Duchi and Zrnic 2023 (PPI++); `zrnic2024active`]:
 - Y_i = 1 if the author majority prefers UF-rejected, else 0.

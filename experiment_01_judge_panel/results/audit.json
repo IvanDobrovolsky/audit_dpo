@@ -225,6 +225,148 @@
  "per_part": {
   "F": {
    "pairs": 50,
+   "agreement": {
+    "authors": {
+     "coding": "raters = the 3 authors",
+     "fleiss_kappa": {
+      "value": 0.099485,
+      "observed": 0.626667,
+      "expected": 0.585422,
+      "n_units": 50
+     },
+     "krippendorff_alpha": {
+      "value": 0.105489,
+      "observed": 0.626667,
+      "expected": 0.58264,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.362284,
+      "observed": 0.626667,
+      "expected": 0.414578,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": -0.061439,
+       "hi": 0.27258,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": -0.054363,
+       "hi": 0.27743,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": 0.153362,
+       "hi": 0.558487,
+       "replicates": 2000
+      }
+     },
+     "pairwise": {
+      "rater1~rater2": {
+       "k": 30,
+       "n": 50,
+       "p": 0.6,
+       "lo": 0.461814,
+       "hi": 0.723916
+      },
+      "rater1~rater3": {
+       "k": 36,
+       "n": 50,
+       "p": 0.72,
+       "lo": 0.583349,
+       "hi": 0.825258
+      },
+      "rater2~rater3": {
+       "k": 28,
+       "n": 50,
+       "p": 0.56,
+       "lo": 0.42306,
+       "hi": 0.688378
+      }
+     }
+    },
+    "authors_and_judges": {
+     "coding": "raters = the authors and the 3 judges; a judge counts only where its two orders agree",
+     "fleiss_kappa": {
+      "value": -0.00142,
+      "observed": 0.749333,
+      "expected": 0.749689,
+      "n_units": 50
+     },
+     "krippendorff_alpha": {
+      "value": 0.001918,
+      "observed": 0.749333,
+      "expected": 0.748852,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.665639,
+      "observed": 0.749333,
+      "expected": 0.250311,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": -0.06067,
+       "hi": 0.05754,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": -0.057135,
+       "hi": 0.060681,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": 0.558877,
+       "hi": 0.763117,
+       "replicates": 2000
+      }
+     }
+    },
+    "authors_and_judge_runs": {
+     "coding": "raters = the authors and the 6 judge x order runs; a missing verdict is missing",
+     "fleiss_kappa": {
+      "value": -0.007613,
+      "observed": 0.822222,
+      "expected": 0.823565,
+      "n_units": 50
+     },
+     "krippendorff_alpha": {
+      "value": -0.005374,
+      "observed": 0.822222,
+      "expected": 0.823172,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.784136,
+      "observed": 0.822222,
+      "expected": 0.176435,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": -0.041963,
+       "hi": 0.027223,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": -0.039648,
+       "hi": 0.029385,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": 0.718455,
+       "hi": 0.843123,
+       "replicates": 2000
+      }
+     }
+    }
+   },
    "agrees_with_panel": {
     "k": 38,
     "n": 50,
@@ -248,6 +390,148 @@
   },
   "A": {
    "pairs": 50,
+   "agreement": {
+    "authors": {
+     "coding": "raters = the 3 authors",
+     "fleiss_kappa": {
+      "value": 0.100654,
+      "observed": 0.56,
+      "expected": 0.510756,
+      "n_units": 50
+     },
+     "krippendorff_alpha": {
+      "value": 0.10665,
+      "observed": 0.56,
+      "expected": 0.507472,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.138531,
+      "observed": 0.56,
+      "expected": 0.489244,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": -0.076078,
+       "hi": 0.281652,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": -0.068904,
+       "hi": 0.286441,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": -0.035398,
+       "hi": 0.337095,
+       "replicates": 2000
+      }
+     },
+     "pairwise": {
+      "rater1~rater2": {
+       "k": 27,
+       "n": 50,
+       "p": 0.54,
+       "lo": 0.403989,
+       "hi": 0.670303
+      },
+      "rater1~rater3": {
+       "k": 31,
+       "n": 50,
+       "p": 0.62,
+       "lo": 0.481504,
+       "hi": 0.741372
+      },
+      "rater2~rater3": {
+       "k": 26,
+       "n": 50,
+       "p": 0.52,
+       "lo": 0.385117,
+       "hi": 0.652029
+      }
+     }
+    },
+    "authors_and_judges": {
+     "coding": "raters = the authors and the 3 judges; a judge counts only where its two orders agree",
+     "fleiss_kappa": {
+      "value": 0.381746,
+      "observed": 0.712281,
+      "expected": 0.534626,
+      "n_units": 19
+     },
+     "krippendorff_alpha": {
+      "value": 0.240137,
+      "observed": 0.641505,
+      "expected": 0.52821,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.302652,
+      "observed": 0.632667,
+      "expected": 0.473242,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": 0.164452,
+       "hi": 0.567295,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": 0.098954,
+       "hi": 0.374664,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": 0.171569,
+       "hi": 0.44714,
+       "replicates": 2000
+      }
+     }
+    },
+    "authors_and_judge_runs": {
+     "coding": "raters = the authors and the 6 judge x order runs; a missing verdict is missing",
+     "fleiss_kappa": {
+      "value": 0.239373,
+      "observed": 0.64,
+      "expected": 0.526706,
+      "n_units": 50
+     },
+     "krippendorff_alpha": {
+      "value": 0.241063,
+      "observed": 0.64,
+      "expected": 0.525652,
+      "n_units": 50
+     },
+     "gwet_ac1": {
+      "value": 0.316507,
+      "observed": 0.64,
+      "expected": 0.473294,
+      "n_units": 50
+     },
+     "n_units": 50,
+     "bootstrap_95": {
+      "fleiss_kappa": {
+       "lo": 0.139985,
+       "hi": 0.340079,
+       "replicates": 2000
+      },
+      "krippendorff_alpha": {
+       "lo": 0.141896,
+       "hi": 0.341546,
+       "replicates": 2000
+      },
+      "gwet_ac1": {
+       "lo": 0.212875,
+       "hi": 0.441912,
+       "replicates": 2000
+      }
+     }
+    }
+   },
    "agrees_with_panel": {
     "k": 13,
     "n": 16,

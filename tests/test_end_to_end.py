@@ -56,6 +56,8 @@ def test_experiment_1_end_to_end(study, monkeypatch, logs):
     summary = json.loads((config.RESULTS / "audit.json").read_text())
     assert summary["precision"]["precision"]["k"] == summary["precision"]["precision"]["n"] == 6
     assert summary["pairs_by_part"] == {"F": 6, "A": 8}
+    by_part = {p: summary["per_part"][p]["agreement"]["authors"]["n_units"] for p in ("F", "A")}
+    assert by_part == {"F": 6, "A": 8}
     logs()
     assert reproduce.main() == 0
     assert logs() == [
