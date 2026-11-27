@@ -2,8 +2,13 @@
 
 **Question (Q3).** How much of the ranking, and of the gain, comes from response length?
 
-This experiment measures the ranking half and builds the training subsets with which Experiment 2 measures the gain
-half.
+Selective DPO orders pairs from easy to hard and trains on the easier half. This experiment checks how much that
+ordering follows response length. It also builds the training subsets that Experiment 2 uses to test how much of the
+gain comes from length.
+
+Selective DPO released four orderings, from Qwen2.5-7B, Gemma, Llama and Mistral. We compare length with all four,
+and the subsets use the Qwen2.5-7B one. Lengths are counted in characters, and a pair's length is both answers
+together.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
@@ -60,16 +65,18 @@ per pair (60,679), sorted by `prompt_id`, with a 0/1 column per subset of 30,340
 |---|---|
 | `in_easy50` | Easy-50: Selective DPO's kept half |
 | `in_rand50` | Rand-50: a random half |
-| `in_len50` | Len-50: a random half with Easy-50's length mix |
+| `in_len50` | Len-50: a random half that matches Easy-50 on length group, which answer is longer, and chat or task |
 | `in_easylen50` | Easy-Len-50: the easiest half of each of 10 length groups |
 
 ## Results
 
-| File | Made by | Holds |
-|---|---|---|
-| [`results/length_vs_hardness.json`](results/length_vs_hardness.json) | [`length_vs_hardness.py`](length_vs_hardness.py) | for each of the four orderings, length by difficulty and by length decile with Spearman correlations; length against GPT-4's score gap, also for task and chat prompts; against HelpSteer3's preference strength |
-| [`results/length_subsets.json`](results/length_subsets.json) | [`build_subsets.py`](build_subsets.py) | the rules' settings and checks, and per subset its size, overlaps, length groups, length against Easy-50 (KS test), and task and tie shares |
-| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | [`publish_subsets.py`](publish_subsets.py) | the training table Experiment 2 reads |
+| File | Holds |
+|---|---|
+| [`results/length_vs_hardness.json`](results/length_vs_hardness.json) | for each of the four orderings, length in each difficulty bin, difficulty in each length decile, and Spearman correlations. Also the median length and how often the longer answer wins, by GPT-4's score gap and by HelpSteer3's preference strength |
+| [`results/length_subsets.json`](results/length_subsets.json) | the rules' settings and checks, and per subset its size, overlaps, length groups, length against Easy-50 (KS test), and task and tie shares |
+
+Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. A tie is a pair where GPT-4
+gave both answers the same score.
 
 ## Files
 
