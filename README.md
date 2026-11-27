@@ -13,11 +13,10 @@ MT-Bench. Our results demonstrate when it is beneficial to relabel hard pairs ra
 investigate if Selective DPO’s gains are indeed from length bias.
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 260, "nodeSpacing": 30, "rankSpacing": 40}}}%%
 flowchart LR
-    data[("Datasets on Hugging Face")] --> exp1["Experiment 1: judge panel<br/>are the dropped pairs mislabeled?"]
-    data --> exp3["Experiment 3: length vs hardness<br/>is hard just long?"]
-    exp1 --> exp2["Experiment 2: DPO training<br/>fix, drop or control for length"]
+    data[("Datasets on Hugging Face")] --> exp1["Experiment 1<br/>judge panel"]
+    data --> exp3["Experiment 3<br/>length vs hardness"]
+    exp1 --> exp2["Experiment 2<br/>DPO training"]
     exp3 --> exp2
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
@@ -54,7 +53,7 @@ make reproduce
 | [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | Experiments 1, 2 and 3 |
 | [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | Experiment 3 |
 | [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | Experiment 3 |
-| [auditdpo/selective-dpo-orderings](https://huggingface.co/datasets/auditdpo/selective-dpo-orderings) | `7a1fa93` | Experiments 1, 2 and 3 |
+| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) | `7a1fa93` | Experiments 1, 2 and 3 |
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | Experiments 1 and 2 |
 | [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | Experiments 2 and 3 |
 
@@ -81,9 +80,10 @@ To recreate full experiments from scratch including API calls, GPU compute and t
 - [`experiment_03_length_vs_hardness/`](experiment_03_length_vs_hardness/): Experiment 3
 - [`tests/`](tests/): one test file per module
 - [`docs/`](docs/): the study plan and the references
-- `data/` and `runs/`: downloaded inputs and run outputs, git-ignored
 
 </details>
+
+`data/` (downloaded inputs) and `runs/` (run outputs) are created locally and git-ignored.
 
 ## Styleguide and tests
 

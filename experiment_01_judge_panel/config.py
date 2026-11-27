@@ -8,7 +8,7 @@ FOLDER = audit_dpo.config.REPO_ROOT / "experiment_01_judge_panel"
 ANSWERS = audit_dpo.config.INPUTS["panel"].path  # panel.parquet: every answer, published on Hugging Face
 TABLES = {p.file: p.path for n, p in audit_dpo.config.INPUTS.items() if n in ("panel_pairs", "panel_audit")}
 NEW_ANSWERS = audit_dpo.config.REPO_ROOT / "runs" / "panel"  # <judge>.jsonl: answers logged since, not published
-LABELS = FOLDER / "labels"  # labels/<author>.csv and the audit key, labels/key.csv
+LABELS = FOLDER / "labelling"  # the labelling page, the label files <author>.csv and audit_draw.csv
 RESULTS = FOLDER / "results"
 
 PROMPT = """<instruction>
@@ -26,7 +26,6 @@ PROMPT = """<instruction>
 Which response better answers the instruction? You must pick one, even if both are flawed.
 Reply with only the letter A or B."""
 
-REWORDINGS: dict[str, str] = {}  # the two wording-check prompts, added once the team approves their text
 
 CHOSEN_FIRST, REJECTED_FIRST = "o1", "o2"  # UF-chosen in slot A, UF-rejected in slot A
 ORDERS = (CHOSEN_FIRST, REJECTED_FIRST)
@@ -92,7 +91,7 @@ JUDGES = {
     ),
 }
 
-KEY_FILE = "/etc/secrets/open-router"  # the OpenRouter key, read by panel and wording; no environment variable
+KEY_FILE = "/etc/secrets/open-router"  # the OpenRouter key, read by panel; no environment variable
 WORKERS = 16  # calls in flight per judge
 
 FLIP_TIES = True  # the PAP's flip rule has no tie exception

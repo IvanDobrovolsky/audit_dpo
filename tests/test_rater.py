@@ -1,4 +1,4 @@
-"""Tests of rater/rater.py and rater/rater.html: what the server sends, and that the page's CSV reads back as written."""
+"""Tests of labelling/rater.py and labelling/rater.html: what the server sends, and that the page's CSV reads back as written."""
 
 import io
 import json
@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from experiment_01_judge_panel import config, score
-from experiment_01_judge_panel.rater import rater
+from experiment_01_judge_panel.labelling import rater
 
 TEXTS = ['say "hi", then\nstop', "=1+1", "ünïcode, 中文 and </script>", "-x\r\ny", ""]
 
@@ -40,7 +40,7 @@ def test_the_server_sends_the_page_and_the_pairs_without_labels():
 def test_the_page_loads_nothing_from_outside_and_downloads_the_label_files_header():
     page = rater.PAGE.read_text(encoding="utf-8")
     assert not re.search(r"https?://|<link|src=", page)
-    committed = (config.FOLDER / "labels" / "rater1.csv").read_text(encoding="utf-8").splitlines()[0]
+    committed = (config.FOLDER / "labelling" / "rater1.csv").read_text(encoding="utf-8").splitlines()[0]
     assert re.search(r'const HEADER = "([^"]+)"', page).group(1) == committed
 
 

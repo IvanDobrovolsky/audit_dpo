@@ -16,7 +16,8 @@ KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS  # E20 is ranks 
 RESULT_FILES = ["summary.json", "reliability.json", "audit.json"]
 TABLE_LINES = [f"[same] auditdpo/panel/{n}" for n in ["pairs.parquet", "audit.parquet"]]
 AUDIT_LINES = [
-    f"[same] experiment_01_judge_panel/labels/{n}" for n in ["key.csv", "rater1.csv", "rater2.csv", "rater3.csv"]
+    f"[same] experiment_01_judge_panel/labelling/{n}"
+    for n in ["audit_draw.csv", "rater1.csv", "rater2.csv", "rater3.csv"]
 ]
 
 
@@ -36,15 +37,13 @@ def test_experiment_1_end_to_end(study, monkeypatch, logs):
     posts = fake_judges(monkeypatch)
     panel.main()
     assert all(len(panel.done_jobs(panel.read_answers(j))) == 70 * 2 for j in config.JUDGES) and posts
-    out = "\n".join(logs()) if reproduce.main() == 0 else ""
-    assert "no audit yet" in out and "no results yet" in out
+    missing = [f"[missing] experiment_01_judge_panel/{f}" for f in ("labelling/audit_draw.csv", "results/summary.json")]
+    out = "\n".join(logs()) if reproduce.main() == 1 else ""
+    assert all(line in out for line in missing)
     audit.main()
     logs()
-    assert reproduce.main() == 0 and logs() == [
-        "experiment 1: no results yet",
-        *AUDIT_LINES,
-    ]
-    with pytest.raises(SystemExit, match="labels/ is not complete"):
+    assert reproduce.main() == 1 and logs() == [*AUDIT_LINES, missing[1]]
+    with pytest.raises(SystemExit, match="labelling/ is not complete"):
         score.main()
     assert not any(word in "\n".join(logs()) for word in CLASS_WORDS)  # nothing is shown before the labels
     fill()
@@ -71,14 +70,14 @@ def test_experiment_1_end_to_end(study, monkeypatch, logs):
     assert reproduce.main() == 1 and "[differs] auditdpo/panel/pairs.parquet" in "\n".join(logs())
     sheet = config.LABELS / "rater2.csv"
     sheet.write_text(sheet.read_text(encoding="utf-8").replace("answer", "answers", 1), encoding="utf-8")
-    key = pd.read_csv(config.LABELS / "key.csv", dtype=str)
-    key.assign(part=key.part.replace({"F": "A", "A": "F"})).to_csv(config.LABELS / "key.csv", index=False)
+    key = pd.read_csv(config.LABELS / "audit_draw.csv", dtype=str)
+    key.assign(part=key.part.replace({"F": "A", "A": "F"})).to_csv(config.LABELS / "audit_draw.csv", index=False)
     out = "\n".join(logs()) if reproduce.main() == 1 else ""
     assert (
-        "[differs] experiment_01_judge_panel/labels/rater2.csv" in out
-        and "[same] experiment_01_judge_panel/labels/rater1.csv" in out
+        "[differs] experiment_01_judge_panel/labelling/rater2.csv" in out
+        and "[same] experiment_01_judge_panel/labelling/rater1.csv" in out
     )
-    assert "[differs] experiment_01_judge_panel/labels/key.csv" in out
+    assert "[differs] experiment_01_judge_panel/labelling/audit_draw.csv" in out
 
 
 def test_reproduce_skips_folders_and_flags_a_results_file_no_script_writes(exp1, monkeypatch):

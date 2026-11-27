@@ -97,8 +97,8 @@ Rules:
   differ followed the position; each judge's order consistency is the position-bias check.
 - **Fixed text:** the prompt does not change once the run starts.
 - **Every attempt is logged**: one line in `runs/panel/<judge>.jsonl` with the answer text, the served model, the cost
-  and the status. A job is one pair in one order under one prompt (`main` or a rewording); it is done when its last
-  line is `ok` or `rejected`. A rerun sends every job not done.
+  and the status. A job is one pair in one order; it is done when its last line is `ok` or
+  `rejected`. A rerun sends every job not done.
 
   | Status | When | Then |
   |---|---|---|
@@ -111,10 +111,12 @@ Rules:
   the pinned one. Out of credit: top up and rerun.
 - **Published:** every answer is one public table on Hugging Face (`auditdpo/panel`, `panel.parquet`, pinned in
   `INPUTS`; `publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
-  `audit.parquet` once the labels are in). The authors do not open it while labelling. `labels/key.csv` is
+  `audit.parquet` once the labels are in). The authors do not open it while labelling. `labelling/audit_draw.csv` is
   committed only once all three label files are back.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
 - **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
+- **Resent once:** the 520 jobs whose answer was not A or B were sent once more ($0.12; the answers are in
+  `runs/panel/resend-not-a-or-b-2026-11-25.jsonl`, not in the table). No result uses them.
 
 ## Step 2. Draw the audit
 
@@ -134,8 +136,8 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
   π_A,i ≈ min(1, n_A λ_i / Σλ), the sum over H50 outside Part F. The floor of 0.8 was set by simulation on a synthetic
   H50 before the panel run: its intervals cover 92–99% there (`tests/test_active_ppi.py`).
 - **Combined inclusion probability:** π_i = 1 − (1 − π_F,i)(1 − π_A,i).
-- **Label files:** `labels/rater1.csv`, `labels/rater2.csv` and `labels/rater3.csv` get the same rows (`id`, `instruction`,
-  `response_A`, `response_B`, an empty `label`), with random ids and one random A/B order per pair. `labels/key.csv`
+- **Label files:** `labelling/rater1.csv`, `labelling/rater2.csv` and `labelling/rater3.csv` get the same rows (`id`, `instruction`,
+  `response_A`, `response_B`, an empty `label`), with random ids and one random A/B order per pair. `labelling/audit_draw.csv`
   maps each id to its pair, part, π, f, tie flag and order.
 - `audit.py` prints no panel result, and refuses if the label files already have rows, so it never overwrites the
   authors' work.
@@ -145,7 +147,7 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
 - **Same question as the judges** [TA: "use the same prompt for both the LLM judges and the human annotators"]:
   "Which response better answers the instruction?" A or B in every row; no tie, no skip; nothing else changed.
 - **Blind** [TA: label "before you see any judge results so it's actually blind"]: until all three files are back,
-  nobody opens the panel answers, `labels/key.csv` or another author's file.
+  nobody opens the panel answers, `labelling/audit_draw.csv` or another author's file.
 - **Alone and without AI tools.** No crowdworkers.
 - The step-by-step instructions are in `experiment_01_judge_panel/README.md`.
 
@@ -206,7 +208,7 @@ other than A or B, or a rejected request.
   and within Part A (`reliability.json` `audit`). Part F was drawn as six of six reversed, so its κ is near 0 by
   prevalence; AC1 and raw agreement are the readable figures there.
 
-**Active PPI** [L14; `angelopoulos2023prediction`; Angelopoulos, Duchi and Zrnic 2023 (PPI++); `zrnic2024active`]:
+**Active PPI** [L14; `angelopoulos2023prediction`; `angelopoulos2023ppi` (PPI++); `zrnic2024active`]:
 - Y_i = 1 if the author majority prefers UF-rejected, else 0.
 - **Target θ:** the share of H50 pairs whose author-majority label prefers UF-rejected. Headline: all H50 pairs
   (N = 30,339). Secondary: the non-tie H50 pairs (N = 25,288), with every mean and sum over them only.
@@ -224,22 +226,7 @@ other than A or B, or a rejected request.
 - Write *mislabeled* only if the lower end of that CI is above 0.5. With 50 pairs in Part F that takes at least 32
   agreements; 35 of 50 gives 56–81% [verified]. Otherwise write *panel-reversed*. Report the interval either way.
 
-## Step 5. Wording check
-
-`wording.py` [TA: "Prompt perturbations matter a lot for LLMs"]. It reports only: it never changes a flip or the flip
-rule.
-
-- **When:** after Step 4, on the 100 audit pairs only.
-- **Prompts:** two rewordings of the panel prompt; the team approves their texts before the run (open question 11).
-  Same rules as Step 1: one user message, forced A or B, fixed text.
-- **Calls:** 100 pairs × 2 rewordings × 3 judges × 2 orders = 1,200, logged in `runs/panel/<judge>.jsonl`
-  with the rewording's name as `prompt`; a rerun continues them as in Step 1. A new revision is then published.
-- **Report:** Krippendorff's α across prompts, each prompt a rater (the panel prompt's Step 1 verdicts on these pairs
-  and the two rewordings), and each wording's agreement with the author-majority label.
-- **Flip stability** [Review]: per prompt, the Part F pairs still reversed by all six verdicts and by most of their
-  valid verdicts. Part F was drawn as six of six under the panel prompt, so fewer stay six of six under any rerun.
-
-## Step 6. Length controls
+## Step 5. Length controls
 
 Experiment 3 (length vs hardness), `experiment_03_length_vs_hardness/` [PAP §3.4]. It counts length against
 difficulty (the ranking half of Q3) and builds four training subsets of 30,340 pairs each:
@@ -255,7 +242,7 @@ difficulty (the ranking half of Q3) and builds four training subsets of 30,340 p
   pinned in `audit_dpo/config.py`; `make data` downloads it.
 - The subset choices still open are in `experiment_03_length_vs_hardness/README.md`.
 
-## Step 7. Training and evaluation
+## Step 6. Training and evaluation
 
 Experiment 2 (label-swap training), `experiment_02_label_swap/` [PAP §3.5, §3.6]. Qwen3 0.6B and 1.7B from SFT
 checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 36 runs.
@@ -284,12 +271,12 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 ## Rules for every step
 
 - **The PAP is the design.** What goes beyond it, with its source: the TA's advice (same prompt for judges and
-  authors, forced choice, both orders, the wording check, several agreement measures, the precision), the Review's
+  authors, forced choice, both orders, several agreement measures, the precision), the Review's
   (the length baseline, Part F, α and AC1 next to κ) and L14's (Part A and PPI). Anything else needs a stated reason
   and the team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above are fixed before any
   panel result is seen. A change after that is a deviation, reported as one with its reason.
-- **Blinding.** Nobody reads the panel answers, `labels/key.csv` or a panel result until all three label files are
+- **Blinding.** Nobody reads the panel answers, `labelling/audit_draw.csv` or a panel result until all three label files are
   back. No script prints a verdict before Step 4.
 - **Human labels come only from the authors**: one blinded 100-pair audit. No crowdworkers, no new dataset, no AI
   labels in the authors' place.
@@ -326,12 +313,12 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 
 1. **Q2 and Q3 decision rules** are not in the PAP. Candidate for Q3 (Keshav): two arms are "≈" when the 90% CI of
    their LC difference lies within ±2 points. Agree on both before training.
-2. **OpenRouter credit:** top up the key and set its credit limit before the panel run.
-3. **Which ordering defines the dropped half:** the released Qwen2.5-7B ordering (what the code uses) or one the team
-   recomputes. Settle this before the panel run.
-4. **Audit DPO training data:** all pairs with the H50 reversals flipped (the code's reading of PAP §3.3), or another
-   reading.
-5. **Author audit:** schedule the labelling, and ask the course staff whether it needs IRB review.
+2. **OpenRouter credit:** settled. The panel run finished within the key's credit limit ($38.87).
+3. **Which ordering defines the dropped half:** settled. The released Qwen2.5-7B ordering, used by the panel run and
+   the audit.
+4. **Audit DPO training data:** settled. All pairs, with the labels of the `flip` pairs in `pairs.parquet` swapped (the
+   code's reading of PAP §3.3).
+5. **Author audit:** the three label files are in. Still open: ask the course staff whether it needs IRB review.
 6. **Benchmark judge** for AlpacaEval, Arena-Hard and MT-Bench, and its API cost, which is not in the PAP budget.
    Ideally it is not one of the panel's models.
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
@@ -340,8 +327,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
    tie exception (`config.FLIP_TIES = True`); the author majority backs 15 of the 18 Part F ties.
 10. **Reference-answer check:** compare the panel's pick with reference answers. FalseQA records have none
     [verified]; FLAN's need a matching rule. Build it, or drop it.
-11. **Wording-check rewordings:** the team approves the texts of the two rewordings before Step 5.
-12. **Beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation (CS329H
+11. **Beyond the PAP, not built:** the reliability chain with Spearman's correction for attenuation (CS329H
     Lecture 14). It can be computed from Step 4's outputs if the team wants it.
-13. **Placebo flips** (random or length-matched flips of the same number of labels): not among the PAP's six arms.
+12. **Placebo flips** (random or length-matched flips of the same number of labels): not among the PAP's six arms.
     Add them for the workshop, or not.

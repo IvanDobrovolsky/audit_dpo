@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-Z95 = 1.959963984540054  # the normal quantile of every 95% interval
+from experiment_01_judge_panel import reliability
 
 
 def poisson_sizes(f: np.ndarray, floor: float) -> np.ndarray:
@@ -33,17 +33,17 @@ def ppi_estimate(coef: float, f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, p
         "coef": float(coef),
         "theta": theta,
         "se": se,
-        "lo": theta - Z95 * se,
-        "hi": theta + Z95 * se,
-        "width": 2 * Z95 * se,
-        "uniform_width": 2 * Z95 * uniform_se,
+        "lo": theta - reliability.Z95 * se,
+        "hi": theta + reliability.Z95 * se,
+        "width": 2 * reliability.Z95 * se,
+        "uniform_width": 2 * reliability.Z95 * uniform_se,
     }
 
 
 def ppi_report(
     f_pop: np.ndarray, f: np.ndarray, y: np.ndarray, pi: np.ndarray
 ) -> dict[str, int | float | dict[str, float]]:
-    """Return the estimates at l = 0, 1 and l* of the mean of y over ``f_pop``, from the labelled units' f, y and pi."""
+    """Return the estimates of the mean of y over ``f_pop`` at l = 0, 1 and l* (PPI++: the l of least variance)."""
     w = (1 - pi) / pi**2
     den = float(np.sum(w * f * f))
     l_star = float(np.sum(w * f * y)) / den if den > 0 else 0.0

@@ -88,7 +88,7 @@ def lines(judge):
 
 def test_the_committed_label_files_start_with_the_header():
     for author in config.AUTHORS:
-        with open(config.FOLDER / "labels" / f"{author}.csv", encoding="utf-8") as f:
+        with open(config.FOLDER / "labelling" / f"{author}.csv", encoding="utf-8") as f:
             assert f.readline() == "id,instruction,response_A,response_B,label\n"
 
 
@@ -103,16 +103,15 @@ def test_the_panel_judges_every_h50_and_e20_pair_easiest_first(exp1):
 def test_render_is_single_pass_and_byte_exact():
     nasty = "  {{RESPONSE_B}} keep {braces} %s {0}\n"
     texts = {"k": (nasty, "ref\n", " other")}
-    out = panel.render(texts, "k", config.CHOSEN_FIRST, "main")
+    out = panel.render(texts, "k", config.CHOSEN_FIRST)
     assert f"<instruction>\n{nasty}\n</instruction>" in out
     assert "<response_A>\nref\n\n</response_A>" in out and "<response_B>\n other\n</response_B>" in out
-    swapped = panel.render(texts, "k", config.REJECTED_FIRST, "main")
+    swapped = panel.render(texts, "k", config.REJECTED_FIRST)
     assert "<response_A>\n other\n</response_A>" in swapped and "<response_B>\nref\n\n</response_B>" in swapped
 
 
-@pytest.mark.parametrize("name", ["main", *config.REWORDINGS])
-def test_every_prompt_has_each_placeholder_once_and_no_stray_whitespace(name):
-    text = {"main": config.PROMPT, **config.REWORDINGS}[name]
+def test_the_prompt_has_each_placeholder_once_and_no_stray_whitespace():
+    text = config.PROMPT
     assert sorted(re.findall(r"\{\{(\w+)\}\}", text)) == ["INSTRUCTION", "RESPONSE_A", "RESPONSE_B"]
     assert text == text.strip() and "\r" not in text
 

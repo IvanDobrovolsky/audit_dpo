@@ -1,5 +1,5 @@
 {
- "coding": "C prefers UF-chosen, R prefers UF-rejected, X is a missing verdict; judges: unit = one pair; audit: unit = one audit pair",
+ "coding": "C prefers UF-chosen, R prefers UF-rejected, X is a missing verdict; judges: unit = one pair, three_judges one pair in one order; audit: unit = one audit pair",
  "bootstrap": {
   "replicates": 2000,
   "seed": 7111479975638130211

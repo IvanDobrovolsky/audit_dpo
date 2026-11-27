@@ -32,13 +32,10 @@ experiment1\:audit: data
 	$(PY) -m experiment_01_judge_panel.audit
 
 experiment1\:rater: data
-	$(PY) -m experiment_01_judge_panel.rater.rater
+	$(PY) -m experiment_01_judge_panel.labelling.rater
 
 experiment1\:score: data
 	$(PY) -m experiment_01_judge_panel.score
-
-experiment1\:wording: data
-	$(PY) -m experiment_01_judge_panel.wording
 
 experiment1\:reproduce: data
 	$(PY) -m experiment_01_judge_panel.reproduce

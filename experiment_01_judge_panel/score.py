@@ -2,13 +2,11 @@
 
 import json
 import logging
-import math
 import sys
 from itertools import combinations
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 from pydantic import JsonValue
 
 import audit_dpo.log
@@ -41,42 +39,10 @@ def json_text(obj: JsonValue) -> str:
     return json.dumps(rounded(obj), indent=1, ensure_ascii=False) + "\n"
 
 
-def wilson_interval(k: int, n: int) -> tuple[float, float]:
-    """Return the Wilson score 95% interval for k / n, exactly 0 or 1 at the edges."""
-    z = active_ppi.Z95
-    p, den = k / n, 1 + z * z / n
-    centre = (p + z * z / (2 * n)) / den
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
-    return (0.0 if k == 0 else max(0.0, centre - half)), (1.0 if k == n else min(1.0, centre + half))
-
-
-def wilson_proportion(k: int, n: int) -> reliability.Stat:
-    """Return k, n, p = k / n and its Wilson 95% interval; p, lo and hi are None when n = 0."""
-    lo, hi = wilson_interval(k, n) if n else (None, None)
-    return {"k": k, "n": n, "p": k / n if n else None, "lo": lo, "hi": hi}
-
-
-def share(hits: ArrayLike, among: ArrayLike | None = None) -> reliability.Stat:
-    """Return the share of the ``among`` entries (default all) that are also ``hits``, as ``wilson_proportion``."""
-    hits = np.asarray(hits, dtype=bool)
-    among = np.ones_like(hits) if among is None else np.asarray(among, dtype=bool)
-    return wilson_proportion(int((hits & among).sum()), int(among.sum()))
-
-
-def newcombe_difference(k1: int, n1: int, k2: int, n2: int) -> reliability.Stat:
-    """Return p1 - p2 of two independent samples with Newcombe's hybrid score 95% interval (method 10)."""
-    if n1 == 0 or n2 == 0:
-        return {"diff": None, "lo": None, "hi": None}
-    p1, p2 = k1 / n1, k2 / n2
-    (l1, u1), (l2, u2) = wilson_interval(k1, n1), wilson_interval(k2, n2)
-    d = p1 - p2
-    return {"diff": d, "lo": d - math.hypot(p1 - l1, u2 - p2), "hi": d + math.hypot(u1 - p1, p2 - l2)}
-
-
-def job_table(items: pd.DataFrame, prompt: str = "main") -> pd.DataFrame:
+def job_table(items: pd.DataFrame) -> pd.DataFrame:
     """Return one row per pair, judge and order: its last line's status (not_sent if none) and its verdict code."""
     lines = pd.concat([panel.read_answers(j).assign(judge=j) for j in config.JUDGES])
-    last = lines[lines.prompt == prompt].drop_duplicates(["judge", "item_key", "order"], keep="last")
+    last = lines.drop_duplicates(["judge", "item_key", "order"], keep="last")
     names = ["item_key", "judge", "order"]
     grid = pd.MultiIndex.from_product([items.item_key, list(config.JUDGES), config.ORDERS], names=names)
     jobs = grid.to_frame(index=False).merge(last, how="left", on=names)
@@ -85,16 +51,16 @@ def job_table(items: pd.DataFrame, prompt: str = "main") -> pd.DataFrame:
     return jobs.assign(status=jobs.status.fillna("not_sent"), v=v)[[*names, "status", "v"]]
 
 
-def complete_job_table(items: pd.DataFrame, prompt: str = "main") -> pd.DataFrame:
+def complete_job_table(items: pd.DataFrame) -> pd.DataFrame:
     """Return the job table; stop with one line unless every job's last status is ok or rejected."""
-    jobs = job_table(items, prompt)
+    jobs = job_table(items)
     if not jobs.status.isin(["ok", "rejected"]).all():
-        sys.exit(f"the panel run is not complete (prompt {prompt}); run it again first, nothing is written")
+        sys.exit("the panel run is not complete; run it again first, nothing is written")
     return jobs
 
 
 def pair_table(items: pd.DataFrame, jobs: pd.DataFrame) -> pd.DataFrame:
-    """Return one row per pair: its columns, its six verdict codes, n_valid, f (the share that is R) and its class."""
+    """Return one row per pair: its columns, six verdict codes, n_valid, f (share R; 0.5 if none valid), class, flip."""
     wide = jobs.assign(col="v_" + jobs.judge + "_" + jobs.order).pivot(index="item_key", columns="col", values="v")
     v = wide.reindex(index=items.item_key, columns=VERDICT_COLUMNS).reset_index(drop=True).rename_axis(columns=None)
     n_r, n_c, k = (v == R).sum(axis=1).to_numpy(), (v == C).sum(axis=1).to_numpy(), len(VERDICT_COLUMNS)
@@ -115,8 +81,8 @@ def judge_verdicts(pairs: pd.DataFrame, judge: str) -> np.ndarray:
 def class_shares(p: pd.DataFrame) -> dict[str, JsonValue]:
     """Return each class's count and Wilson share, and bounds on the Reversed share over the Missing pairs."""
     n = len(p)
-    out: dict[str, JsonValue] = {"pairs": n, **{cls: share(p.cls == cls) for cls in CLASSES}}
-    out["Contested or Missing"] = share(p.cls.isin(["Contested", "Missing"]))
+    out: dict[str, JsonValue] = {"pairs": n, **{cls: reliability.share(p.cls == cls) for cls in CLASSES}}
+    out["Contested or Missing"] = reliability.share(p.cls.isin(["Contested", "Missing"]))
     # A Missing pair none of whose valid verdicts is C could still be Reversed.
     could = int(((p.cls == "Missing") & (p[VERDICT_COLUMNS] != C).all(axis=1)).sum())
     k = out["Reversed"]["k"]
@@ -127,7 +93,7 @@ def class_shares(p: pd.DataFrame) -> dict[str, JsonValue]:
 
 def reversal_difference(a: dict[str, JsonValue], b: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Return the Reversed share of ``a`` minus ``b`` with Newcombe's 95% interval and bounds over Missing pairs."""
-    d: dict[str, JsonValue] = newcombe_difference(*(x["Reversed"][q] for x in (a, b) for q in ("k", "n")))
+    d: dict[str, JsonValue] = reliability.newcombe_difference(*(x["Reversed"][q] for x in (a, b) for q in ("k", "n")))
     if d["diff"] is not None:
         ba, bb = a["reversed_bounds"], b["reversed_bounds"]
         d["bounds_for_missing"] = {"lower": ba["lower"] - bb["upper"], "upper": ba["upper"] - bb["lower"]}
@@ -151,8 +117,11 @@ def judge_agreement(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     for j, (o1, o2) in ((j, x.T) for j, x in v.items()):
         # Slot A holds the UF-chosen answer in o1 and the UF-rejected answer in o2.
         slot_a, valid = np.concatenate([o1 == C, o2 == R]), np.concatenate([o1 != X, o2 != X])
-        per_judge[j] = {"order_consistency": share(o1 == o2, (o1 != X) & (o2 != X)), "share_A": share(slot_a, valid)}
-    between = {f"{a}~{b}": share(v[a] == v[b], (v[a] != X) & (v[b] != X)) for a, b in combinations(v, 2)}
+        per_judge[j] = {
+            "order_consistency": reliability.share(o1 == o2, (o1 != X) & (o2 != X)),
+            "share_A": reliability.share(slot_a, valid),
+        }
+    between = {f"{a}~{b}": reliability.share(v[a] == v[b], (v[a] != X) & (v[b] != X)) for a, b in combinations(v, 2)}
     by_order = np.concatenate([pairs[[f"v_{j}_{o}" for j in config.JUDGES]].to_numpy() for o in config.ORDERS])
     six_runs = reliability.count_matrix(pairs[VERDICT_COLUMNS].to_numpy(), PREFERENCES)
     return {
@@ -173,11 +142,11 @@ def length_baseline(pairs: pd.DataFrame) -> dict[str, JsonValue]:
         by_judge = {j: judge_verdicts(p, j).T.ravel() for j in config.JUDGES}
         out[name] = {
             "pairs": len(p),
-            "reversed_rejected_longer": share(rej_longer, rev),
-            "base_rejected_longer": share(rej_longer),
-            "confirmed_chosen_longer": share(~rej_longer, conf),
-            "judge_backs_uf_label": {j: share(v == C, v != X) for j, v in by_judge.items()},
-            "judge_picks_longer": {j: share(v == longer, v != X) for j, v in by_judge.items()},
+            "reversed_rejected_longer": reliability.share(rej_longer, rev),
+            "base_rejected_longer": reliability.share(rej_longer),
+            "confirmed_chosen_longer": reliability.share(~rej_longer, conf),
+            "judge_backs_uf_label": {j: reliability.share(v == C, v != X) for j, v in by_judge.items()},
+            "judge_picks_longer": {j: reliability.share(v == longer, v != X) for j, v in by_judge.items()},
         }
     return out
 
@@ -199,29 +168,29 @@ def read_labels() -> pd.DataFrame:
     return pd.concat({a: f.set_index("id").label for a, f in files.items()}, axis=1)
 
 
-def labelled_key() -> pd.DataFrame:
-    """Return the audit key with each author's label; stop with one line while any label is not A or B (blinding)."""
+def labelled_draw() -> pd.DataFrame:
+    """Return the audit draw with each author's label; stop with one line while any label is not A or B (blinding)."""
     labels = read_labels()
     if labels.empty or not labels.isin(["A", "B"]).all(axis=None):
-        sys.exit("labels/ is not complete: every row of each author's file needs A or B; the results stay blind")
-    key = pd.read_csv(config.LABELS / "key.csv", dtype={"id": str, "item_key": str})
-    if set(labels.index) != set(key.id):
-        sys.exit("labels/: the label files' ids are not the ids in key.csv")
-    return key.join(labels, on="id")
+        sys.exit("labelling/ is not complete: every row of each author's file needs A or B; the results stay blind")
+    draw = pd.read_csv(config.LABELS / "audit_draw.csv", dtype={"id": str, "item_key": str})
+    if set(labels.index) != set(draw.id):
+        sys.exit("labelling/: the label files' ids are not the ids in audit_draw.csv")
+    return draw.join(labels, on="id")
 
 
-def author_codes(key: pd.DataFrame) -> pd.DataFrame:
+def author_codes(draw: pd.DataFrame) -> pd.DataFrame:
     """Return each author's C or R per pair, from their letter and the pair's order, and the majority (R if most)."""
-    chosen_slot = np.where(key.order == config.CHOSEN_FIRST, "A", "B")
-    codes = pd.DataFrame({a: np.where(key[a] == chosen_slot, C, R) for a in config.AUTHORS}, index=key.index)
+    chosen_slot = np.where(draw.order == config.CHOSEN_FIRST, "A", "B")
+    codes = pd.DataFrame({a: np.where(draw[a] == chosen_slot, C, R) for a in config.AUTHORS}, index=draw.index)
     return codes.assign(majority=np.where((codes == R).sum(axis=1) > len(config.AUTHORS) / 2, R, C))
 
 
-def audit_table(key: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
-    """Return one row per audit pair: its key columns, the authors' codes and majority, and its panel columns."""
+def audit_table(draw: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
+    """Return one row per audit pair: its draw columns, the authors' codes and majority, and its panel columns."""
     panel_columns = ["f", "tie", "cls", "lc", "lr", *VERDICT_COLUMNS]
-    p = pairs.set_index("item_key").loc[key.item_key, panel_columns].reset_index(drop=True)
-    table = pd.concat([key[["id", "item_key", "part", "pi", "order"]], author_codes(key), p], axis=1)
+    p = pairs.set_index("item_key").loc[draw.item_key, panel_columns].reset_index(drop=True)
+    table = pd.concat([draw[["id", "item_key", "part", "pi", "order"]], author_codes(draw), p], axis=1)
     return table.assign(tie=table.tie.astype(bool))
 
 
@@ -251,7 +220,7 @@ def agreement_groups(table: pd.DataFrame) -> dict[str, JsonValue]:
         counts = reliability.count_matrix(values, PREFERENCES)
         boot = reliability.bootstrap_summary(counts, config.BOOTSTRAP_REPLICATES, config.BOOTSTRAP_SEED + i)
         out[name] = {"coding": coding, **reliability.agreement_summary(counts), "bootstrap_95": boot}
-    pairwise = {f"{x}~{y}": share(table[x] == table[y]) for x, y in combinations(config.AUTHORS, 2)}
+    pairwise = {f"{x}~{y}": reliability.share(table[x] == table[y]) for x, y in combinations(config.AUTHORS, 2)}
     out["authors"]["pairwise"] = pairwise
     return out
 
@@ -261,25 +230,28 @@ def judge_comparison(table: pd.DataFrame) -> dict[str, dict[str, reliability.Sta
     out = {}
     for j in config.JUDGES:
         v, m = order_consistent_verdicts(table, j), table.majority.to_numpy()
-        out[j] = {"agreement": share(v == m, v != X), "cohen_kappa": reliability.cohen_kappa(m, v, PREFERENCES)}
+        out[j] = {
+            "agreement": reliability.share(v == m, v != X),
+            "cohen_kappa": reliability.cohen_kappa(m, v, PREFERENCES),
+        }
     return out
 
 
 def longer_rule_agreement(t: pd.DataFrame) -> reliability.Stat:
     """Return how often picking the longer response agrees with the author majority, on unequal-length pairs."""
     u = t[t.lc != t.lr]
-    return share(u.majority.to_numpy() == np.where(u.lr > u.lc, R, C))
+    return reliability.share(u.majority.to_numpy() == np.where(u.lr > u.lc, R, C))
 
 
 def flip_check_precision(table: pd.DataFrame) -> dict[str, JsonValue]:
     """Return the TA's precision: the share of Part F whose author majority prefers UF-rejected, with its baselines."""
     pf = table[table.part == "F"]
-    p = share(pf.majority == R)
+    p = reliability.share(pf.majority == R)
     return {
         "precision": p,
         "lower_bound_above_half": p["lo"] is not None and p["lo"] > 0.5,
         "length_rule_agrees_with_majority": longer_rule_agreement(pf),
-        "rejected_longer": share(pf.lr > pf.lc, pf.lc != pf.lr),
+        "rejected_longer": reliability.share(pf.lr > pf.lc, pf.lc != pf.lr),
         "ties": int(pf.tie.sum()),
     }
 
@@ -293,7 +265,7 @@ def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
         panel_side = np.where(directed.cls == "Reversed", R, C)
         out[part] = {
             "pairs": len(p),
-            "agrees_with_panel": share(directed.majority.to_numpy() == panel_side),
+            "agrees_with_panel": reliability.share(directed.majority.to_numpy() == panel_side),
             "length_rule_agrees_with_majority": longer_rule_agreement(p),
             "majority_by_class": {
                 str(c): {m: int((g.majority == m).sum()) for m in PREFERENCES} for c, g in p.groupby("cls", sort=True)
@@ -329,7 +301,7 @@ def reliability_summary(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, J
     """Return reliability.json: the judges' agreement per slice, and the audit's agreement pooled and per part."""
     parts = {f"part_{p}": agreement_groups(table[table.part == p]) for p in ("F", "A")}
     return {
-        "coding": f"{CODING}; judges: unit = one pair; audit: unit = one audit pair",
+        "coding": f"{CODING}; judges: unit = one pair, three_judges one pair in one order; audit: unit = one audit pair",
         "bootstrap": {"replicates": config.BOOTSTRAP_REPLICATES, "seed": config.BOOTSTRAP_SEED},
         "judges": {s: judge_agreement(pairs[pairs.slice == s]) for s in config.SLICES},
         "audit": {"all": agreement_groups(table), **parts},
@@ -357,11 +329,11 @@ def published(table: pd.DataFrame) -> bytes:
 
 def outputs() -> tuple[dict[str, str], dict[str, bytes]]:
     """Return the JSON results for results/ and the Parquet tables for Hugging Face, from the answers and the labels."""
-    key = labelled_key()
+    draw = labelled_draw()
     items = panel.panel_pairs()
     jobs = complete_job_table(items)
     pairs = pair_table(items, jobs)
-    table = audit_table(key, pairs)
+    table = audit_table(draw, pairs)
     results = {
         "summary.json": json_text(panel_summary(items, jobs, pairs)),
         "reliability.json": json_text(reliability_summary(pairs, table)),

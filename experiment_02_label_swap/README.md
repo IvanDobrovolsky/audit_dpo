@@ -4,34 +4,17 @@
 keeping them (DPO)?
 
 ```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 28, "rankSpacing": 36}}}%%
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    subgraph L1["1. Laptop — prepare"]
-        direction LR
-        data[("UF (train_prefs, test_prefs): dpo, val<br/>Exp 1 auditdpo/panel pairs.parquet flip: audit_dpo<br/>Exp 3 length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py"] --> pkg[("training_bundle.tar")]
-    end
-
-    subgraph L2["2. GPU host — train (no keys)"]
-        direction LR
-        setup["setup.sh + verify.py"] --> train["train.sh --model MODEL"] --> gen["generate.py"] --> out[("out/model/method/seed/")]
-    end
-
-    subgraph L3["3. Laptop — score"]
-        direction LR
-        pulled[("runs/exp2/")] --> eval["eval.py"] --> results[("results/")]
-    end
-
-    L1 -->|"scp and unpack"| L2
-    L2 -->|"rsync"| L3
+    data[("ultrafeedback_binarized (train_prefs, test_prefs): dpo, val<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py (laptop)<br/>Format data and pack training_bundle.tar"]
+    bundle --> setup["setup.sh + verify.py (GPU, no keys)<br/>scp and unpack, install venv, pull SFT checkpoints"]
+    setup --> train["train.sh --model MODEL (GPU, paid)<br/>train.py (each method × seed) and generate.py"]
+    train --> eval["eval.py (laptop, paid)<br/>rsync outputs back; score AlpacaEval, Arena-Hard, MT-Bench"]
+    eval --> results[("results/<br/>training.json, benchmarks.csv")]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
-    classDef paid fill:#F4F1EB,stroke:#E04E39,stroke-width:3px,color:#2E2D29
-    class data,bundle,pkg,setup,out,pulled,results step
-    class train,gen,eval paid
+    class data,bundle,setup,train,eval,results step
     linkStyle default stroke:#B1040E
-    style L1 fill:#FAF8F5,stroke:#D5CFC4,color:#2E2D29
-    style L2 fill:#FAF8F5,stroke:#D5CFC4,color:#2E2D29
-    style L3 fill:#FAF8F5,stroke:#D5CFC4,color:#2E2D29
 ```
 
 ## Flow

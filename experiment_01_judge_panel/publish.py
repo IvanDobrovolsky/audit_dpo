@@ -65,7 +65,7 @@ def summary(answers: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    """Once the panel run and the labels are complete, upload the answers, both tables and the card in one commit."""
+    """Upload the answers, both tables and the card in one commit; run it only while no panel run writes."""
     answers = table()
     _, tables = score.outputs()
     card = CARD.format(table=huggingface.markdown_table(summary(answers)))

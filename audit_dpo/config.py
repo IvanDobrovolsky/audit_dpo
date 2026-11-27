@@ -44,7 +44,7 @@ INPUTS: dict[str, Pin] = {
     # SelectiveDPO at commit 52653aa (selective-dpo/curricula/, Apache-2.0), mirrored with the source repo's licence.
     **{
         name: Pin(
-            repo="auditdpo/selective-dpo-orderings",
+            repo="auditdpo/selective-dpo-difficulty-scores",
             revision="7a1fa93b074d5cd0ae6680ac0b34579c76e7c295",
             file=f"selective-dpo/curricula/{model}_ultrafeedback_binarized_learning_order.csv",
         )

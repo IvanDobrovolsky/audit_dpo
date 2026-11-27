@@ -1,4 +1,4 @@
-"""Tests of audit.py: the two parts, their inclusion probabilities, the label files, the key and the one-draw rule."""
+"""Tests of audit.py: the two parts, their inclusion probabilities, the label files, the audit draw and the one-draw rule."""
 
 import numpy as np
 import pandas as pd
@@ -44,7 +44,7 @@ def fill(label=side_with_the_panel):
 
 
 def test_parts_follow_the_seed_and_ids_and_orders_are_random():
-    key, other = audit.draw_key(pair_table()), audit.draw_key(pair_table())
+    key, other = audit.draw_audit(pair_table()), audit.draw_audit(pair_table())
     assert list(key.columns) == KEY_COLUMNS and list(key.id) == sorted(key.id) and key.id.is_unique
     assert key.id.str.fullmatch(r"x\d{6}").all() and key.item_key.str.startswith("h").all()
     a, b = (k.sort_values("item_key").reset_index(drop=True) for k in (key, other))
@@ -54,7 +54,7 @@ def test_parts_follow_the_seed_and_ids_and_orders_are_random():
 
 def test_part_f_and_part_a_and_their_inclusion_probabilities():
     pairs = pair_table()
-    key = audit.draw_key(pairs).set_index("item_key")
+    key = audit.draw_audit(pairs).set_index("item_key")
     h50 = pairs[pairs.slice == H50].reset_index(drop=True)
     in_f = sorted(key.index[key.part == "F"])
     assert in_f == sorted(sampling.draw(h50.item_key[h50.cls == "Reversed"], "audit-flip-check", 50))
@@ -70,7 +70,7 @@ def test_part_f_and_part_a_and_their_inclusion_probabilities():
 
 @pytest.mark.parametrize("n_reversed", [0, 20, 49, 50, 120])
 def test_the_audit_always_has_100_distinct_pairs(n_reversed):
-    key = audit.draw_key(pair_table(n_reversed))
+    key = audit.draw_audit(pair_table(n_reversed))
     n_f = min(n_reversed, config.N_FLIP_CHECK)
     assert len(key) == key.item_key.nunique() == config.N_AUDIT and (key.part == "F").sum() == n_f
     assert (key.pi[key.part == "F"] == 1).all() == (n_reversed <= config.N_FLIP_CHECK)
@@ -89,7 +89,7 @@ def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1
     out, sheet = "\n".join(logs()), files["rater1"].decode()
     assert "10 pairs drawn from the complete panel run" in out
     assert not any(word in text for text in (out, sheet) for word in CLASS_WORDS)
-    key = pd.read_csv(config.LABELS / "key.csv", dtype={"id": str})
+    key = pd.read_csv(config.LABELS / "audit_draw.csv", dtype={"id": str})
     rows = pd.read_csv(config.LABELS / "rater1.csv", dtype=str, keep_default_na=False)
     assert list(key.columns) == KEY_COLUMNS and list(rows.columns) == SHEET_COLUMNS
     assert list(rows.id) == list(key.id) and set(rows.label) == {""} and (key.part == "F").sum() == 4

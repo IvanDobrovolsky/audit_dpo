@@ -3,34 +3,18 @@
 import io
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 from test_panel import KINDS, fake_judges, make_pairs
 
 import audit_dpo.config
-from experiment_01_judge_panel import config, panel, score
+from experiment_01_judge_panel import active_ppi, config, panel, reliability, score
 
 H50, E20 = audit_dpo.config.H50, audit_dpo.config.E20
 CLASS_OF = {"rev": "Reversed", "conf": "Confirmed", "pos": "Contested", "split": "Contested"}
 CLASS_OF |= {"mute": "Missing", "mute_rev": "Missing"}
 N_JOBS = 28 * 3 * 2  # H50 and E20 pairs x judges x orders
-
-
-def test_wilson_and_newcombe_intervals_match_newcombe_1998():
-    # Newcombe (1998), Stat Med 17:857-872, Table I: 81/263 -> 0.2553 to 0.3662; 15/148 -> 0.0624 to 0.1605
-    assert score.wilson_interval(81, 263) == pytest.approx((0.2553, 0.3662), abs=5e-5)
-    assert score.wilson_interval(15, 148) == pytest.approx((0.0624, 0.1605), abs=5e-5)
-    assert score.wilson_interval(0, 10)[0] == 0.0 and score.wilson_interval(10, 10)[1] == 1.0
-    assert score.wilson_proportion(0, 0) == {"k": 0, "n": 0, "p": None, "lo": None, "hi": None}
-    # Newcombe (1998), Stat Med 17:873-890, example (a): 56/70 - 48/80, method 10 -> 0.0524 to 0.3339
-    d = score.newcombe_difference(56, 70, 48, 80)
-    assert d["diff"] == pytest.approx(0.2) and (d["lo"], d["hi"]) == pytest.approx((0.0524, 0.3339), abs=5e-5)
-    assert score.newcombe_difference(1, 0, 1, 2)["diff"] is None
-
-
-def test_share_counts_hits_only_among_the_selected_entries():
-    s = score.share([True, True, False, True], [True, False, True, True])
-    assert (s["k"], s["n"]) == (2, 3) and s == score.wilson_proportion(2, 3)
 
 
 @pytest.fixture
@@ -69,15 +53,12 @@ def test_the_last_line_of_a_job_counts_and_its_verdict_comes_from_the_text(judge
     items, *_ = judged
     o1, o2 = config.ORDERS
     append("claude", ("p0020", o1, "main", "ok", "B, clearly"), ("p0021", o1, "main", "error", None))
-    append("claude", ("p0022", o1, "main", "ok", " A.\n"), ("p0023", o2, "plain", "ok", "B"))
+    append("claude", ("p0022", o1, "main", "ok", " A.\n"), ("p0023", o2, "main", "ok", "B"))
     jobs = score.job_table(items).set_index(["item_key", "judge", "order"])
     assert tuple(jobs.loc[("p0020", "claude", o1)]) == ("ok", "X")  # not a verdict
     assert tuple(jobs.loc[("p0021", "claude", o1)]) == ("error", "X")  # a rerun sends it again
     assert tuple(jobs.loc[("p0022", "claude", o1)]) == ("ok", "C")  # A in the chosen-first order
-    assert tuple(jobs.loc[("p0023", "claude", o2)]) == ("ok", "R")  # another prompt's line is kept apart
-    plain = score.job_table(items, "plain").set_index(["item_key", "judge", "order"])
-    assert tuple(plain.loc[("p0023", "claude", o2)]) == ("ok", "C")  # B holds UF-chosen in the rejected-first order
-    assert (plain.status == "not_sent").sum() == len(plain) - 1
+    assert tuple(jobs.loc[("p0023", "claude", o2)]) == ("ok", "C")  # B holds UF-chosen in the rejected-first order
 
 
 def test_q1_flips_and_job_counts(judged, monkeypatch):
@@ -117,10 +98,8 @@ def test_q1_flips_and_job_counts(judged, monkeypatch):
 def test_scoring_stops_while_a_job_is_not_done(judged):
     items, *_ = judged
     assert len(score.complete_job_table(items)) == N_JOBS
-    with pytest.raises(SystemExit, match=r"not complete \(prompt plain\)"):
-        score.complete_job_table(items, "plain")  # never sent
     append("claude", (items.item_key[0], config.ORDERS[0], "main", "error", None))
-    with pytest.raises(SystemExit, match=r"panel run is not complete \(prompt main\)"):
+    with pytest.raises(SystemExit, match="panel run is not complete"):
         score.complete_job_table(items)
 
 
@@ -152,15 +131,15 @@ def write_labels(rows_by_author):
 
 @pytest.mark.parametrize("bad", ["", "a", "tie", None])
 def test_scoring_stops_until_every_author_labels_every_pair_a_or_b(exp1, bad):
-    with pytest.raises(SystemExit, match="labels/ is not complete"):
-        score.labelled_key()  # the committed files have a header only
-    pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "key.csv", index=False)
+    with pytest.raises(SystemExit, match="labelling/ is not complete"):
+        score.labelled_draw()  # the committed files have a header only
+    pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "audit_draw.csv", index=False)
     good = [("x1", "A"), ("x2", "B")]
     write_labels(dict.fromkeys(config.AUTHORS, good))
-    assert score.labelled_key().rater1.tolist() == ["A", "B"]
+    assert score.labelled_draw().rater1.tolist() == ["A", "B"]
     write_labels({"rater3": [("x1", "A")] if bad is None else [("x1", "A"), ("x2", bad)]})
-    with pytest.raises(SystemExit, match="labels/ is not complete"):
-        score.labelled_key()
+    with pytest.raises(SystemExit, match="labelling/ is not complete"):
+        score.labelled_draw()
 
 
 def test_labels_are_coded_by_the_order_all_authors_share():
@@ -174,7 +153,113 @@ def test_labels_are_coded_by_the_order_all_authors_share():
 
 
 def test_scoring_refuses_label_ids_that_are_not_the_keys(exp1):
-    pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "key.csv", index=False)
+    pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "audit_draw.csv", index=False)
     write_labels(dict.fromkeys(config.AUTHORS, [("x1", "A"), ("x3", "B")]))
-    with pytest.raises(SystemExit, match="not the ids in key.csv"):
-        score.labelled_key()
+    with pytest.raises(SystemExit, match="not the ids in audit_draw.csv"):
+        score.labelled_draw()
+
+
+def verdicts(**by_judge):
+    """Return the six verdict columns from {judge: [(o1, o2), ...]}."""
+    o1, o2 = config.ORDERS
+    return pd.DataFrame(
+        {f"v_{j}_{o}": [p[i] for p in pairs] for j, pairs in by_judge.items() for i, o in enumerate((o1, o2))}
+    )
+
+
+def test_judge_agreement_by_hand():
+    v = verdicts(
+        claude=[("C", "C"), ("R", "R"), ("C", "R"), ("X", "C")],
+        gemini=[("C", "C"), ("R", "R"), ("C", "C"), ("C", "C")],
+        llama=[("C", "C"), ("R", "C"), ("C", "R"), ("R", "R")],
+    )
+    a = score.judge_agreement(v)
+    kn = {j: {m: (s["k"], s["n"]) for m, s in x.items()} for j, x in a["per_judge"].items()}
+    assert kn["claude"] == {"order_consistency": (2, 3), "share_A": (4, 7)}
+    assert kn["gemini"] == {"order_consistency": (4, 4), "share_A": (4, 8)}
+    assert kn["llama"] == {"order_consistency": (2, 4), "share_A": (4, 8)}
+    pairwise = {k: (s["k"], s["n"]) for k, s in a["pairwise_agreement"].items()}
+    assert pairwise == {"claude~gemini": (6, 7), "claude~llama": (5, 7), "gemini~llama": (4, 8)}
+    by_order = np.concatenate([v[[f"v_{j}_{o}" for j in config.JUDGES]].to_numpy() for o in config.ORDERS])
+    summary = reliability.agreement_summary
+    assert a["three_judges"] == summary(reliability.count_matrix(by_order, score.PREFERENCES))
+    assert a["six_runs"] == summary(reliability.count_matrix(v[score.VERDICT_COLUMNS].to_numpy(), score.PREFERENCES))
+
+
+def test_length_baseline_by_hand():
+    same = [("R", "R"), ("C", "C"), ("R", "X"), ("C", "C")]
+    p = verdicts(**dict.fromkeys(config.JUDGES, same)).assign(
+        tie=[0, 0, 1, 0], lc=[1, 5, 2, 4], lr=[5, 1, 3, 4], cls=["Reversed", "Confirmed", "Reversed", "Contested"]
+    )
+    out = score.length_baseline(p)
+    kn = {s: {k: (v["k"], v["n"]) for k, v in out[s].items() if isinstance(v, dict) and "k" in v} for s in out}
+    assert out["all"]["pairs"] == 3 and out["nontie"]["pairs"] == 2  # the equal-length pair is left out
+    assert kn["all"] == {
+        "reversed_rejected_longer": (2, 2),
+        "base_rejected_longer": (2, 3),
+        "confirmed_chosen_longer": (1, 1),
+    }
+    assert kn["nontie"] == {
+        "reversed_rejected_longer": (1, 1),
+        "base_rejected_longer": (1, 2),
+        "confirmed_chosen_longer": (1, 1),
+    }
+    claude = {
+        s: {
+            k: (out[s][k]["claude"]["k"], out[s][k]["claude"]["n"])
+            for k in ("judge_backs_uf_label", "judge_picks_longer")
+        }
+        for s in out
+    }
+    assert claude == {
+        "all": {"judge_backs_uf_label": (2, 5), "judge_picks_longer": (5, 5)},
+        "nontie": {"judge_backs_uf_label": (2, 4), "judge_picks_longer": (4, 4)},
+    }
+
+
+def test_judge_comparison_uses_order_consistent_verdicts():
+    table = verdicts(
+        claude=[("R", "R"), ("C", "C"), ("C", "C"), ("R", "C")],
+        gemini=[("R", "R"), ("C", "C"), ("R", "R"), ("C", "C")],
+        llama=[("X", "X")] * 4,
+    ).assign(majority=["R", "C", "R", "C"])
+    out = score.judge_comparison(table)
+    assert (out["claude"]["agreement"]["k"], out["claude"]["agreement"]["n"]) == (2, 3)
+    assert out["claude"]["cohen_kappa"] == reliability.cohen_kappa(
+        table.majority, ["R", "C", "C", "X"], score.PREFERENCES
+    )
+    assert (out["gemini"]["agreement"]["k"], out["gemini"]["agreement"]["n"]) == (4, 4)
+    assert out["llama"]["agreement"]["n"] == 0
+
+
+def test_agreement_groups_feed_the_right_raters(monkeypatch):
+    monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 20)
+    table = verdicts(
+        claude=[("R", "R"), ("C", "C"), ("C", "R")],
+        gemini=[("R", "R"), ("C", "C"), ("C", "C")],
+        llama=[("R", "C"), ("C", "C"), ("R", "R")],
+    ).assign(rater1=["R", "C", "C"], rater2=["R", "R", "C"], rater3=["R", "C", "R"])
+    out = score.agreement_groups(table)
+    authors = table[list(config.AUTHORS)].to_numpy()
+    judges = np.array([["R", "R", "X"], ["C", "C", "C"], ["X", "C", "R"]])  # a judge counts where its orders agree
+    for name, raters in (
+        ("authors", authors),
+        ("authors_and_judges", np.concatenate([authors, judges], axis=1)),
+        ("authors_and_judge_runs", np.concatenate([authors, table[score.VERDICT_COLUMNS].to_numpy()], axis=1)),
+    ):
+        expected = reliability.agreement_summary(reliability.count_matrix(raters, score.PREFERENCES))
+        assert {k: out[name][k] for k in expected} == expected, name
+    assert {k: v["k"] for k, v in out["authors"]["pairwise"].items()} == {
+        "rater1~rater2": 2,
+        "rater1~rater3": 2,
+        "rater2~rater3": 1,
+    }
+
+
+def test_h50_estimates_cover_all_h50_and_its_non_tie_pairs():
+    pairs = pd.DataFrame({"slice": [H50] * 4 + [E20], "f": [1, 0, 0.5, 0.5, 0], "tie": [0, 1, 0, 0, 0]})
+    table = pd.DataFrame({"majority": ["R", "C"], "f": [1, 0.5], "pi": [0.5, 0.25], "tie": [False, False]})
+    out = score.h50_estimates(pairs, table)
+    f, y, pi = np.array([1, 0.5]), np.array([1.0, 0.0]), np.array([0.5, 0.25])
+    assert out["all_h50"] == active_ppi.ppi_report(np.array([1, 0, 0.5, 0.5]), f, y, pi)
+    assert out["nontie_h50"] == active_ppi.ppi_report(np.array([1, 0.5, 0.5]), f, y, pi)

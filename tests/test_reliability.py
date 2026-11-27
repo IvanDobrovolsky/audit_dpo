@@ -6,6 +6,23 @@ import pytest
 from experiment_01_judge_panel import reliability
 
 
+def test_wilson_and_newcombe_intervals_match_newcombe_1998():
+    # Newcombe (1998), Stat Med 17:857-872, Table I: 81/263 -> 0.2553 to 0.3662; 15/148 -> 0.0624 to 0.1605
+    assert reliability.wilson_interval(81, 263) == pytest.approx((0.2553, 0.3662), abs=5e-5)
+    assert reliability.wilson_interval(15, 148) == pytest.approx((0.0624, 0.1605), abs=5e-5)
+    assert reliability.wilson_interval(0, 10)[0] == 0.0 and reliability.wilson_interval(10, 10)[1] == 1.0
+    assert reliability.wilson_proportion(0, 0) == {"k": 0, "n": 0, "p": None, "lo": None, "hi": None}
+    # Newcombe (1998), Stat Med 17:873-890, example (a): 56/70 - 48/80, method 10 -> 0.0524 to 0.3339
+    d = reliability.newcombe_difference(56, 70, 48, 80)
+    assert d["diff"] == pytest.approx(0.2) and (d["lo"], d["hi"]) == pytest.approx((0.0524, 0.3339), abs=5e-5)
+    assert reliability.newcombe_difference(1, 0, 1, 2)["diff"] is None
+
+
+def test_share_counts_hits_only_among_the_selected_entries():
+    s = reliability.share([True, True, False, True], [True, False, True, True])
+    assert (s["k"], s["n"]) == (2, 3) and s == reliability.wilson_proportion(2, 3)
+
+
 def test_fleiss_kappa_worked_example_and_complete_units():
     # Wikipedia "Fleiss' kappa" worked example: 10 subjects, 14 raters, 5 categories, kappa = 0.210
     counts = np.array(

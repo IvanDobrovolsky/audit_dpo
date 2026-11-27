@@ -38,13 +38,12 @@ def texts_of(pairs: pd.DataFrame) -> Texts:
     return dict(zip(pairs.item_key, texts, strict=True))
 
 
-def render(texts: Texts, item_key: str, order: str, prompt: str) -> str:
+def render(texts: Texts, item_key: str, order: str) -> str:
     """Return one job's message: the prompt with the pair's texts in the order's slots, filled in a single pass."""
     instruction, chosen, rejected = texts[item_key]
     a, b = (chosen, rejected) if order == config.CHOSEN_FIRST else (rejected, chosen)
     values = {"INSTRUCTION": instruction, "RESPONSE_A": a, "RESPONSE_B": b}
-    template = {"main": config.PROMPT, **config.REWORDINGS}[prompt]
-    return re.sub(r"\{\{(INSTRUCTION|RESPONSE_A|RESPONSE_B)\}\}", lambda m: values[m.group(1)], template)
+    return re.sub(r"\{\{(INSTRUCTION|RESPONSE_A|RESPONSE_B)\}\}", lambda m: values[m.group(1)], config.PROMPT)
 
 
 def read_answers(judge: str) -> pd.DataFrame:
@@ -82,10 +81,11 @@ def send(jobs: list[Job], texts: Texts) -> None:
     config.NEW_ANSWERS.mkdir(parents=True, exist_ok=True)
 
     def ask(judge: str, job: Job) -> None:
+        """Send one job, logging every attempt; a stop from any judge ends every pool."""
         if stopped.is_set():
             return
         try:
-            for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, *job)):
+            for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, job[0], job[1])):
                 with lock, open(config.NEW_ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
                     f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
         except SystemExit:
@@ -93,6 +93,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
             raise
 
     def run(judge: str) -> None:
+        """Send a judge's jobs that are not done, config.WORKERS at a time."""
         end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
         done = done_jobs(read_answers(judge))
         todo = [job for job in jobs if job not in done]

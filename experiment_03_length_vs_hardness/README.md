@@ -3,21 +3,21 @@
 **Question (Q3)** How much of the ranking, and of the gain, comes from response length?
 
 This experiment measures the ranking half and builds the training subsets with which Experiment 2 measures the gain
-half. The rules are Step 6 of [`docs/plan.md`](../docs/plan.md).
+half. The rules are Step 5 of [`docs/plan.md`](../docs/plan.md).
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    data[("Datasets on Hugging Face")] --> lengths["Measure length against difficulty: 4 orderings, GPT-4 scores, human preference"]
-    data --> subsets["Pick the training subsets: Easy-50, Rand-50, Len-50, Easy-Len-50"]
-    subsets --> build["Build the training table and check it against the published one"]
-    build --> published[("Published: auditdpo/length-subsets")]
-    lengths --> results[("results/")]
-    build --> results
-    published --> exp2["Experiment 2: training subsets"]
+    data[("ultrafeedback_binarized + openbmb/UltraFeedback<br/>selective-dpo-difficulty-scores (4 models) + nvidia/HelpSteer3")] --> lengths["length_vs_hardness.py<br/>Length vs 4 orderings, GPT-4 score gap and HelpSteer3"]
+    data --> subsets["build_subsets.py<br/>Pick Easy-50, Rand-50, Len-50, Easy-Len-50 (30,340 each)"]
+    lengths --> results[("results/<br/>length_vs_hardness.json, length_subsets.json")]
+    subsets --> results
+    subsets --> publish["publish_subsets.py<br/>Upload training table to Hugging Face"]
+    publish --> hf[("auditdpo/length-subsets<br/>length_subsets.csv")]
+    hf --> exp2["Experiment 2 (length-control methods)"]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
-    class data,lengths,subsets,build,published,results,exp2 step
+    class data,lengths,subsets,results,publish,hf,exp2 step
     linkStyle default stroke:#B1040E
 ```
 
@@ -83,9 +83,9 @@ at [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-sub
 
 | File | Made by | Holds |
 |---|---|---|
-| `results/length_vs_hardness.json` | `length_vs_hardness.py` | for each of the four orderings, length by difficulty and by length decile with Spearman correlations; length against GPT-4's score gap, also for task and chat prompts; against HelpSteer3's preference strength |
-| `results/length_subsets.json` | `build_subsets.py` | the rules' settings and checks, and per subset its size, overlaps, length groups, length against Easy-50 (KS test), and task and tie shares |
-| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `publish_subsets.py` | the training table Experiment 2 reads |
+| [`results/length_vs_hardness.json`](results/length_vs_hardness.json) | [`length_vs_hardness.py`](length_vs_hardness.py) | for each of the four orderings, length by difficulty and by length decile with Spearman correlations; length against GPT-4's score gap, also for task and chat prompts; against HelpSteer3's preference strength |
+| [`results/length_subsets.json`](results/length_subsets.json) | [`build_subsets.py`](build_subsets.py) | the rules' settings and checks, and per subset its size, overlaps, length groups, length against Easy-50 (KS test), and task and tie shares |
+| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | [`publish_subsets.py`](publish_subsets.py) | the training table Experiment 2 reads |
 
 ## Reproduce
 

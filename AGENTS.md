@@ -10,7 +10,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - `audit_dpo/`: code and pins shared by the experiments.
 - `experiment_01_judge_panel/`, `experiment_02_label_swap/`, `experiment_03_length_vs_hardness/`: one folder per
   experiment, with its `config.py`, one script per step and its tracked `results/`. Experiment 1 also tracks
-  `labels/` (the authors' label files and `key.csv`); its judge answers are one table on Hugging Face
+  `labelling/` (the labelling page, the authors' label files and `audit_draw.csv`); its judge answers are one table on Hugging Face
   (`auditdpo/panel`).
 - `tests/`; `docs/plan.md` and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
@@ -23,7 +23,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
   call attempt is logged in `runs/panel/<judge>.jsonl`. Keys come only from files, never environment variables:
-  OpenRouter from `/etc/secrets/open-router` (panel and wording only), Hugging Face from `/etc/secrets/hf` (publishing
+  OpenRouter from `/etc/secrets/open-router` (panel only), Hugging Face from `/etc/secrets/hf` (publishing
   only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
@@ -78,8 +78,8 @@ checks, review).
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
   (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
   pydantic models; tables stay in pandas.
-- Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel.py` and
-  `wording.py` append one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `panel.read_answers` reads the
+- Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel.py`
+  appends one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `panel.read_answers` reads the
   table and those lines, and `publish.py` publishes both as a new revision to pin, with Experiment 1's per-pair
   tables (`pairs.parquet`, `audit.parquet`). A rerun sends only the jobs not done.
 - Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes
