@@ -3,6 +3,7 @@
 import gzip
 import json
 
+import pandas as pd
 import pydantic
 import pytest
 from conftest import REV
@@ -25,6 +26,22 @@ def test_a_helpsteer3_line_keeps_the_fields_the_report_reads():
 def test_a_helpsteer3_line_of_the_wrong_shape_is_refused(change):
     with pytest.raises(pydantic.ValidationError):
         length_vs_hardness.HelpSteer3Pair.model_validate(LINE | change)
+
+
+def test_every_score_gap_falls_in_one_bin_even_off_the_half_point_grid():
+    gaps = [0, 0.5, 1, 1.3, 1.5, 2, 2.5, 3, 4.3, 5, 5.8, 8.5]
+    pairs = pd.DataFrame(
+        {
+            "score_chosen": [9.0 for _ in gaps],
+            "score_rejected": [9.0 - gap for gap in gaps],
+            "total": 10,
+            "chosen_longer": 1.0,
+            "regime": "chat",
+            "pct_Qwen2.5-7B": 50.0,
+        }
+    )
+    n = {row["gap"]: row["n"] for row in length_vs_hardness.uf_label_hardness(pairs)}
+    assert n == {"tie (0)": 1, "0.5": 1, "1": 1, "1.5": 2, "2": 1, "2.5-3": 2, "3.5-5": 2, "> 5": 2}
 
 
 def test_helpsteer3_is_read_as_utf8_so_lengths_count_characters(monkeypatch, tmp_path):

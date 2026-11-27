@@ -29,7 +29,6 @@ def build() -> tuple[str, str]:
             "n_groups": config.N_GROUPS,
             "len50_cells": config.LEN50_CELLS,
             "draw": config.DRAW,
-            "purposes": {subset: subset for subset in random_subsets},
             "effective_purposes": {subset: subsets.purpose(subset) for subset in random_subsets},
         },
         "checks_passed": subsets.layout(table),

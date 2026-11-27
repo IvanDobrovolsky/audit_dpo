@@ -11,10 +11,6 @@
    "regime"
   ],
   "draw": 0,
-  "purposes": {
-   "rand50": "rand50",
-   "len50": "len50"
-  },
   "effective_purposes": {
    "rand50": "rand50",
    "len50": "len50"

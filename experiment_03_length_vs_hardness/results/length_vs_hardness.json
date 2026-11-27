@@ -1588,9 +1588,9 @@
   },
   {
    "gap": "1.5",
-   "n": 6952,
+   "n": 6953,
    "median_total": 2368.0,
-   "chosen_longer_all": 0.5893,
+   "chosen_longer_all": 0.5894,
    "chosen_longer_chat": 0.651,
    "chosen_longer_task": 0.4319,
    "share_in_qwen_H20": 0.1558
