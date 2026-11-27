@@ -40,6 +40,9 @@ experiment1\:score: data
 experiment1\:reproduce: data
 	$(PY) -m experiment_01_judge_panel.reproduce
 
+experiment2\:bundle: data
+	$(PY) -m experiment_02_label_swap.bundle
+
 experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
 

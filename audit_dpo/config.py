@@ -40,6 +40,11 @@ INPUTS: dict[str, Pin] = {
         revision="3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
         file="data/train_prefs-00000-of-00001.parquet",
     ),
+    "uf_test": Pin(  # Experiment 2's validation set
+        repo="HuggingFaceH4/ultrafeedback_binarized",
+        revision="3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+        file="data/test_prefs-00000-of-00001.parquet",
+    ),
     # Selective DPO's learning orders ("selector" is Qwen2.5-7B's): an unmodified copy of github.com/glorgao/
     # SelectiveDPO at commit 52653aa (selective-dpo/curricula/, Apache-2.0), mirrored with the source repo's licence.
     **{

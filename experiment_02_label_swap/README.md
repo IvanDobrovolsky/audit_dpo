@@ -6,7 +6,7 @@ keeping them (DPO)?
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    data[("ultrafeedback_binarized (train_prefs, test_prefs): dpo, val<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py (laptop)<br/>Format data and pack training_bundle.tar"]
+    data[("ultrafeedback_binarized (train_prefs, test_prefs): dpo, val<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py (laptop)<br/>One training file per method and the validation file"]
     bundle --> setup["setup.sh + verify.py (GPU, no keys)<br/>scp and unpack, install venv, pull SFT checkpoints"]
     setup --> train["train.sh --model MODEL (GPU, paid)<br/>train.py (each method × seed) and generate.py"]
     train --> eval["eval.py (laptop, paid)<br/>rsync outputs back; score AlpacaEval, Arena-Hard, MT-Bench"]
@@ -19,8 +19,8 @@ flowchart TD
 
 ## Flow
 
-1. **Laptop — build the bundle:** `bundle.py` pulls pinned inputs, formats the training and validation tables, writes
-   SHA-256 checksums and the git commit into `manifest.json`, and packs `runs/training_bundle.tar`.
+1. **Laptop — build the training files:** `bundle.py` reads the pinned inputs and writes one file per method, the
+   validation file and `manifest.json` to `runs/exp2/data/`.
 2. **Laptop → GPU — ship and set up (no secrets on GPU):** `scp` the tar, unpack it, and run `setup.sh` to create
    `.venv`, install pinned packages, download the pinned SFT checkpoints, and run `verify.py` (checksums, GPU/bf16,
    short smoke test).
@@ -31,7 +31,7 @@ flowchart TD
 
 ## Run
 
-Build the bundle on your machine:
+Build the training files on your machine:
 
 ```bash
 make experiment2:bundle
@@ -61,8 +61,9 @@ make experiment2:eval
 
 ## Methods
 
-Every method shares the same trainer, hyperparameters, seeds and evaluation (`config.py`); only the training data
-changes.
+Every method shares the same trainer, hyperparameters, seeds and evaluation; only the training data changes. Each
+method's file, `runs/exp2/data/<method>.parquet`, has `prompt_id`, `prompt`, `chosen` and `rejected`, sorted by
+`prompt_id`.
 
 | Method | Pairs | Labels | Comes from |
 |---|---|---|---|
@@ -73,7 +74,10 @@ changes.
 | `len50` | 30,340 | UltraFeedback | `in_len50` |
 | `easylen50` | 30,340 | UltraFeedback | `in_easylen50` |
 
-Validation split for loss and KL curves: pinned `test_prefs` from `HuggingFaceH4/ultrafeedback_binarized`.
+Validation split for loss and KL curves: pinned `test_prefs` from `HuggingFaceH4/ultrafeedback_binarized`, 2,000
+pairs in `validation.parquet`, none of whose prompts is in training.
+
+70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.
 
 ## Bundle layout
 
@@ -84,15 +88,14 @@ training_bundle/
 ├── setup.sh            # create .venv, install requirements.txt, pull pinned SFT models, run verify.py
 ├── train.sh            # run train.py and generate.py for --model <name> over all methods × seeds
 ├── requirements.txt    # exported from uv.lock (--only-group train)
-├── manifest.json       # git SHA, row/flip counts, SHA-256 of every file in data/
+├── manifest.json       # rows per file, the pairs Audit DPO swaps, the pinned inputs
 ├── config.py           # pinned SFT checkpoints, methods, seeds, shared hyperparameters
-├── verify.py           # check data SHA-256, CUDA/bf16/VRAM and a short smoke step
+├── verify.py           # check the manifest's row counts, CUDA/bf16/VRAM and a short smoke step
 ├── train.py            # black box: (data, model, method, seed) -> out/<model>/<method>/seed<k>/
 ├── generate.py         # benchmark generations (AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench)
-└── data/
-    ├── pairs.parquet   # 60,679 formatted training pairs
-    ├── val.parquet     # validation pairs (test_prefs)
-    └── methods.parquet # prompt_id, 6 method masks, flip flag
+└── data/               # written by bundle.py
+    ├── dpo.parquet, selective_dpo.parquet, audit_dpo.parquet, rand50.parquet, len50.parquet, easylen50.parquet
+    └── validation.parquet
 ```
 
 Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights only, no optimizer states),
@@ -110,10 +113,12 @@ Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights 
 ## Files
 
 <details open>
-<summary>Planned files</summary>
+<summary>Files</summary>
 
-- `config.py`: pinned SFT models, methods, seeds and shared hyperparameters
-- `bundle.py`: build `runs/training_bundle.tar` on your machine (only script importing `audit_dpo/`)
+- [`config.py`](config.py): the methods and where the training files go
+- [`bundle.py`](bundle.py): build the training and validation files from the pinned inputs
+
+Planned:
 - `setup.sh`, `train.sh`: GPU host setup and sequential run wrapper
 - `verify.py`: data checksums, GPU check and smoke test
 - `train.py`: single-run DPO trainer (black box)

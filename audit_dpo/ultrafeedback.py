@@ -9,9 +9,9 @@ import pandas as pd
 from . import config
 
 
-def read_uf() -> pd.DataFrame:
-    """Return UF-binarized's rows: the prompt, both answers with their lengths in characters, and GPT-4's scores."""
-    uf = pd.read_parquet(config.INPUTS["uf_binarized"].path)
+def read_uf(split: str = "uf_binarized") -> pd.DataFrame:
+    """Return a UF-binarized split's rows: the prompt, both answers with their lengths in characters, GPT-4's scores."""
+    uf = pd.read_parquet(config.INPUTS[split].path)
     chosen = uf.chosen.map(lambda turns: turns[1]["content"])  # turns = [user prompt, assistant answer]
     rejected = uf.rejected.map(lambda turns: turns[1]["content"])
     return pd.DataFrame(
