@@ -1,0 +1,354 @@
+{
+ "coding": "C prefers UF-chosen, R prefers UF-rejected, X is a missing verdict",
+ "all": {
+  "per_judge": {
+   "claude": {
+    "order_consistency": {
+     "k": 33648,
+     "n": 42430,
+     "p": 0.793024,
+     "lo": 0.789142,
+     "hi": 0.796852
+    },
+    "share_A": {
+     "k": 36881,
+     "n": 84885,
+     "p": 0.434482,
+     "lo": 0.43115,
+     "hi": 0.437819
+    }
+   },
+   "gemini": {
+    "order_consistency": {
+     "k": 37038,
+     "n": 42161,
+     "p": 0.87849,
+     "lo": 0.875336,
+     "hi": 0.881574
+    },
+    "share_A": {
+     "k": 43423,
+     "n": 84536,
+     "p": 0.513663,
+     "lo": 0.510293,
+     "hi": 0.517031
+    }
+   },
+   "llama": {
+    "order_consistency": {
+     "k": 33099,
+     "n": 42435,
+     "p": 0.779993,
+     "lo": 0.776026,
+     "hi": 0.783909
+    },
+    "share_A": {
+     "k": 43106,
+     "n": 84899,
+     "p": 0.507733,
+     "lo": 0.50437,
+     "hi": 0.511095
+    }
+   }
+  },
+  "pairwise_agreement": {
+   "claude~gemini": {
+    "k": 68262,
+    "n": 84474,
+    "p": 0.808083,
+    "lo": 0.805413,
+    "hi": 0.810725
+   },
+   "claude~llama": {
+    "k": 66155,
+    "n": 84838,
+    "p": 0.77978,
+    "lo": 0.776979,
+    "hi": 0.782556
+   },
+   "gemini~llama": {
+    "k": 67274,
+    "n": 84508,
+    "p": 0.796067,
+    "lo": 0.793337,
+    "hi": 0.79877
+   }
+  },
+  "three_judges": {
+   "fleiss_kappa": {
+    "value": 0.515315,
+    "observed": 0.794806,
+    "expected": 0.576645,
+    "n_units": 84447
+   },
+   "krippendorff_alpha": {
+    "value": 0.514842,
+    "observed": 0.794439,
+    "expected": 0.576301,
+    "n_units": 84926
+   },
+   "gwet_ac1": {
+    "value": 0.642884,
+    "observed": 0.794256,
+    "expected": 0.423873,
+    "n_units": 84926
+   },
+   "n_units": 84948
+  },
+  "six_runs": {
+   "fleiss_kappa": {
+    "value": 0.525156,
+    "observed": 0.799126,
+    "expected": 0.576968,
+    "n_units": 42097
+   },
+   "krippendorff_alpha": {
+    "value": 0.523572,
+    "observed": 0.798137,
+    "expected": 0.576299,
+    "n_units": 42474
+   },
+   "gwet_ac1": {
+    "value": 0.649092,
+    "observed": 0.797837,
+    "expected": 0.423887,
+    "n_units": 42474
+   },
+   "n_units": 42474
+  }
+ },
+ "H50": {
+  "per_judge": {
+   "claude": {
+    "order_consistency": {
+     "k": 22461,
+     "n": 30301,
+     "p": 0.741263,
+     "lo": 0.736301,
+     "hi": 0.746163
+    },
+    "share_A": {
+     "k": 25449,
+     "n": 60625,
+     "p": 0.419777,
+     "lo": 0.415854,
+     "hi": 0.423711
+    }
+   },
+   "gemini": {
+    "order_consistency": {
+     "k": 25435,
+     "n": 30036,
+     "p": 0.846817,
+     "lo": 0.8427,
+     "hi": 0.850846
+    },
+    "share_A": {
+     "k": 31160,
+     "n": 60277,
+     "p": 0.516947,
+     "lo": 0.512957,
+     "hi": 0.520935
+    }
+   },
+   "llama": {
+    "order_consistency": {
+     "k": 22025,
+     "n": 30300,
+     "p": 0.726898,
+     "lo": 0.721852,
+     "hi": 0.731885
+    },
+    "share_A": {
+     "k": 30212,
+     "n": 60629,
+     "p": 0.498309,
+     "lo": 0.49433,
+     "hi": 0.502289
+    }
+   }
+  },
+  "pairwise_agreement": {
+   "claude~gemini": {
+    "k": 45781,
+    "n": 60225,
+    "p": 0.760166,
+    "lo": 0.756739,
+    "hi": 0.763559
+   },
+   "claude~llama": {
+    "k": 44049,
+    "n": 60578,
+    "p": 0.727145,
+    "lo": 0.723584,
+    "hi": 0.730678
+   },
+   "gemini~llama": {
+    "k": 44859,
+    "n": 60249,
+    "p": 0.74456,
+    "lo": 0.741062,
+    "hi": 0.748027
+   }
+  },
+  "three_judges": {
+   "fleiss_kappa": {
+    "value": 0.467947,
+    "observed": 0.744045,
+    "expected": 0.518929,
+    "n_units": 60198
+   },
+   "krippendorff_alpha": {
+    "value": 0.467513,
+    "observed": 0.743805,
+    "expected": 0.51887,
+    "n_units": 60656
+   },
+   "gwet_ac1": {
+    "value": 0.505999,
+    "observed": 0.743686,
+    "expected": 0.481146,
+    "n_units": 60656
+   },
+   "n_units": 60678
+  },
+  "six_runs": {
+   "fleiss_kappa": {
+    "value": 0.476972,
+    "observed": 0.748429,
+    "expected": 0.51901,
+    "n_units": 29978
+   },
+   "krippendorff_alpha": {
+    "value": 0.475251,
+    "observed": 0.747529,
+    "expected": 0.518873,
+    "n_units": 30339
+   },
+   "gwet_ac1": {
+    "value": 0.512867,
+    "observed": 0.747254,
+    "expected": 0.481156,
+    "n_units": 30339
+   },
+   "n_units": 30339
+  }
+ },
+ "E20": {
+  "per_judge": {
+   "claude": {
+    "order_consistency": {
+     "k": 11187,
+     "n": 12129,
+     "p": 0.922335,
+     "lo": 0.917437,
+     "hi": 0.926965
+    },
+    "share_A": {
+     "k": 11432,
+     "n": 24260,
+     "p": 0.471228,
+     "lo": 0.464952,
+     "hi": 0.477514
+    }
+   },
+   "gemini": {
+    "order_consistency": {
+     "k": 11603,
+     "n": 12125,
+     "p": 0.956948,
+     "lo": 0.953189,
+     "hi": 0.960419
+    },
+    "share_A": {
+     "k": 12263,
+     "n": 24259,
+     "p": 0.505503,
+     "lo": 0.499211,
+     "hi": 0.511793
+    }
+   },
+   "llama": {
+    "order_consistency": {
+     "k": 11074,
+     "n": 12135,
+     "p": 0.912567,
+     "lo": 0.90741,
+     "hi": 0.917463
+    },
+    "share_A": {
+     "k": 12894,
+     "n": 24270,
+     "p": 0.531273,
+     "lo": 0.524991,
+     "hi": 0.537546
+    }
+   }
+  },
+  "pairwise_agreement": {
+   "claude~gemini": {
+    "k": 22481,
+    "n": 24249,
+    "p": 0.92709,
+    "lo": 0.923749,
+    "hi": 0.930295
+   },
+   "claude~llama": {
+    "k": 22106,
+    "n": 24260,
+    "p": 0.911212,
+    "lo": 0.907567,
+    "hi": 0.914726
+   },
+   "gemini~llama": {
+    "k": 22415,
+    "n": 24259,
+    "p": 0.923987,
+    "lo": 0.920584,
+    "hi": 0.927255
+   }
+  },
+  "three_judges": {
+   "fleiss_kappa": {
+    "value": 0.295521,
+    "observed": 0.920821,
+    "expected": 0.887607,
+    "n_units": 24249
+   },
+   "krippendorff_alpha": {
+    "value": 0.295303,
+    "observed": 0.920702,
+    "expected": 0.887473,
+    "n_units": 24270
+   },
+   "gwet_ac1": {
+    "value": 0.910574,
+    "observed": 0.920643,
+    "expected": 0.112592,
+    "n_units": 24270
+   },
+   "n_units": 24270
+  },
+  "six_runs": {
+   "fleiss_kappa": {
+    "value": 0.328094,
+    "observed": 0.924532,
+    "expected": 0.88768,
+    "n_units": 12119
+   },
+   "krippendorff_alpha": {
+    "value": 0.327705,
+    "observed": 0.924348,
+    "expected": 0.887473,
+    "n_units": 12135
+   },
+   "gwet_ac1": {
+    "value": 0.914699,
+    "observed": 0.924302,
+    "expected": 0.112573,
+    "n_units": 12135
+   },
+   "n_units": 12135
+  }
+ }
+}

@@ -1,0 +1,347 @@
+{
+ "coding": "C prefers UF-chosen, R prefers UF-rejected, X is a missing verdict; unit = one audit pair",
+ "bootstrap": {
+  "replicates": 2000,
+  "seed": 7111479975638130211
+ },
+ "pairs_by_part": {
+  "F": 50,
+  "A": 50
+ },
+ "agreement": {
+  "authors": {
+   "coding": "raters = the 3 authors",
+   "fleiss_kappa": {
+    "value": 0.171946,
+    "observed": 0.593333,
+    "expected": 0.508889,
+    "n_units": 100
+   },
+   "krippendorff_alpha": {
+    "value": 0.174706,
+    "observed": 0.593333,
+    "expected": 0.507246,
+    "n_units": 100
+   },
+   "gwet_ac1": {
+    "value": 0.200873,
+    "observed": 0.593333,
+    "expected": 0.491111,
+    "n_units": 100
+   },
+   "n_units": 100,
+   "bootstrap_95": {
+    "fleiss_kappa": {
+     "lo": 0.046786,
+     "hi": 0.296727,
+     "replicates": 2000
+    },
+    "krippendorff_alpha": {
+     "lo": 0.049963,
+     "hi": 0.299071,
+     "replicates": 2000
+    },
+    "gwet_ac1": {
+     "lo": 0.074566,
+     "hi": 0.344429,
+     "replicates": 2000
+    }
+   },
+   "pairwise": {
+    "rater1~rater2": {
+     "k": 57,
+     "n": 100,
+     "p": 0.57,
+     "lo": 0.472154,
+     "hi": 0.662667
+    },
+    "rater1~rater3": {
+     "k": 67,
+     "n": 100,
+     "p": 0.67,
+     "lo": 0.573053,
+     "hi": 0.754369
+    },
+    "rater2~rater3": {
+     "k": 54,
+     "n": 100,
+     "p": 0.54,
+     "lo": 0.442649,
+     "hi": 0.634392
+    }
+   }
+  },
+  "authors_and_judges": {
+   "coding": "raters = the authors and the 3 judges; a judge counts only where its two orders agree",
+   "fleiss_kappa": {
+    "value": 0.353275,
+    "observed": 0.73913,
+    "expected": 0.59663,
+    "n_units": 69
+   },
+   "krippendorff_alpha": {
+    "value": 0.354015,
+    "observed": 0.699581,
+    "expected": 0.534944,
+    "n_units": 100
+   },
+   "gwet_ac1": {
+    "value": 0.415042,
+    "observed": 0.691,
+    "expected": 0.471757,
+    "n_units": 100
+   },
+   "n_units": 100,
+   "bootstrap_95": {
+    "fleiss_kappa": {
+     "lo": 0.203217,
+     "hi": 0.486075,
+     "replicates": 2000
+    },
+    "krippendorff_alpha": {
+     "lo": 0.258197,
+     "hi": 0.443167,
+     "replicates": 2000
+    },
+    "gwet_ac1": {
+     "lo": 0.314562,
+     "hi": 0.520896,
+     "replicates": 2000
+    }
+   }
+  },
+  "authors_and_judge_runs": {
+   "coding": "raters = the authors and the 6 judge x order runs; a missing verdict is missing",
+   "fleiss_kappa": {
+    "value": 0.414072,
+    "observed": 0.731111,
+    "expected": 0.541089,
+    "n_units": 100
+   },
+   "krippendorff_alpha": {
+    "value": 0.414723,
+    "observed": 0.731111,
+    "expected": 0.540578,
+    "n_units": 100
+   },
+   "gwet_ac1": {
+    "value": 0.50306,
+    "observed": 0.731111,
+    "expected": 0.458911,
+    "n_units": 100
+   },
+   "n_units": 100,
+   "bootstrap_95": {
+    "fleiss_kappa": {
+     "lo": 0.333541,
+     "hi": 0.48689,
+     "replicates": 2000
+    },
+    "krippendorff_alpha": {
+     "lo": 0.334281,
+     "hi": 0.48746,
+     "replicates": 2000
+    },
+    "gwet_ac1": {
+     "lo": 0.416598,
+     "hi": 0.592182,
+     "replicates": 2000
+    }
+   }
+  }
+ },
+ "majority_vs_judge": {
+  "claude": {
+   "agreement": {
+    "k": 59,
+    "n": 79,
+    "p": 0.746835,
+    "lo": 0.641057,
+    "hi": 0.829721
+   },
+   "cohen_kappa": {
+    "value": 0.425455,
+    "observed": 0.746835,
+    "expected": 0.559365,
+    "n_units": 79
+   }
+  },
+  "gemini": {
+   "agreement": {
+    "k": 70,
+    "n": 93,
+    "p": 0.752688,
+    "lo": 0.656152,
+    "hi": 0.829178
+   },
+   "cohen_kappa": {
+    "value": 0.483707,
+    "observed": 0.752688,
+    "expected": 0.520985,
+    "n_units": 93
+   }
+  },
+  "llama": {
+   "agreement": {
+    "k": 61,
+    "n": 85,
+    "p": 0.717647,
+    "lo": 0.614161,
+    "hi": 0.802311
+   },
+   "cohen_kappa": {
+    "value": 0.381443,
+    "observed": 0.717647,
+    "expected": 0.543529,
+    "n_units": 85
+   }
+  }
+ },
+ "precision": {
+  "precision": {
+   "k": 38,
+   "n": 50,
+   "p": 0.76,
+   "lo": 0.625873,
+   "hi": 0.857026
+  },
+  "lower_bound_above_half": true,
+  "length_rule_agrees_with_majority": {
+   "k": 24,
+   "n": 50,
+   "p": 0.48,
+   "lo": 0.347971,
+   "hi": 0.614883
+  },
+  "rejected_longer": {
+   "k": 34,
+   "n": 50,
+   "p": 0.68,
+   "lo": 0.541897,
+   "hi": 0.792418
+  },
+  "ties": 18
+ },
+ "per_part": {
+  "F": {
+   "pairs": 50,
+   "agrees_with_panel": {
+    "k": 38,
+    "n": 50,
+    "p": 0.76,
+    "lo": 0.625873,
+    "hi": 0.857026
+   },
+   "length_rule_agrees_with_majority": {
+    "k": 24,
+    "n": 50,
+    "p": 0.48,
+    "lo": 0.347971,
+    "hi": 0.614883
+   },
+   "majority_by_class": {
+    "Reversed": {
+     "C": 12,
+     "R": 38
+    }
+   }
+  },
+  "A": {
+   "pairs": 50,
+   "agrees_with_panel": {
+    "k": 13,
+    "n": 16,
+    "p": 0.8125,
+    "lo": 0.569911,
+    "hi": 0.934084
+   },
+   "length_rule_agrees_with_majority": {
+    "k": 21,
+    "n": 48,
+    "p": 0.4375,
+    "lo": 0.307013,
+    "hi": 0.57725
+   },
+   "majority_by_class": {
+    "Confirmed": {
+     "C": 10,
+     "R": 1
+    },
+    "Contested": {
+     "C": 19,
+     "R": 15
+    },
+    "Reversed": {
+     "C": 2,
+     "R": 3
+    }
+   }
+  }
+ },
+ "estimates": {
+  "all_h50": {
+   "n_pop": 30339,
+   "n_labelled": 100,
+   "mean_f": 0.402934,
+   "l_0": {
+    "coef": 0.0,
+    "theta": 0.385567,
+    "se": 0.072878,
+    "lo": 0.242729,
+    "hi": 0.528405,
+    "width": 0.285677,
+    "uniform_width": 0.242533
+   },
+   "l_1": {
+    "coef": 1.0,
+    "theta": 0.422912,
+    "se": 0.057381,
+    "lo": 0.310446,
+    "hi": 0.535377,
+    "width": 0.224931,
+    "uniform_width": 0.178132
+   },
+   "l_star": {
+    "coef": 0.904728,
+    "theta": 0.419354,
+    "se": 0.057184,
+    "lo": 0.307276,
+    "hi": 0.531432,
+    "width": 0.224156,
+    "uniform_width": 0.175702
+   }
+  },
+  "nontie_h50": {
+   "n_pop": 25288,
+   "n_labelled": 73,
+   "mean_f": 0.363607,
+   "l_0": {
+    "coef": 0.0,
+    "theta": 0.352858,
+    "se": 0.078962,
+    "lo": 0.198096,
+    "hi": 0.50762,
+    "width": 0.309524,
+    "uniform_width": 0.273575
+   },
+   "l_1": {
+    "coef": 1.0,
+    "theta": 0.410859,
+    "se": 0.060029,
+    "lo": 0.293204,
+    "hi": 0.528513,
+    "width": 0.235309,
+    "uniform_width": 0.198585
+   },
+   "l_star": {
+    "coef": 1.059268,
+    "theta": 0.414297,
+    "se": 0.05996,
+    "lo": 0.296777,
+    "hi": 0.531816,
+    "width": 0.235039,
+    "uniform_width": 0.200111
+   }
+  }
+ }
+}
