@@ -8,7 +8,7 @@ keeping them (DPO)?
 flowchart TD
     subgraph L1["1. Laptop — prepare"]
         direction LR
-        data[("UF (train_prefs, test_prefs): dpo, val<br/>Exp 1 flips.csv: audit_dpo<br/>Exp 3 length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py"] --> pkg[("training_bundle.tar")]
+        data[("UF (train_prefs, test_prefs): dpo, val<br/>Exp 1 auditdpo/panel pairs.parquet flip: audit_dpo<br/>Exp 3 length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py"] --> pkg[("training_bundle.tar")]
     end
 
     subgraph L2["2. GPU host — train (no keys)"]
@@ -85,7 +85,7 @@ changes.
 |---|---|---|---|
 | `dpo` | 60,679 | UltraFeedback | `audit_dpo.ultrafeedback.load_ranked_pairs()` |
 | `selective_dpo` | 30,340 | UltraFeedback | `in_easy50` in [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) |
-| `audit_dpo` | 60,679 | `flips.csv` swapped | `experiment_01_judge_panel/results/flips.csv` |
+| `audit_dpo` | 60,679 | swapped where `flip` = 1 | `flip` in `pairs.parquet` on [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) |
 | `rand50` | 30,340 | UltraFeedback | `in_rand50` |
 | `len50` | 30,340 | UltraFeedback | `in_len50` |
 | `easylen50` | 30,340 | UltraFeedback | `in_easylen50` |

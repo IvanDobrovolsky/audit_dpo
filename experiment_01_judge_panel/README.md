@@ -15,7 +15,7 @@ flowchart TD
     score --> ppi["Estimate with active PPI: share of H50 the authors reverse"]
     ppi --> wording["Check the wording: 2 rewordings"]
     wording --> results[("results/")]
-    results --> exp2["Experiment 2: flips.csv"]
+    results --> exp2["Experiment 2: flips from auditdpo/panel"]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
     classDef paid fill:#F4F1EB,stroke:#E04E39,stroke-width:3px,color:#2E2D29
@@ -74,7 +74,14 @@ make experiment1:reproduce
 
 ## Published data
 
-[auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel): every judge answer, one table.
+[auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel), pinned in `audit_dpo/config.py`; `publish.py` uploads
+all three tables as one revision.
+
+| Table | One row per | Holds |
+|---|---|---|
+| `panel.parquet` | call attempt | every judge answer |
+| `pairs.parquet` | H50 and E20 pair | its six verdicts, its class, and `flip`: 1 for the pairs Audit DPO flips (Experiment 2's input) |
+| `audit.parquet` | audit pair | its part, inclusion probability, the panel's class and the three authors' codes |
 
 | Judge | Model | Jobs | ok | rejected | not A or B | Cost (USD) |
 |---|---|---|---|---|---|---|
@@ -89,24 +96,18 @@ Not A or B: a missing verdict, a judge refused to pick one over another.
 
 | File | Holds |
 |---|---|
-| `results/q1.json` | Q1: the share of each class (Reversed, Confirmed, Contested, Missing) in H50 and E20, with Wilson 95% intervals, and the H50 − E20 reversal difference |
-| `results/flips.csv` | Audit DPO's flip list for Experiment 2: the H50 pairs all 6 verdicts reverse |
-| `results/reversed_ties.csv` | the Reversed H50 pairs that are score ties |
-| `results/pairs.csv` | one row per H50 and E20 pair: its six verdicts, its class and whether it is flipped |
-| `results/agreement.json` | the judges: order consistency, slot-A share, pairwise agreement, Fleiss' κ, Krippendorff's α, Gwet's AC1 |
-| `results/length_baseline.json` | the "pick the longer answer" rule next to the panel |
-| `results/job_counts.csv` | the final status of every job, per judge and slice |
-| `results/audit.json` | the authors' agreement, the majority against each judge, the flip check's precision, and the active PPI estimates |
-| `results/audit_pairs.csv` | one row per audit pair: its part, inclusion probability and the authors' labels |
-| `results/wording.json` | Krippendorff's α across the prompts and each prompt's agreement with the authors |
+| `results/summary.json` | Q1: each class's share (Reversed, Confirmed, Contested, Missing) in H50 and E20 with Wilson 95% intervals, H50 − E20, the flip count, the "pick the longer answer" baseline, and the job counts |
+| `results/reliability.json` | all agreement: the judges per slice (order consistency, slot-A share, pairwise, κ, α, AC1), and on the audit the authors, the authors with the judges, and the author majority against each judge, pooled and per part |
+| `results/audit.json` | the flip check's precision, Parts F and A against the panel, and the active PPI estimates |
+| `results/wording.json` | Krippendorff's α across the prompts, each prompt's agreement with the authors, and the flip check's stability |
 
 **Findings:** TODO once the labels are in.
 
 **For the paper:**
-- In `agreement.json`, `three_judges` is the judges' agreement within one order and `six_runs` across orders, with
-  order flips counted against them; name the one reported.
-- The agreement in `audit.json` is on the 100 audit pairs, drawn towards the panel's reversals and split pairs, not on
-  H50 as a whole.
+- In `reliability.json` `judges`, `three_judges` is the judges' agreement within one order and `six_runs` across orders,
+  with order flips counted against them; name the one reported.
+- The agreement in `reliability.json` `audit` is on the 100 audit pairs, drawn towards the panel's reversals and split
+  pairs, not on H50 as a whole.
 
 ## Reproduce
 
@@ -121,12 +122,12 @@ purpose, so nobody can rebuild the key from the seed; `labels/key.csv` fixes the
 - [`config.py`](config.py): the judges, the prompt and the audit sizes
 - [`panel.py`](panel.py): send every pair to the judges (paid)
 - [`openrouter.py`](openrouter.py): one judge call, its retries and its log line
-- [`publish.py`](publish.py): publish the answers as one table
+- [`publish.py`](publish.py): publish the answers, the pair table and the audit table
 - [`audit.py`](audit.py): draw the 100 audit pairs
 - [`active_ppi.py`](active_ppi.py): the active sample's Poisson draw and the PPI estimates
 - [`rater/`](rater/): the labelling page and its server
 - [`labels/`](labels/): the authors' label files and, once all are back, the key
-- [`score.py`](score.py): Q1, the flip list, agreement, precision and PPI into `results/`
+- [`score.py`](score.py): the three JSON files in `results/`, and the pair and audit tables for Hugging Face
 - [`reliability.py`](reliability.py): Fleiss' κ, Krippendorff's α, Gwet's AC1, Cohen's κ and bootstrap intervals
 - [`wording.py`](wording.py): the wording check (paid)
 - [`reproduce.py`](reproduce.py): recompute and compare the audit and the results

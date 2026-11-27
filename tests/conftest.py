@@ -69,6 +69,7 @@ def exp1(tmp_path, monkeypatch):
     for name in ("NEW_ANSWERS", "LABELS", "RESULTS"):
         monkeypatch.setattr(e1, name, tmp_path / name.lower())
     monkeypatch.setattr(e1, "ANSWERS", tmp_path / "panel.parquet")
+    monkeypatch.setattr(e1, "TABLES", {name: tmp_path / name for name in e1.TABLES})
     pq.write_table(experiment_01_judge_panel.panel.TABLE.empty_table(), e1.ANSWERS)
     e1.LABELS.mkdir()
     for author in e1.AUTHORS:

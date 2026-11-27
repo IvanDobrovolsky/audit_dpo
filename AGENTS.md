@@ -80,8 +80,8 @@ checks, review).
   pydantic models; tables stay in pandas.
 - Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel.py` and
   `wording.py` append one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `panel.read_answers` reads the
-  table and those lines, and `publish.py` publishes both as a new revision to pin. A rerun sends only the jobs
-  not done.
+  table and those lines, and `publish.py` publishes both as a new revision to pin, with Experiment 1's per-pair
+  tables (`pairs.parquet`, `audit.parquet`). A rerun sends only the jobs not done.
 - Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes
   them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
   lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, recomputes them and the

@@ -1,4 +1,4 @@
-"""Score the panel run and the author audit into results/: Q1, the flip list, agreement, precision and PPI estimates."""
+"""Score the panel and the author audit: JSON results for results/, and the pair and audit tables for Hugging Face."""
 
 import json
 import logging
@@ -12,6 +12,7 @@ from numpy.typing import ArrayLike
 from pydantic import JsonValue
 
 import audit_dpo.log
+from audit_dpo import huggingface
 from audit_dpo.config import E20, H50
 from experiment_01_judge_panel import active_ppi, config, openrouter, panel, reliability
 
@@ -38,11 +39,6 @@ def rounded(obj: JsonValue) -> JsonValue:
 def json_text(obj: JsonValue) -> str:
     """Return a results value as indented JSON with a final newline."""
     return json.dumps(rounded(obj), indent=1, ensure_ascii=False) + "\n"
-
-
-def csv_text(table: pd.DataFrame) -> str:
-    """Return a results table as CSV with no index."""
-    return table.to_csv(index=False, lineterminator="\n")
 
 
 def wilson_interval(k: int, n: int) -> tuple[float, float]:
@@ -289,7 +285,7 @@ def flip_check_precision(table: pd.DataFrame) -> dict[str, JsonValue]:
 
 
 def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
-    """Return, for Parts F and A, the agreement groups and the majority's agreement with the panel and length rule."""
+    """Return, for Parts F and A, the author majority's agreement with the panel and with picking the longer one."""
     out = {}
     for part in ("F", "A"):
         p = table[table.part == part]
@@ -297,7 +293,6 @@ def agreement_by_part(table: pd.DataFrame) -> dict[str, JsonValue]:
         panel_side = np.where(directed.cls == "Reversed", R, C)
         out[part] = {
             "pairs": len(p),
-            "agreement": agreement_groups(p),
             "agrees_with_panel": share(directed.majority.to_numpy() == panel_side),
             "length_rule_agrees_with_majority": longer_rule_agreement(p),
             "majority_by_class": {
@@ -320,52 +315,60 @@ def h50_estimates(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JsonVal
 
 
 def audit_summary(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JsonValue]:
-    """Return the audit's summary: agreement, the majority against each judge, precision, per part, and estimates."""
+    """Return audit.json: the parts, the TA's precision, each part against the panel, and the PPI estimates."""
     return {
         "coding": f"{CODING}; unit = one audit pair",
-        "bootstrap": {"replicates": config.BOOTSTRAP_REPLICATES, "seed": config.BOOTSTRAP_SEED},
         "pairs_by_part": {p: int((table.part == p).sum()) for p in ("F", "A")},
-        "agreement": agreement_groups(table),
-        "majority_vs_judge": judge_comparison(table),
         "precision": flip_check_precision(table),
         "per_part": agreement_by_part(table),
         "estimates": h50_estimates(pairs, table),
     }
 
 
-def panel_files(items: pd.DataFrame, jobs: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, str]:
-    """Return the panel's results: the pair table, Q1, the flip list, judge agreement, length and job counts."""
-    by_id = pairs.rename(columns={"item_key": "prompt_id"}).sort_values("prompt_id")
-    reversed_ties = by_id[(by_id.slice == H50) & (by_id.cls == "Reversed") & (by_id.tie == 1)]
-    scopes = {"all": pairs, **{s: pairs[pairs.slice == s] for s in config.SLICES}}
-    q1 = {"jobs": len(jobs), "flip_ties": config.FLIP_TIES, "flips": int(pairs.flip.sum()), "q1": q1_table(pairs)}
+def reliability_summary(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JsonValue]:
+    """Return reliability.json: the judges' agreement per slice, and the audit's agreement pooled and per part."""
+    parts = {f"part_{p}": agreement_groups(table[table.part == p]) for p in ("F", "A")}
     return {
-        "pairs.csv": csv_text(pairs),
-        "q1.json": json_text(q1),
-        "flips.csv": csv_text(by_id.loc[by_id.flip == 1, ["prompt_id", "tie"]]),
-        "reversed_ties.csv": csv_text(reversed_ties[["prompt_id", "flip"]]),
-        "agreement.json": json_text({"coding": CODING, **{name: judge_agreement(p) for name, p in scopes.items()}}),
-        "length_baseline.json": json_text({s: length_baseline(scopes[s]) for s in config.SLICES}),
-        "job_counts.csv": csv_text(job_counts(jobs, items)),
+        "coding": f"{CODING}; judges: unit = one pair; audit: unit = one audit pair",
+        "bootstrap": {"replicates": config.BOOTSTRAP_REPLICATES, "seed": config.BOOTSTRAP_SEED},
+        "judges": {s: judge_agreement(pairs[pairs.slice == s]) for s in config.SLICES},
+        "audit": {"all": agreement_groups(table), **parts},
+        "majority_vs_judge": judge_comparison(table),
     }
 
 
-def audit_files(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, str]:
-    """Return the audit's results: the summary and one row per audit pair with the authors' codes."""
-    columns = ["item_key", "part", "tie", "f", "pi", "cls", *config.AUTHORS, "majority"]
+def panel_summary(items: pd.DataFrame, jobs: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JsonValue]:
+    """Return summary.json: the job counts, the flips, Q1's classes per slice and the length baseline."""
     return {
-        "audit.json": json_text(audit_summary(table, pairs)),
-        "audit_pairs.csv": csv_text(table[columns].sort_values("item_key")),
+        "coding": CODING,
+        "job_counts": json.loads(job_counts(jobs, items).to_json(orient="records")),
+        "flip_ties": config.FLIP_TIES,
+        "flips": int(pairs.flip.sum()),
+        "q1": q1_table(pairs),
+        "length_baseline": {s: length_baseline(pairs[pairs.slice == s]) for s in config.SLICES},
     }
 
 
-def result_files() -> dict[str, str]:
-    """Return the text of every results file, from the answers files, the audit key and the authors' labels."""
+def published(table: pd.DataFrame) -> bytes:
+    """Return a table as Parquet for Hugging Face, keyed and sorted by prompt_id."""
+    by_id = table.rename(columns={"item_key": "prompt_id"}).sort_values("prompt_id", ignore_index=True)
+    return huggingface.parquet(by_id)
+
+
+def outputs() -> tuple[dict[str, str], dict[str, bytes]]:
+    """Return the JSON results for results/ and the Parquet tables for Hugging Face, from the answers and the labels."""
     key = labelled_key()
     items = panel.panel_pairs()
     jobs = complete_job_table(items)
     pairs = pair_table(items, jobs)
-    return panel_files(items, jobs, pairs) | audit_files(audit_table(key, pairs), pairs)
+    table = audit_table(key, pairs)
+    results = {
+        "summary.json": json_text(panel_summary(items, jobs, pairs)),
+        "reliability.json": json_text(reliability_summary(pairs, table)),
+        "audit.json": json_text(audit_summary(table, pairs)),
+    }
+    columns = ["item_key", "part", "tie", "f", "pi", "cls", *config.AUTHORS, "majority"]
+    return results, {"pairs.parquet": published(pairs), "audit.parquet": published(table[columns])}
 
 
 def fmt(x: float | None) -> str:
@@ -373,9 +376,9 @@ def fmt(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
-def log_summary(s: dict[str, JsonValue]) -> None:
+def log_summary(reliability: dict[str, JsonValue], s: dict[str, JsonValue]) -> None:
     """Log the audit's headline numbers: author agreement, the TA's precision and the PPI estimates."""
-    a = s["agreement"]["authors"]
+    a = reliability["audit"]["all"]["authors"]
     stats = {"Fleiss kappa": "fleiss_kappa", "alpha": "krippendorff_alpha", "AC1": "gwet_ac1"}
     logger.info("authors %s", ", ".join(f"{name} {fmt(a[k]['value'])}" for name, k in stats.items()))
     p = s["precision"]["precision"]
@@ -393,13 +396,13 @@ def log_summary(s: dict[str, JsonValue]) -> None:
 
 
 def main() -> None:
-    """Once every audit pair has three labels, score the answers and the labels and write every results file."""
-    files = result_files()
+    """Once every audit pair has three labels, write the JSON results; publish.py uploads the tables."""
+    results, _ = outputs()
     config.RESULTS.mkdir(exist_ok=True)
-    for name, text in files.items():
+    for name, text in results.items():
         (config.RESULTS / name).write_bytes(text.encode("utf-8"))
-    log_summary(json.loads(files["audit.json"]))
-    logger.info("results in %s", config.RESULTS)
+    log_summary(json.loads(results["reliability.json"]), json.loads(results["audit.json"]))
+    logger.info("results in %s; make experiment1:publish uploads the pair and audit tables", config.RESULTS)
 
 
 if __name__ == "__main__":

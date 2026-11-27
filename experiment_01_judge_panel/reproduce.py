@@ -1,4 +1,4 @@
-"""Recompute the audit draw and every file in results/ from the pinned answers and the label files, and compare them."""
+"""Recompute the audit draw, results/ and the published tables from the pinned answers and the labels, and compare."""
 
 import io
 import logging
@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+import audit_dpo.config
 import audit_dpo.log
 from experiment_01_judge_panel import audit, config, panel, score, wording
 
@@ -36,25 +37,29 @@ def audit_checks() -> dict[str, bool]:
 
 
 def result_checks() -> dict[str, bool]:
-    """Return, for each results file, whether it matches its text recomputed; a file no script writes differs."""
-    files = score.result_files() | (wording.result_files() if (config.RESULTS / "wording.json").exists() else {})
+    """Return, for each results file and published table, whether it matches its recomputed bytes (a stray differs)."""
+    results, tables = score.outputs()
+    results |= wording.result_files() if (config.RESULTS / "wording.json").exists() else {}
     written = {path.name: path.read_bytes() for path in config.RESULTS.iterdir() if path.is_file()}
-    return {name: name in files and written.get(name) == files[name].encode("utf-8") for name in files | written}
+    same = {n: n in results and written.get(n) == results[n].encode("utf-8") for n in results | written}
+    checks = {f"experiment_01_judge_panel/results/{n}": s for n, s in same.items()}
+    repo = audit_dpo.config.INPUTS["panel"].repo
+    return checks | {f"{repo}/{n}": config.TABLES[n].read_bytes() == data for n, data in tables.items()}
 
 
 def main() -> int:
     """Log [same] or [differs] for the audit and each results file; return 0 if all match or none is written yet."""
     checks = {}
     if (config.LABELS / "key.csv").exists():
-        checks |= {f"labels/{name}": same for name, same in audit_checks().items()}
+        checks |= {f"experiment_01_judge_panel/labels/{name}": same for name, same in audit_checks().items()}
     else:
         logger.info("experiment 1: no audit yet")
-    if (config.RESULTS / "q1.json").exists():
-        checks |= {f"results/{name}": same for name, same in result_checks().items()}
+    if (config.RESULTS / "summary.json").exists():
+        checks |= result_checks()
     else:
         logger.info("experiment 1: no results yet")
     for name, same in checks.items():
-        logger.info("[%s] experiment_01_judge_panel/%s", "same" if same else "differs", name)
+        logger.info("[%s] %s", "same" if same else "differs", name)
     return int(not all(checks.values()))
 
 

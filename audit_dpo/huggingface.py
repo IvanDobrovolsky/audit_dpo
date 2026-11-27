@@ -31,8 +31,8 @@ def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
     return hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
 
 
-def parquet(table: pd.DataFrame, schema: pa.Schema) -> bytes:
-    """Return a table as Parquet bytes with the schema's columns and types; a value of another type raises."""
+def parquet(table: pd.DataFrame, schema: pa.Schema | None = None) -> bytes:
+    """Return a table as Parquet bytes, in the schema's columns and types if one is given (another type raises)."""
     buffer = io.BytesIO()
     pq.write_table(pa.Table.from_pandas(table, schema=schema, preserve_index=False), buffer)
     return buffer.getvalue()

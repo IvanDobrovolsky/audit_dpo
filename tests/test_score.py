@@ -82,8 +82,7 @@ def test_the_last_line_of_a_job_counts_and_its_verdict_comes_from_the_text(judge
 
 def test_q1_flips_and_job_counts(judged, monkeypatch):
     items, jobs, pairs = judged
-    files = score.panel_files(items, jobs, pairs)
-    q1 = json.loads(files["q1.json"])
+    q1 = json.loads(score.json_text(score.panel_summary(items, jobs, pairs)))
     h50, e20 = q1["q1"]["slices"][H50], q1["q1"]["slices"][E20]
     assert {c: h50["all"][c]["k"] for c in score.CLASSES} == {
         "Reversed": 6,
@@ -93,15 +92,17 @@ def test_q1_flips_and_job_counts(judged, monkeypatch):
     }
     assert [h50[s]["pairs"] for s in ("all", "nontie", "ties")] == [20, 15, 5] and h50["ties"]["Reversed"]["k"] == 2
     assert h50["all"]["reversed_bounds"] == {"missing_could_be_reversed": 1, "lower": 0.3, "upper": 0.35}
-    assert e20["all"]["Reversed"]["k"] == 1 and q1["jobs"] == N_JOBS and q1["flips"] == 6
+    assert e20["all"]["Reversed"]["k"] == 1 and q1["flips"] == 6
     d = q1["q1"][f"reversed_{H50}_minus_{E20}"]["all"]
     assert d["diff"] == pytest.approx(6 / 20 - 1 / 8) and d["lo"] < d["diff"] < d["hi"]
-    flips = pd.read_csv(io.StringIO(files["flips.csv"]), dtype={"prompt_id": str})
-    assert list(flips.prompt_id) == [f"p{i:04d}" for i in range(20, 26)] and list(flips.columns) == ["prompt_id", "tie"]
-    ties = pd.read_csv(io.StringIO(files["reversed_ties.csv"]))
-    assert list(ties.prompt_id) == ["p0020", "p0024"] and list(ties.flip) == [1, 1]
-    counts = pd.read_csv(io.StringIO(files["job_counts.csv"])).set_index(["judge", "slice"])
+    table = pd.read_parquet(io.BytesIO(score.published(pairs)))
+    assert list(table.columns) == ["prompt_id", *list(pairs.columns)[1:]] and table.prompt_id.is_monotonic_increasing
+    flips = table[table.flip == 1]
+    assert list(flips.prompt_id) == [f"p{i:04d}" for i in range(20, 26)]
+    assert list(flips[flips.tie == 1].prompt_id) == ["p0020", "p0024"]
+    counts = pd.DataFrame(q1["job_counts"]).set_index(["judge", "slice"])
     assert list(counts.columns) == ["ok", "rejected", "error", "not_sent", "missing_verdict"]
+    assert int(counts[["ok", "rejected", "error", "not_sent"]].to_numpy().sum()) == N_JOBS
     assert counts.loc[("llama", H50)].to_dict() == {
         "ok": 40,
         "rejected": 0,

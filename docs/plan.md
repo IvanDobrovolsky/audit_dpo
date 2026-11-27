@@ -110,7 +110,8 @@ Rules:
   limit) or 404, any other status, a 200 with a field of the wrong type, or a served model or provider that is not
   the pinned one. Out of credit: top up and rerun.
 - **Published:** every answer is one public table on Hugging Face (`auditdpo/panel`, `panel.parquet`, pinned in
-  `INPUTS`; `publish.py` uploads a new revision). The authors do not open it while labelling. `labels/key.csv` is
+  `INPUTS`; `publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
+  `audit.parquet` once the labels are in). The authors do not open it while labelling. `labels/key.csv` is
   committed only once all three label files are back.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
 - **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
@@ -169,7 +170,7 @@ other than A or B, or a rejected request.
 - Only H50 Reversed pairs are flipped. E20 reversals are counted, never flipped.
 - Reversed ties are flipped like any other pair, because the PAP's rule has no tie exception (`config.FLIP_TIES`).
   They are also listed on their own. In the audit, the author majority backs 15 of the 18 Part F ties.
-- `results/flips.csv` is Audit DPO's flip list for Experiment 2.
+- The `flip` column of `pairs.parquet` on `auditdpo/panel` is Audit DPO's flip list for Experiment 2.
 - **Why unanimity** [L14, `bernheim2009beyond`; CS329H Lecture 16]: each judge × order is a frame, and the label
   moves only if every frame says so ("Frames don't get averaged — they get a veto."). One biased judge can block a
   flip but cannot cause one. A bias all three share, length above all, still gets through; the author audit is the
@@ -202,7 +203,7 @@ other than A or B, or a rejected request.
   across the authors and the six judge × order runs. Cohen's κ and raw agreement of the author majority with each
   judge. Agreement with the panel in Part F and Part A, next to the "pick the longer" rule.
 - **Per part** [Review; added after the results, a reported addition]: the same three agreement groups within Part F
-  and within Part A (`audit.json` `per_part`). Part F was drawn as six of six reversed, so its κ is near 0 by
+  and within Part A (`reliability.json` `audit`). Part F was drawn as six of six reversed, so its κ is near 0 by
   prevalence; AC1 and raw agreement are the readable figures there.
 
 **Active PPI** [L14; `angelopoulos2023prediction`; Angelopoulos, Duchi and Zrnic 2023 (PPI++); `zrnic2024active`]:
@@ -263,7 +264,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 |---|---|---|---|
 | 1 | DPO | all pairs, UF labels | control |
 | 2 | Selective DPO | Easy-50 | control |
-| 3 | Audit DPO | all pairs, with the labels on `results/flips.csv` flipped | ours |
+| 3 | Audit DPO | all pairs, with the labels of the `flip` pairs in `pairs.parquet` flipped | ours |
 | 4 | Rand-50 | a random half | control |
 | 5 | Len-50 | a length-matched random half | ours |
 | 6 | Easy-Len-50 | the easiest half of each length decile | ours |

@@ -55,7 +55,7 @@ make reproduce
 | [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | Experiment 3 |
 | [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | Experiment 3 |
 | [auditdpo/selective-dpo-orderings](https://huggingface.co/datasets/auditdpo/selective-dpo-orderings) | `7a1fa93` | Experiments 1, 2 and 3 |
-| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `b3ef5e4` | Experiment 1 |
+| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | Experiments 1 and 2 |
 | [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | Experiments 2 and 3 |
 
 

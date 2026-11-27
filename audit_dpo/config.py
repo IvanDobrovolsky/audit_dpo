@@ -74,10 +74,14 @@ INPUTS: dict[str, Pin] = {
         revision="552b529b59fc72c6bae9fc668c860fc1fe0ef713",
         file="length_subsets.csv",
     ),
-    # Experiment 1's judge answers, one table; experiment_01_judge_panel/publish.py publishes a new revision.
-    "panel": Pin(
-        repo="auditdpo/panel",
-        revision="b3ef5e4cd5217684e7551d61b3ce8d3c1a9dbb16",
-        file="panel.parquet",
-    ),
+    # Experiment 1's judge panel: every answer, the pair table and the audit table, which
+    # experiment_01_judge_panel/publish.py publishes together as one revision.
+    **{
+        name: Pin(repo="auditdpo/panel", revision="48c8ae4c9f23ff1331289541922fd9d4a9f2cb61", file=file)
+        for name, file in [
+            ("panel", "panel.parquet"),
+            ("panel_pairs", "pairs.parquet"),
+            ("panel_audit", "audit.parquet"),
+        ]
+    },
 }

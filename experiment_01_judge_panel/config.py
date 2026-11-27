@@ -6,6 +6,7 @@ import audit_dpo.config
 
 FOLDER = audit_dpo.config.REPO_ROOT / "experiment_01_judge_panel"
 ANSWERS = audit_dpo.config.INPUTS["panel"].path  # panel.parquet: every answer, published on Hugging Face
+TABLES = {p.file: p.path for n, p in audit_dpo.config.INPUTS.items() if n in ("panel_pairs", "panel_audit")}
 NEW_ANSWERS = audit_dpo.config.REPO_ROOT / "runs" / "panel"  # <judge>.jsonl: answers logged since, not published
 LABELS = FOLDER / "labels"  # labels/<author>.csv and the audit key, labels/key.csv
 RESULTS = FOLDER / "results"
