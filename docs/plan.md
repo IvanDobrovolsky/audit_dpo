@@ -167,8 +167,8 @@ other than A or B, or a rejected request.
 - Flip a label only when all 6 verdicts prefer UF-rejected. No 2-of-3 flips; the rule is never relaxed after seeing
   the data.
 - Only H50 Reversed pairs are flipped. E20 reversals are counted, never flipped.
-- Reversed ties are flipped like any other pair, because the PAP's rule has no tie exception (`config.FLIP_TIES`,
-  open question 9). They are also listed on their own.
+- Reversed ties are flipped like any other pair, because the PAP's rule has no tie exception (`config.FLIP_TIES`).
+  They are also listed on their own. In the audit, the author majority backs 15 of the 18 Part F ties.
 - `results/flips.csv` is Audit DPO's flip list for Experiment 2.
 - **Why unanimity** [L14, `bernheim2009beyond`; CS329H Lecture 16]: each judge × order is a frame, and the label
   moves only if every frame says so ("Frames don't get averaged — they get a veto."). One biased judge can block a
@@ -335,8 +335,8 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
    Ideally it is not one of the panel's models.
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
-9. **Score ties on the flip list:** flip the H50 ties the panel reverses, as now (`config.FLIP_TIES = True`; the
-   PAP's rule has no tie exception), or keep their labels, a deviation from the PAP. Decide before training.
+9. **Score ties on the flip list:** settled. The H50 ties the panel reverses are flipped, as the PAP's rule has no
+   tie exception (`config.FLIP_TIES = True`); the author majority backs 15 of the 18 Part F ties.
 10. **Reference-answer check:** compare the panel's pick with reference answers. FalseQA records have none
     [verified]; FLAN's need a matching rule. Build it, or drop it.
 11. **Wording-check rewordings:** the team approves the texts of the two rewordings before Step 5.

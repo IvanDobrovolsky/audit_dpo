@@ -94,7 +94,7 @@ JUDGES = {
 KEY_FILE = "/etc/secrets/open-router"  # the OpenRouter key, read by panel and wording; no environment variable
 WORKERS = 16  # calls in flight per judge
 
-FLIP_TIES = True  # the PAP's flip rule has no tie exception (open question 9)
+FLIP_TIES = True  # the PAP's flip rule has no tie exception
 
 AUTHORS = ("rater1", "rater2", "rater3")  # the three authors; who is who stays with the team
 N_FLIP_CHECK = 50  # Part F: drawn from the H50 pairs the panel reverses
