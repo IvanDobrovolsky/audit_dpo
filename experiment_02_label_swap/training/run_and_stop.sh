@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 export TOKENIZERS_PARALLELISM=false
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 finish() {
   local rc=$?

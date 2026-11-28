@@ -112,10 +112,12 @@ class PairLoggingDPOTrainer(DPOTrainer):
         rejected_logps: torch.Tensor,
         ref_chosen_logps: torch.Tensor,
         ref_rejected_logps: torch.Tensor,
+        *args: object,
+        **kwargs: object,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Compute standard TRL DPO loss and append each pair's scalar loss and log-probs to the log buffer."""
         losses, chosen_rewards, rejected_rewards = super().dpo_loss(
-            chosen_logps, rejected_logps, ref_chosen_logps, ref_rejected_logps
+            chosen_logps, rejected_logps, ref_chosen_logps, ref_rejected_logps, *args, **kwargs
         )
         if self._batch_ctx is not None:
             self._record_batch(
