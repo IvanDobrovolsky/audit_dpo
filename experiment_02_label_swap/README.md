@@ -6,9 +6,9 @@ keeping them (DPO)?
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 28}}}%%
 flowchart TD
-    data[("ultrafeedback_binarized (train_prefs, test_prefs): dpo, val<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50, len50, easylen50")] --> bundle["bundle.py (laptop)<br/>One training file per method and the validation file"]
-    bundle --> setup["setup.sh + verify.py (GPU, no keys)<br/>scp and unpack, install venv, pull SFT checkpoints"]
-    setup --> train["train.sh --model MODEL (GPU, paid)<br/>train.py (each method × seed) and generate.py"]
+    data[("ultrafeedback_binarized (train_prefs, test_prefs): full_dpo, validation<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50_dpo, len50_dpo, easylen50_dpo")] --> bundle["publish.py and bundle.py (laptop)<br/>auditdpo/dpo-training-sets, and the tar of training/"]
+    bundle --> setup["GPU host: unpack, venv, pip install -r requirements.txt"]
+    setup --> train["GPU host (paid): SFT, then DPO for each method from the SFT checkpoint, then generation"]
     train --> eval["eval.py (laptop, paid)<br/>rsync outputs back; score AlpacaEval, Arena-Hard, MT-Bench"]
     eval --> results[("results/<br/>training.json, benchmarks.csv")]
 
@@ -19,38 +19,38 @@ flowchart TD
 
 ## Flow
 
-1. **Laptop — build the training files:** `bundle.py` reads the pinned inputs and writes one file per method, the
-   validation file and `manifest.json` to `runs/exp2/data/`.
-2. **Laptop → GPU — ship and set up (no secrets on GPU):** `scp` the tar, unpack it, and run `setup.sh` to create
-   `.venv`, install pinned packages, download the pinned SFT checkpoints, and run `verify.py` (checksums, GPU/bf16,
-   short smoke test).
-3. **GPU — train and generate:** `train.sh --model <name>` runs the trainer as a fixed black box over every
-   `(method, seed)` in `config.py`, skipping finished runs, then `generate.py` produces benchmark completions.
-4. **GPU → Laptop — pull and score:** `rsync` logs, metrics and generations back; `eval.py` scores them locally into
-   `results/`.
+1. **Laptop — publish the training sets once:** `publish.py` builds one set per method and the validation set from the
+   pinned inputs and uploads them to [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets),
+   one config per method; the commit it logs is set as `TRAINING_SETS_REVISION` in `config.py`.
+2. **Laptop — build the bundle:** `bundle.py` packs `training/` and `dataset.json` (the repo, the revision and the method
+   names) into `runs/exp2/training_bundle.tar`.
+3. **GPU host — set up and train:** unpack the tar, create a `venv`, `pip install -r requirements.txt`, and run the
+   training code; it loads each method with `load_dataset("auditdpo/dpo-training-sets", <method>, revision=...)`.
+4. **GPU host → laptop — pull and score:** copy the generations back and score them into `results/`.
 
 ## Run
 
-Build the training files on your machine:
+Publish the training sets once (token from `/etc/secrets/hf`), then set the logged revision in `config.py`:
+
+```bash
+make experiment2:publish
+```
+
+Build the bundle on your machine:
 
 ```bash
 make experiment2:bundle
 ```
 
-Copy to the GPU host, unpack and verify:
+Copy the bundle to the GPU host once, unpack it and install the training packages there:
 
 ```bash
-scp runs/training_bundle.tar gpu:~/
-ssh gpu 'mkdir -p ~/training_bundle && tar -xf ~/training_bundle.tar -C ~/training_bundle'
-cd ~/training_bundle && ./setup.sh
+scp runs/exp2/training_bundle.tar gpu:~/
+ssh gpu 'tar -xf ~/training_bundle.tar'
+cd ~/training_bundle && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Train and generate on the GPU host (inside `tmux`):
-
-```bash
-./train.sh --model qwen3-0.6b
-./train.sh --model qwen3-1.7b
-```
+Train and generate on the GPU host, inside `tmux`, with the planned training code.
 
 Pull outputs back to your machine and score:
 
@@ -62,40 +62,35 @@ make experiment2:eval
 ## Methods
 
 Every method shares the same trainer, hyperparameters, seeds and evaluation; only the training data changes. Each
-method's file, `runs/exp2/data/<method>.parquet`, has `prompt_id`, `prompt`, `chosen` and `rejected`, sorted by
-`prompt_id`.
+method is a config of [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) with a
+`train` split and the shared `validation` split, in TRL's conversational preference format: `prompt` is the user turn,
+`chosen` and `rejected` the assistant turns, and `prompt_id` is UltraFeedback's.
 
 | Method | Pairs | Labels | Comes from |
 |---|---|---|---|
-| `dpo` | 60,679 | UltraFeedback | `audit_dpo.ultrafeedback.load_ranked_pairs()` |
+| `full_dpo` | 60,679 | UltraFeedback | `audit_dpo.ultrafeedback.load_ranked_pairs()` |
 | `selective_dpo` | 30,340 | UltraFeedback | `in_easy50` in [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) |
 | `audit_dpo` | 60,679 | swapped where `flip` = 1 | `flip` in `pairs.parquet` on [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) |
-| `rand50` | 30,340 | UltraFeedback | `in_rand50` |
-| `len50` | 30,340 | UltraFeedback | `in_len50` |
-| `easylen50` | 30,340 | UltraFeedback | `in_easylen50` |
+| `rand50_dpo` | 30,340 | UltraFeedback | `in_rand50` |
+| `len50_dpo` | 30,340 | UltraFeedback | `in_len50` |
+| `easylen50_dpo` | 30,340 | UltraFeedback | `in_easylen50` |
 
 Validation split for loss and KL curves: pinned `test_prefs` from `HuggingFaceH4/ultrafeedback_binarized`, 2,000
-pairs in `validation.parquet`, none of whose prompts is in training.
+pairs, none of whose prompts is in training.
 
 70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.
 
 ## Bundle layout
 
-`training_bundle.tar` is self-contained (zero imports from `audit_dpo/`, zero API or HF keys):
+`training_bundle.tar` is self-contained: no imports from the repository and no API key. It holds [`training/`](training/) as
+it is, and `dataset.json`:
 
 ```text
 training_bundle/
-├── setup.sh            # create .venv, install requirements.txt, pull pinned SFT models, run verify.py
-├── train.sh            # run train.py and generate.py for --model <name> over all methods × seeds
-├── requirements.txt    # exported from uv.lock (--only-group train)
-├── manifest.json       # rows per file, the pairs Audit DPO swaps, the pinned inputs
-├── config.py           # pinned SFT checkpoints, methods, seeds, shared hyperparameters
-├── verify.py           # check the manifest's row counts, CUDA/bf16/VRAM and a short smoke step
-├── train.py            # black box: (data, model, method, seed) -> out/<model>/<method>/seed<k>/
-├── generate.py         # benchmark generations (AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench)
-└── data/               # written by bundle.py
-    ├── dpo.parquet, selective_dpo.parquet, audit_dpo.parquet, rand50.parquet, len50.parquet, easylen50.parquet
-    └── validation.parquet
+├── README.md           # what the bundle holds
+├── dataset.json        # auditdpo/dpo-training-sets, its pinned revision and the six method names
+├── requirements.txt    # planned: the training packages, installed with pip into a venv
+└── *.py                # planned: the training and generation code
 ```
 
 Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights only, no optimizer states),
@@ -116,13 +111,13 @@ Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights 
 <summary>Files</summary>
 
 - [`config.py`](config.py): the methods and where the training files go
-- [`bundle.py`](bundle.py): build the training and validation files from the pinned inputs
+- [`publish.py`](publish.py): build the training sets and publish them, one config per method
+- [`bundle.py`](bundle.py): pack `training/` and the pointer to the published sets into the tar
+- [`training/`](training/): everything that runs on the GPU host, packed into the tar as it is
 
 Planned:
-- `setup.sh`, `train.sh`: GPU host setup and sequential run wrapper
-- `verify.py`: data checksums, GPU check and smoke test
-- `train.py`: single-run DPO trainer (black box)
-- `generate.py`: benchmark generation on the GPU host
+- `training/requirements.txt`: the training packages, installed with pip into a venv on the GPU host
+- `training/` code (Python): SFT, DPO for each method and seed, and benchmark generation
 - `eval.py`: score pulled generations into `results/`
 - `reproduce.py`: recompute and check `results/`
 

@@ -1,8 +1,10 @@
-"""Build Experiment 2's training files, one per method, and the validation file, from the pinned inputs."""
+"""Build Experiment 2's training sets, and pack the GPU host's code with a pointer to the published sets."""
 
+import io
 import json
 import logging
 import sys
+import tarfile
 
 import pandas as pd
 
@@ -28,28 +30,37 @@ def ranked_pairs() -> pd.DataFrame:
     return table.assign(flip=table.flip.fillna(0).astype(int))
 
 
-def training_set(pairs: pd.DataFrame, method: str) -> pd.DataFrame:
-    """Return a method's pairs as prompt_id, prompt, chosen and rejected, sorted by prompt_id."""
-    column = config.METHODS[method]
-    rows = pairs if column is None else pairs[pairs[column] == 1]
-    swap = (rows.flip == 1) & (method == config.FLIPPED)
-    out = pd.DataFrame(
+def conversation(role: str, texts: pd.Series) -> list[list[dict[str, str]]]:
+    """Return each text as a one-message conversation in ``role``, which TRL's trainers apply a chat template to."""
+    return [[{"role": role, "content": text}] for text in texts]
+
+
+def preference_table(prompt_id: pd.Series, prompt: pd.Series, chosen: pd.Series, rejected: pd.Series) -> pd.DataFrame:
+    """Return pairs in TRL's conversational preference format, with prompt_id kept for tracing."""
+    return pd.DataFrame(
         {
-            "prompt_id": rows.prompt_id,
-            "prompt": rows.instruction,
-            "chosen": rows.rejected_text.where(swap, rows.chosen_text),
-            "rejected": rows.chosen_text.where(swap, rows.rejected_text),
+            "prompt_id": prompt_id.to_numpy(),
+            "prompt": conversation("user", prompt),
+            "chosen": conversation("assistant", chosen),
+            "rejected": conversation("assistant", rejected),
         }
     )
-    return out.sort_values("prompt_id", ignore_index=True)
+
+
+def training_set(pairs: pd.DataFrame, method: str) -> pd.DataFrame:
+    """Return a method's pairs, sorted by prompt_id; Audit DPO swaps the answers of the panel's flips."""
+    column = config.METHODS[method]
+    rows = (pairs if column is None else pairs[pairs[column] == 1]).sort_values("prompt_id")
+    swap = (rows.flip == 1) & (method == config.FLIPPED)
+    chosen = rows.rejected_text.where(swap, rows.chosen_text)
+    rejected = rows.chosen_text.where(swap, rows.rejected_text)
+    return preference_table(rows.prompt_id, rows.instruction, chosen, rejected)
 
 
 def validation_set() -> pd.DataFrame:
-    """Return UF-binarized's test_prefs as prompt_id, prompt, chosen and rejected, in its own order."""
+    """Return UF-binarized's test_prefs in its own order, the dev split every method shares."""
     uf = ultrafeedback.read_uf("uf_test")
-    return pd.DataFrame(
-        {"prompt_id": uf.prompt_id, "prompt": uf.instruction, "chosen": uf.chosen_text, "rejected": uf.rejected_text}
-    )
+    return preference_table(uf.prompt_id, uf.instruction, uf.chosen_text, uf.rejected_text)
 
 
 def check(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> None:
@@ -72,16 +83,51 @@ def manifest(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> str:
     return json.dumps(summary | {"inputs": pins}, indent=1, ensure_ascii=False) + "\n"
 
 
-def main() -> None:
-    """Write every method's training file, the validation file and the manifest to runs/exp2/data/."""
+def training_files() -> dict[str, bytes]:
+    """Return every file in training/ by its path there, without Python caches."""
+    paths = (p for p in config.TRAINING.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    return {p.relative_to(config.TRAINING).as_posix(): p.read_bytes() for p in paths}
+
+
+def pack(files: dict[str, bytes]) -> bytes:
+    """Return a tar of ``{path in the bundle: bytes}``, sorted, with fixed times and owners: a rebuild is identical."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for name in sorted(files):
+            info = tarfile.TarInfo(f"training_bundle/{name}")
+            info.size, info.mtime, info.mode = len(files[name]), 0, 0o755 if name.endswith(".sh") else 0o644
+            tar.addfile(info, io.BytesIO(files[name]))
+    return buffer.getvalue()
+
+
+def files() -> dict[str, bytes]:
+    """Return the published files by name: each method's training set, the validation set and the manifest."""
     pairs = ranked_pairs()
     sets = {method: training_set(pairs, method) for method in config.METHODS} | {"validation": validation_set()}
     check(pairs, sets)
+    out = {f"{name}.parquet": huggingface.parquet(s) for name, s in sets.items()}
+    return out | {"manifest.json": manifest(pairs, sets).encode("utf-8")}
+
+
+def dataset_pointer() -> bytes:
+    """Return dataset.json: the published repo and revision the host loads, and the method names."""
+    if not config.TRAINING_SETS_REVISION:
+        sys.exit("bundle: set TRAINING_SETS_REVISION in config.py to the commit publish.py logged")
+    repo = f"{audit_dpo.config.HF_ORG}/{config.TRAINING_SETS}"
+    pointer = {"repo": repo, "revision": config.TRAINING_SETS_REVISION, "methods": list(config.METHODS)}
+    return (json.dumps(pointer, indent=1) + "\n").encode("utf-8")
+
+
+def main() -> None:
+    """Pack training/ and dataset.json into runs/exp2/training_bundle.tar, and keep a local copy of the training sets."""
+    pointer = dataset_pointer()
     config.DATA.mkdir(parents=True, exist_ok=True)
-    for name, data in sets.items():
-        (config.DATA / f"{name}.parquet").write_bytes(huggingface.parquet(data))
-    (config.DATA / "manifest.json").write_text(manifest(pairs, sets), encoding="utf-8")
-    logger.info("%s in %s", ", ".join(f"{n} {len(s):,}" for n, s in sets.items()), config.DATA)
+    for name, content in files().items():
+        (config.DATA / name).write_bytes(content)
+    config.BUNDLE.write_bytes(pack(training_files() | {"dataset.json": pointer}))
+    logger.info(
+        "%s: copy it to the GPU host once and unpack it there; local training sets in %s", config.BUNDLE, config.DATA
+    )
 
 
 if __name__ == "__main__":

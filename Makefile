@@ -43,6 +43,9 @@ experiment1\:reproduce: data
 experiment2\:bundle: data
 	$(PY) -m experiment_02_label_swap.bundle
 
+experiment2\:publish: data
+	$(PY) -m experiment_02_label_swap.publish
+
 experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
 
