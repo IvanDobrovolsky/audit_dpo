@@ -27,7 +27,8 @@ def main() -> None:
     _run_stage("dpo.py")
     if config.RUN_TWO_FOLD_HARDNESS:
         _run_stage("two_fold_hardness.py")
-    logger.info("run_all: all requested Experiment 2 training stages complete")
+    _run_stage("generate.py")
+    logger.info("run_all: all requested Experiment 2 training and generation stages complete")
 
 
 if __name__ == "__main__":
