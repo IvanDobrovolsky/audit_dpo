@@ -51,6 +51,6 @@ DATALOADER_NUM_WORKERS = 4
 RUN_TWO_FOLD_HARDNESS = True
 HARDNESS_METHOD = "full_dpo"
 
-WANDB_ENTITY = "kshivvy"
+WANDB_ENTITY = ""  # leave empty for default entity, or set to a new W&B team name (e.g. "audit-dpo-team")
 WANDB_PROJECT = "audit-dpo"
 WANDB_ENABLED = True
