@@ -44,6 +44,16 @@ def wandb_report_to(*, enabled: bool = True) -> list[str]:
     return ["wandb"]
 
 
+def finish_wandb() -> None:
+    """Close the active W&B run cleanly so each DPO arm and fold logs as its own separate run."""
+    try:
+        import wandb
+    except ImportError:
+        return
+    if wandb.run is not None:
+        wandb.finish()
+
+
 def set_deterministic(seed: int) -> None:
     """Seed Python, NumPy, PyTorch and enable deterministic GPU algorithms (warn-only for unsupported ops)."""
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")

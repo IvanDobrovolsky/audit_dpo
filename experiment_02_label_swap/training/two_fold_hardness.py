@@ -44,12 +44,16 @@ def _score_fold(
     grad_accum: int,
     precompute_ref: bool,
     use_wandb: bool,
+    ref_cache_path: Path,
 ) -> pd.DataFrame:
     """Train DPO on one fold and return exact per-pair DPO losses on the complementary held-out fold."""
     common.set_deterministic(seed)
+    cached_train = pair_dpo.lookup_cached_ref_logps(ref_cache_path, train_ds)
+    cached_eval = pair_dpo.lookup_cached_ref_logps(ref_cache_path, heldout_ds)
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
     model = common.load_model(sft_source, sft_rev)
-    ref_model = common.load_model(sft_source, sft_rev)
+    has_cache = cached_train is not None and cached_eval is not None
+    ref_model = None if has_cache else common.load_model(sft_source, sft_rev)
     args = pair_dpo.build_dpo_config(
         str(folder / f"tmp_{fold_name}"),
         seed,
@@ -69,6 +73,8 @@ def _score_fold(
         heldout_ds,
         args,
         [common.JsonlLogCallback(folder / f"train_log_{fold_name}.jsonl")],
+        cached_train_ref=cached_train,
+        cached_eval_ref=cached_eval,
     )
     logger.info(
         "hardness %s: training on %s pairs, scoring %s held-out pairs", fold_name, len(train_ds), len(heldout_ds)
@@ -77,6 +83,7 @@ def _score_fold(
     trainer.reset_pair_records("eval")
     trainer.evaluate()
     scored = trainer.pair_table("eval").assign(fold=fold_name)
+    common.finish_wandb()
     del trainer, model, ref_model
     gc.collect()
     if torch.cuda.is_available():
@@ -103,6 +110,7 @@ def run_two_fold_hardness(
         return folder
     t0 = time.monotonic()
     sft_source, sft_rev = common.sft_model_source(seed, out_dir)
+    ref_cache = common.run_dir("ref_logps", seed, out_dir) / "train.parquet"
     fold0_idx, fold1_idx = split_two_folds(full_ds, seed)
     fold0, fold1 = full_ds.select(fold0_idx), full_ds.select(fold1_idx)
     scored_1 = _score_fold(
@@ -117,6 +125,7 @@ def run_two_fold_hardness(
         grad_accum=grad_accum,
         precompute_ref=precompute_ref,
         use_wandb=use_wandb,
+        ref_cache_path=ref_cache,
     )
     scored_0 = _score_fold(
         "fold1_trains_fold0_scored",
@@ -130,6 +139,7 @@ def run_two_fold_hardness(
         grad_accum=grad_accum,
         precompute_ref=precompute_ref,
         use_wandb=use_wandb,
+        ref_cache_path=ref_cache,
     )
     combined = pd.concat([scored_0, scored_1], ignore_index=True).sort_values("prompt_id").reset_index(drop=True)
     folder.mkdir(parents=True, exist_ok=True)

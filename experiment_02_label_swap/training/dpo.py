@@ -30,6 +30,32 @@ def _eval_curve_from_history(history: list[dict[str, object]]) -> list[dict[str,
     return curve
 
 
+def _write_arm_outputs(
+    folder: Path,
+    seed: int,
+    train_pairs: object,
+    val_pairs: object,
+    val_summary: dict[str, object],
+    manifest: dict[str, object],
+) -> None:
+    """Write per-pair Parquet tables, val_metrics.json, manifest.json and done.json for a finished DPO arm."""
+    folder.mkdir(parents=True, exist_ok=True)
+    train_pairs.to_parquet(folder / "pair_losses_train.parquet", index=False)
+    val_pairs.to_parquet(folder / "pair_losses_val.parquet", index=False)
+    common.write_json(folder / "val_metrics.json", val_summary)
+    common.write_json(folder / "manifest.json", common.runtime_metadata(seed, manifest))
+    common.mark_done(
+        folder,
+        {
+            "stage": "dpo",
+            "method": manifest["method"],
+            "elapsed_s": manifest["elapsed_s"],
+            "val_dpo_loss": val_summary.get("mean_dpo_loss"),
+            "val_accuracy": val_summary.get("reward_accuracy"),
+        },
+    )
+
+
 def run_dpo_arm(
     method: str,
     seed: int,
@@ -54,9 +80,13 @@ def run_dpo_arm(
     t0 = time.monotonic()
     common.set_deterministic(seed)
     sft_source, sft_rev = common.sft_model_source(seed, out_dir)
+    ref_dir = common.run_dir("ref_logps", seed, out_dir)
+    cached_train = pair_dpo.lookup_cached_ref_logps(ref_dir / "train.parquet", train_ds)
+    cached_eval = pair_dpo.lookup_cached_ref_logps(ref_dir / "val.parquet", eval_ds)
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
     model = common.load_model(sft_source, sft_rev)
-    ref_model = common.load_model(sft_source, sft_rev)
+    has_cache = cached_train is not None and cached_eval is not None
+    ref_model = None if has_cache else common.load_model(sft_source, sft_rev)
     args = pair_dpo.build_dpo_config(
         str(folder / "trainer_tmp"),
         seed,
@@ -69,58 +99,58 @@ def run_dpo_arm(
         use_wandb=use_wandb,
     )
     trainer = pair_dpo.build_dpo_trainer(
-        model, ref_model, tokenizer, train_ds, eval_ds, args, [common.JsonlLogCallback(folder / "train_log.jsonl")]
+        model,
+        ref_model,
+        tokenizer,
+        train_ds,
+        eval_ds,
+        args,
+        [common.JsonlLogCallback(folder / "train_log.jsonl")],
+        cached_train_ref=cached_train,
+        cached_eval_ref=cached_eval,
     )
     logger.info(
-        "%s seed%s: training on %s pairs (val %s) from %s", method, seed, len(train_ds), len(eval_ds), sft_source
+        "%s seed%s: training on %s pairs (val %s) from %s (ref_cache=%s)",
+        method,
+        seed,
+        len(train_ds),
+        len(eval_ds),
+        sft_source,
+        cached_train is not None,
     )
     train_out = trainer.train()
     train_pairs = trainer.pair_table("train")
     trainer.reset_pair_records("eval")
     trainer.evaluate()
     val_pairs = trainer.pair_table("eval")
+    if method == config.HARDNESS_METHOD:
+        pair_dpo.save_ref_logps_cache(ref_dir / "train.parquet", train_ds, train_pairs)
+        pair_dpo.save_ref_logps_cache(ref_dir / "val.parquet", eval_ds, val_pairs)
     curve = _eval_curve_from_history(list(trainer.state.log_history))
     val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve)
-    folder.mkdir(parents=True, exist_ok=True)
-    train_pairs.to_parquet(folder / "pair_losses_train.parquet", index=False)
-    val_pairs.to_parquet(folder / "pair_losses_val.parquet", index=False)
-    common.write_json(folder / "val_metrics.json", val_summary)
+    pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
+    common.finish_wandb()
     common.save_weights_only(trainer.model, tokenizer, folder)
     elapsed_s = round(time.monotonic() - t0, 1)
-    common.write_json(
-        folder / "manifest.json",
-        common.runtime_metadata(
-            seed,
-            {
-                "stage": "dpo",
-                "method": method,
-                "sft_source": sft_source,
-                "sft_revision": sft_rev,
-                "dataset_repo": dataset_repo,
-                "dataset_revision": dataset_revision,
-                "n_train": len(train_ds),
-                "n_eval": len(eval_ds),
-                "n_train_logged": len(train_pairs),
-                "n_val_logged": len(val_pairs),
-                "beta": config.DPO_BETA,
-                "lr": config.DPO_LR,
-                "max_length": config.MAX_LENGTH,
-                "effective_batch_size": batch_size * grad_accum,
-                "train_loss": round(float(train_out.training_loss), 6),
-                "elapsed_s": elapsed_s,
-            },
-        ),
-    )
-    common.mark_done(
-        folder,
-        {
-            "stage": "dpo",
-            "method": method,
-            "elapsed_s": elapsed_s,
-            "val_dpo_loss": val_summary.get("mean_dpo_loss"),
-            "val_accuracy": val_summary.get("reward_accuracy"),
-        },
-    )
+    manifest = {
+        "stage": "dpo",
+        "method": method,
+        "sft_source": sft_source,
+        "sft_revision": sft_rev,
+        "dataset_repo": dataset_repo,
+        "dataset_revision": dataset_revision,
+        "n_train": len(train_ds),
+        "n_eval": len(eval_ds),
+        "n_train_logged": len(train_pairs),
+        "n_val_logged": len(val_pairs),
+        "beta": config.DPO_BETA,
+        "lr": config.DPO_LR,
+        "max_length": config.MAX_LENGTH,
+        "effective_batch_size": batch_size * grad_accum,
+        "train_loss": round(float(train_out.training_loss), 6),
+        "elapsed_s": elapsed_s,
+    }
+    _write_arm_outputs(folder, seed, train_pairs, val_pairs, val_summary, manifest)
     logger.info(
         "%s seed%s: done in %.1fs (val_loss=%s, acc=%s, train_pairs=%s)",
         method,

@@ -3,13 +3,17 @@
 Builds on Hugging Face TRL's ``DPOTrainer`` and ``DataCollatorForPreference`` (Apache-2.0,
 https://github.com/huggingface/trl). Modifications: (1) preserve integer ``pair_idx`` through collation so every
 example maps back to its UltraFeedback ``prompt_id``; (2) intercept ``get_batch_loss_metrics`` and ``dpo_loss`` to
-record per-pair losses, policy/reference log-probs, rewards, and completion token lengths without altering TRL's math.
+record per-pair losses, policy/reference log-probs, rewards, completion token lengths, and rich W&B metrics without
+altering TRL's math; (3) cache and reuse shared SFT reference log-probabilities across all DPO arms and folds.
 """
 
+import hashlib
 import logging
+from pathlib import Path
 
 import common
 import config
+import numpy as np
 import pair_metrics
 import pandas as pd
 import torch
@@ -67,20 +71,147 @@ def _attach_pair_indices(dataset: Dataset | None, raw_prompt_ids: list[str] | No
     return dataset.add_column("pair_idx", list(range(len(lookup)))), lookup
 
 
+def _text_sha(turns: object) -> str:
+    """Return a short SHA-256 digest of a conversational completion for swap-safe ref-logp lookup."""
+    if isinstance(turns, list) and turns and isinstance(turns[0], dict):
+        text = str(turns[0].get("content", ""))
+    else:
+        text = str(turns)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _pair_fingerprints(dataset: Dataset) -> pd.DataFrame:
+    """Return prompt_id, chosen_sha, rejected_sha aligned with a raw conversational preference dataset."""
+    return pd.DataFrame(
+        {
+            "prompt_id": [str(x) for x in dataset["prompt_id"]],
+            "chosen_sha": [_text_sha(x) for x in dataset["chosen"]],
+            "rejected_sha": [_text_sha(x) for x in dataset["rejected"]],
+        }
+    )
+
+
+def save_ref_logps_cache(cache_path: Path, raw_dataset: Dataset, pair_df: pd.DataFrame) -> None:
+    """Persist per-pair reference log-probs keyed by prompt_id and completion hashes for reuse across arms."""
+    if cache_path.exists() or pair_df.empty:
+        return
+    fp = _pair_fingerprints(raw_dataset).drop_duplicates("prompt_id")
+    ref = pair_df.drop_duplicates("prompt_id")[["prompt_id", "ref_chosen_logp", "ref_rejected_logp"]]
+    merged = fp.merge(ref, on="prompt_id", how="inner", validate="1:1")
+    if len(merged) != len(fp):
+        logger.warning("ref cache %s incomplete (%s/%s); skipping write", cache_path, len(merged), len(fp))
+        return
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    merged.to_parquet(cache_path, index=False)
+    logger.info("saved shared ref log-probs cache (%s pairs) to %s", len(merged), cache_path)
+
+
+def lookup_cached_ref_logps(cache_path: Path, raw_dataset: Dataset) -> tuple[list[float], list[float]] | None:
+    """Return (ref_chosen_logps, ref_rejected_logps) from cache, swapping automatically on flipped pairs."""
+    if not cache_path.exists():
+        return None
+    cache = pd.read_parquet(cache_path).set_index("prompt_id")
+    fp = _pair_fingerprints(raw_dataset)
+    if not fp["prompt_id"].isin(cache.index).all():
+        return None
+    ref_chosen: list[float] = []
+    ref_rejected: list[float] = []
+    for pid, c_sha, r_sha in zip(fp["prompt_id"], fp["chosen_sha"], fp["rejected_sha"], strict=True):
+        row = cache.loc[pid]
+        if c_sha == row["chosen_sha"] and r_sha == row["rejected_sha"]:
+            ref_chosen.append(float(row["ref_chosen_logp"]))
+            ref_rejected.append(float(row["ref_rejected_logp"]))
+        elif c_sha == row["rejected_sha"] and r_sha == row["chosen_sha"]:
+            ref_chosen.append(float(row["ref_rejected_logp"]))
+            ref_rejected.append(float(row["ref_chosen_logp"]))
+        else:
+            return None
+    logger.info("loaded cached ref log-probs for %s pairs from %s", len(ref_chosen), cache_path)
+    return ref_chosen, ref_rejected
+
+
+def _extra_batch_metrics(batch_rows: list[dict[str, float | int | str]], prefix: str) -> dict[str, float]:
+    """Compute rich per-batch W&B metrics (KL shifts, loss quantiles, completion lengths) from logged pair rows."""
+    if not batch_rows:
+        return {}
+    losses = np.array([float(r["dpo_loss"]) for r in batch_rows], dtype=np.float64)
+    c_shift = np.array([float(r["policy_chosen_logp"]) - float(r["ref_chosen_logp"]) for r in batch_rows])
+    r_shift = np.array([float(r["policy_rejected_logp"]) - float(r["ref_rejected_logp"]) for r in batch_rows])
+    c_tok = np.array([max(int(r["chosen_tokens"]), 1) for r in batch_rows], dtype=np.float64)
+    r_tok = np.array([max(int(r["rejected_tokens"]), 1) for r in batch_rows], dtype=np.float64)
+    return {
+        f"{prefix}kl/chosen_shift": float(c_shift.mean()),
+        f"{prefix}kl/rejected_shift": float(r_shift.mean()),
+        f"{prefix}kl/abs_shift": float(0.5 * (np.abs(c_shift) + np.abs(r_shift)).mean()),
+        f"{prefix}kl/chosen_per_tok": float((c_shift / c_tok).mean()),
+        f"{prefix}kl/rejected_per_tok": float((r_shift / r_tok).mean()),
+        f"{prefix}loss/std": float(losses.std()),
+        f"{prefix}loss/p50": float(np.median(losses)),
+        f"{prefix}loss/p90": float(np.percentile(losses, 90)),
+        f"{prefix}loss/max": float(losses.max()),
+        f"{prefix}length/chosen_tokens": float(c_tok.mean()),
+        f"{prefix}length/rejected_tokens": float(r_tok.mean()),
+        f"{prefix}length/diff_chosen_minus_rejected": float((c_tok - r_tok).mean()),
+    }
+
+
+def log_wandb_val_summary(val_pairs: pd.DataFrame, val_summary: dict[str, object]) -> None:
+    """Log rich end-of-arm validation histograms, KL-by-length table, and summary scalars to active W&B run."""
+    try:
+        import wandb
+    except ImportError:
+        return
+    if wandb.run is None or val_pairs.empty:
+        return
+    kl_rows = val_summary.get("kl_by_length", [])
+    payload: dict[str, object] = {
+        "val_final/pair_dpo_loss_hist": wandb.Histogram(val_pairs["dpo_loss"].to_numpy()),
+        "val_final/pair_margin_hist": wandb.Histogram(val_pairs["margin"].to_numpy()),
+    }
+    for key in (
+        "mean_dpo_loss",
+        "median_dpo_loss",
+        "reward_accuracy",
+        "mean_margin",
+        "mean_chosen_log_ratio",
+        "mean_rejected_log_ratio",
+        "mean_chosen_tokens",
+        "mean_rejected_tokens",
+    ):
+        val = val_summary.get(key)
+        if isinstance(val, int | float):
+            payload[f"val_final/{key}"] = float(val)
+    if isinstance(kl_rows, list) and kl_rows:
+        cols = list(kl_rows[0].keys())
+        payload["val_final/kl_by_length"] = wandb.Table(columns=cols, data=[[r[c] for c in cols] for r in kl_rows])
+    wandb.log(payload)
+
+
 class PairLoggingDPOTrainer(DPOTrainer):
-    """DPOTrainer that captures per-pair DPO loss, log-probs, rewards and completion lengths without altering math."""
+    """DPOTrainer that captures per-pair DPO loss, log-probs, rewards, completion lengths, and rich W&B metrics."""
 
     def __init__(
         self,
         *args: object,
         train_prompt_ids: list[str] | None = None,
         eval_prompt_ids: list[str] | None = None,
+        cached_train_ref: tuple[list[float], list[float]] | None = None,
+        cached_eval_ref: tuple[list[float], list[float]] | None = None,
         **kwargs: object,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.train_dataset, self._train_lookup = _attach_pair_indices(self.train_dataset, train_prompt_ids)
         self.eval_dataset, self._eval_lookup = _attach_pair_indices(self.eval_dataset, eval_prompt_ids)
+        if cached_train_ref is not None and self.train_dataset is not None:
+            self.train_dataset = self.train_dataset.add_column("ref_chosen_logps", cached_train_ref[0])
+            self.train_dataset = self.train_dataset.add_column("ref_rejected_logps", cached_train_ref[1])
+            self._precomputed_train_ref_log_probs = True
+        if cached_eval_ref is not None and self.eval_dataset is not None:
+            self.eval_dataset = self.eval_dataset.add_column("ref_chosen_logps", cached_eval_ref[0])
+            self.eval_dataset = self.eval_dataset.add_column("ref_rejected_logps", cached_eval_ref[1])
+            self._precomputed_eval_ref_log_probs = True
         self._batch_ctx: tuple[str, list[int], list[int], list[int]] | None = None
+        self._last_batch_rows: list[dict[str, float | int | str]] = []
         self._pair_records: dict[str, list[dict[str, float | int | str]]] = {"train": [], "eval": []}
 
     def reset_pair_records(self, split: str) -> None:
@@ -94,17 +225,22 @@ class PairLoggingDPOTrainer(DPOTrainer):
     def get_batch_loss_metrics(
         self, model: PreTrainedModel, batch: dict[str, torch.Tensor], train_eval: str = "train"
     ) -> tuple[torch.Tensor, dict[str, float]]:
-        """Stash batch pair_idx and completion lengths before delegating to TRL's DPO forward and loss."""
+        """Stash batch pair_idx and completion lengths, delegate to TRL, and attach rich KL/loss/length metrics."""
         pair_idx = batch["pair_idx"].detach().cpu().tolist() if "pair_idx" in batch else []
         pad_id = int(getattr(self.processing_class, "pad_token_id", 0) or 0)
         chosen_tok = _completion_lengths(batch, "chosen", pad_id)
         rejected_tok = _completion_lengths(batch, "rejected", pad_id)
         clean_batch = {k: v for k, v in batch.items() if k != "pair_idx"}
         self._batch_ctx = (train_eval, pair_idx, chosen_tok, rejected_tok)
+        self._last_batch_rows = []
         try:
-            return super().get_batch_loss_metrics(model, clean_batch, train_eval=train_eval)
+            loss, metrics = super().get_batch_loss_metrics(model, clean_batch, train_eval=train_eval)
+            prefix = "eval_" if train_eval == "eval" else ""
+            metrics.update(_extra_batch_metrics(self._last_batch_rows, prefix))
+            return loss, metrics
         finally:
             self._batch_ctx = None
+            self._last_batch_rows = []
 
     def dpo_loss(
         self,
@@ -164,22 +300,22 @@ class PairLoggingDPOTrainer(DPOTrainer):
         records = self._pair_records[split]
         for i in range(n):
             c_rew, r_rew = vals[5][i], vals[6][i]
-            records.append(
-                {
-                    "prompt_id": lookup[pair_idx[i]],
-                    "step": step,
-                    "dpo_loss": vals[0][i],
-                    "policy_chosen_logp": vals[1][i],
-                    "policy_rejected_logp": vals[2][i],
-                    "ref_chosen_logp": vals[3][i],
-                    "ref_rejected_logp": vals[4][i],
-                    "chosen_reward": c_rew,
-                    "rejected_reward": r_rew,
-                    "margin": c_rew - r_rew,
-                    "chosen_tokens": chosen_tok[i] if i < len(chosen_tok) else 0,
-                    "rejected_tokens": rejected_tok[i] if i < len(rejected_tok) else 0,
-                }
-            )
+            row: dict[str, float | int | str] = {
+                "prompt_id": lookup[pair_idx[i]],
+                "step": step,
+                "dpo_loss": vals[0][i],
+                "policy_chosen_logp": vals[1][i],
+                "policy_rejected_logp": vals[2][i],
+                "ref_chosen_logp": vals[3][i],
+                "ref_rejected_logp": vals[4][i],
+                "chosen_reward": c_rew,
+                "rejected_reward": r_rew,
+                "margin": c_rew - r_rew,
+                "chosen_tokens": chosen_tok[i] if i < len(chosen_tok) else 0,
+                "rejected_tokens": rejected_tok[i] if i < len(rejected_tok) else 0,
+            }
+            records.append(row)
+            self._last_batch_rows.append(row)
 
 
 def build_dpo_config(
@@ -233,14 +369,17 @@ def build_dpo_config(
 
 def build_dpo_trainer(
     model: PreTrainedModel,
-    ref_model: PreTrainedModel,
+    ref_model: PreTrainedModel | None,
     tokenizer: PreTrainedTokenizerBase,
     train_dataset: Dataset,
     eval_dataset: Dataset,
     args: DPOConfig,
     callbacks: list[object],
+    *,
+    cached_train_ref: tuple[list[float], list[float]] | None = None,
+    cached_eval_ref: tuple[list[float], list[float]] | None = None,
 ) -> PairLoggingDPOTrainer:
-    """Instantiate PairLoggingDPOTrainer with IndexedPreferenceCollator and prompt_id tracking."""
+    """Instantiate PairLoggingDPOTrainer with IndexedPreferenceCollator, prompt_id tracking, and optional ref cache."""
     collator = IndexedPreferenceCollator(pad_token_id=int(tokenizer.pad_token_id or 0))
     return PairLoggingDPOTrainer(
         model=model,
@@ -253,4 +392,6 @@ def build_dpo_trainer(
         callbacks=callbacks,
         train_prompt_ids=list(train_dataset["prompt_id"]),
         eval_prompt_ids=list(eval_dataset["prompt_id"]),
+        cached_train_ref=cached_train_ref,
+        cached_eval_ref=cached_eval_ref,
     )

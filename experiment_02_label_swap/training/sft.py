@@ -153,6 +153,7 @@ def run_sft(
         ),
     )
     common.mark_done(folder, {"stage": "sft", "elapsed_s": elapsed_s, "eval_loss": eval_metrics.get("eval_loss")})
+    common.finish_wandb()
     logger.info("sft seed%s: finished in %.1fs; weights saved to %s", seed, elapsed_s, folder / "model")
     del trainer, model
     gc.collect()
