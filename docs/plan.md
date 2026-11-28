@@ -258,7 +258,13 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 
 - **Pipelines:** data, training and evaluation are written from scratch in PyTorch. An off-the-shelf trainer runs
   first, to manage the PAP's main risk: a from-scratch pipeline that does not produce strong models [PAP §4].
-- **Compute:** about 60 A100 GPU hours (about $200), on GCP with Vast as the fallback; never on a laptop.
+- **Downscoped class-project deviation (recorded 2026-11-28):** for the course deadline, Experiment 2 runs one small
+  model (`Qwen/Qwen3-0.6B-Base`, 1-epoch SFT on `HuggingFaceH4/ultrachat_200k` published to `auditdpo/qwen3-0.6b-sft`)
+  at 1 seed (`seed = 42`) across all 6 arms using Hugging Face TRL (`SFTTrainer` and a per-pair-logging `DPOTrainer`
+  subclass), plus a 2-fold held-out DPO hardness check on `Qwen3-0.6B-SFT` to compare per-pair losses with Selective
+  DPO's released learning order. Scaling to `Qwen3-1.7B` and 3 seeds remains a one-line config change for the workshop.
+- **Compute:** on-demand GCP `g2-standard-4` (1× NVIDIA L4 24 GB, ~$0.71/hr; ~5–8 GPU hours for the downscoped 1-seed
+  sweep, auto-stopped on completion); never on a laptop.
 - **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80).
 - **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
   MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two

@@ -50,13 +50,27 @@ ssh gpu 'tar -xf ~/training_bundle.tar'
 cd ~/training_bundle && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Train and generate on the GPU host, inside `tmux`, with the planned training code.
+Train on the GPU host (`g2-standard-4`, 1× NVIDIA L4 24 GB) inside `tmux`:
 
-Pull outputs back to your machine and score:
+```bash
+cd ~/training_bundle
+.venv/bin/python smoke_test.py             # verify SFT, per-pair DPO logging, and 2-fold scoring first
+AUTO_STOP=1 ./run_and_stop.sh              # runs SFT, 6 DPO arms, 2-fold hardness, then powers off VM
+```
+
+Publish the shared SFT checkpoint to Hugging Face (`auditdpo/qwen3-0.6b-sft`, token in `/etc/secrets/hf`) so teammates
+can reuse it without re-running SFT:
+
+```bash
+rsync -avz gpu:~/training_bundle/out/qwen3-0.6b/sft/seed42/ runs/exp2/qwen3-0.6b/sft/seed42/
+make experiment2:publish_sft
+```
+
+Pull outputs back to your machine, run the hardness comparison against Selective DPO, and score:
 
 ```bash
 rsync -avz --exclude='*.safetensors' gpu:~/training_bundle/out/ runs/exp2/
-make experiment2:eval
+make experiment2:hardness
 ```
 
 ## Methods

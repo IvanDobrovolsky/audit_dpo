@@ -1,0 +1,152 @@
+"""Train every Experiment 2 DPO arm from the shared SFT checkpoint and save per-pair DPO log-losses and KL stats."""
+
+import gc
+import logging
+import time
+from pathlib import Path
+
+import common
+import config
+import pair_dpo
+import pair_metrics
+import torch
+from datasets import Dataset, load_dataset
+
+logger = logging.getLogger(__name__)
+
+
+def _eval_curve_from_history(history: list[dict[str, object]]) -> list[dict[str, float | int | str]]:
+    """Extract evaluation checkpoints from Trainer.state.log_history for val_metrics.json."""
+    curve: list[dict[str, float | int | str]] = []
+    for row in history:
+        if "eval_loss" in row:
+            curve.append(
+                {
+                    k: v
+                    for k, v in row.items()
+                    if isinstance(v, int | float | str) and (k == "step" or k.startswith("eval_"))
+                }
+            )
+    return curve
+
+
+def run_dpo_arm(
+    method: str,
+    seed: int,
+    train_ds: Dataset,
+    eval_ds: Dataset,
+    *,
+    dataset_repo: str,
+    dataset_revision: str,
+    out_dir: Path | None = None,
+    batch_size: int = config.DPO_BATCH_SIZE,
+    grad_accum: int = config.DPO_GRAD_ACCUM,
+    eval_steps: int = config.DPO_EVAL_STEPS,
+    logging_steps: int = config.DPO_LOGGING_STEPS,
+    precompute_ref: bool = True,
+    use_wandb: bool = True,
+) -> Path:
+    """Train one DPO arm and write weights, train_log.jsonl, pair_losses_{train,val}.parquet, val_metrics and done."""
+    folder = common.run_dir(method, seed, out_dir)
+    if common.is_done(folder):
+        logger.info("%s seed%s: already done at %s; skipping", method, seed, folder)
+        return folder
+    t0 = time.monotonic()
+    common.set_deterministic(seed)
+    sft_source, sft_rev = common.sft_model_source(seed, out_dir)
+    tokenizer = common.load_tokenizer(sft_source, sft_rev)
+    model = common.load_model(sft_source, sft_rev)
+    ref_model = common.load_model(sft_source, sft_rev)
+    args = pair_dpo.build_dpo_config(
+        str(folder / "trainer_tmp"),
+        seed,
+        batch_size=batch_size,
+        grad_accum=grad_accum,
+        eval_steps=eval_steps,
+        logging_steps=logging_steps,
+        precompute_ref=precompute_ref,
+        run_name=f"{config.MODEL_SLUG}-{method}-seed{seed}",
+        use_wandb=use_wandb,
+    )
+    trainer = pair_dpo.build_dpo_trainer(
+        model, ref_model, tokenizer, train_ds, eval_ds, args, [common.JsonlLogCallback(folder / "train_log.jsonl")]
+    )
+    logger.info(
+        "%s seed%s: training on %s pairs (val %s) from %s", method, seed, len(train_ds), len(eval_ds), sft_source
+    )
+    train_out = trainer.train()
+    train_pairs = trainer.pair_table("train")
+    trainer.reset_pair_records("eval")
+    trainer.evaluate()
+    val_pairs = trainer.pair_table("eval")
+    curve = _eval_curve_from_history(list(trainer.state.log_history))
+    val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve)
+    folder.mkdir(parents=True, exist_ok=True)
+    train_pairs.to_parquet(folder / "pair_losses_train.parquet", index=False)
+    val_pairs.to_parquet(folder / "pair_losses_val.parquet", index=False)
+    common.write_json(folder / "val_metrics.json", val_summary)
+    common.save_weights_only(trainer.model, tokenizer, folder)
+    elapsed_s = round(time.monotonic() - t0, 1)
+    common.write_json(
+        folder / "manifest.json",
+        common.runtime_metadata(
+            seed,
+            {
+                "stage": "dpo",
+                "method": method,
+                "sft_source": sft_source,
+                "sft_revision": sft_rev,
+                "dataset_repo": dataset_repo,
+                "dataset_revision": dataset_revision,
+                "n_train": len(train_ds),
+                "n_eval": len(eval_ds),
+                "n_train_logged": len(train_pairs),
+                "n_val_logged": len(val_pairs),
+                "beta": config.DPO_BETA,
+                "lr": config.DPO_LR,
+                "max_length": config.MAX_LENGTH,
+                "effective_batch_size": batch_size * grad_accum,
+                "train_loss": round(float(train_out.training_loss), 6),
+                "elapsed_s": elapsed_s,
+            },
+        ),
+    )
+    common.mark_done(
+        folder,
+        {
+            "stage": "dpo",
+            "method": method,
+            "elapsed_s": elapsed_s,
+            "val_dpo_loss": val_summary.get("mean_dpo_loss"),
+            "val_accuracy": val_summary.get("reward_accuracy"),
+        },
+    )
+    logger.info(
+        "%s seed%s: done in %.1fs (val_loss=%s, acc=%s, train_pairs=%s)",
+        method,
+        seed,
+        elapsed_s,
+        val_summary.get("mean_dpo_loss"),
+        val_summary.get("reward_accuracy"),
+        len(train_pairs),
+    )
+    del trainer, model, ref_model
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return folder
+
+
+def main() -> None:
+    """Run DPO for every method in dataset.json and every seed in config.SEEDS."""
+    pointer = common.load_dataset_pointer()
+    repo, revision, methods = str(pointer["repo"]), str(pointer["revision"]), list(pointer["methods"])
+    for seed in config.SEEDS:
+        for method in methods:
+            ds = load_dataset(repo, method, revision=revision)
+            run_dpo_arm(method, seed, ds["train"], ds["validation"], dataset_repo=repo, dataset_revision=revision)
+
+
+if __name__ == "__main__":
+    common.setup_logging()
+    main()

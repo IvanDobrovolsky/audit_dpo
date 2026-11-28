@@ -56,6 +56,9 @@ make reproduce
 | [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) | `7a1fa93` | Experiments 1, 2 and 3 |
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | Experiments 1 and 2 |
 | [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | Experiments 2 and 3 |
+| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | Experiment 2 |
+| [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | Experiment 2 (SFT) |
+| [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | Experiment 2 (base model) |
 
 
 ## Runtime and compute
@@ -65,8 +68,18 @@ To recreate full experiments from scratch including API calls, GPU compute and t
 | Step | Runs on | Secret | Time | Cost |
 |---|---|---|---|---|
 | Experiment 1: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
-| Experiment 2: DPO training | GPU | TODO | TODO | TODO |
-| Publishing the datasets | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | | none |
+| Experiment 2: SFT + 6 DPO arms + 2-fold hardness | GCP `g2-standard-4` (1× NVIDIA L4 24 GB) | none (training bundle is self-contained) | ~5–7 h | ~$3.50–$5.00 |
+| Experiment 2: quickstart smoke test (`smoke_test.py`) | CPU or 1× GPU (16 pairs) | none | ~2 min | <$0.05 |
+| Publishing datasets and SFT checkpoint | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | ~2 min | none |
+
+## Scripts to paper results
+
+| Paper question / artifact | Script / Make target | Output |
+|---|---|---|
+| Q1: panel reversal shares, author audit, Active PPI | `make experiment1:reproduce` (`score.py`) | `experiment_01_judge_panel/results/{summary,reliability,audit}.json` |
+| Q3: length vs hardness across 4 selectors & HelpSteer3 | `make experiment3:reproduce` (`length_vs_hardness.py`, `build_subsets.py`) | `experiment_03_length_vs_hardness/results/{length_vs_hardness,length_subsets}.json` |
+| Q2 & Q3: SFT + 6 DPO arms + per-pair losses & KL | `make experiment2:bundle` → GPU `run_all.py` (quickstart: `smoke_test.py`) | `out/qwen3-0.6b/<method>/seed42/{val_metrics.json,pair_losses_*.parquet}` |
+| Q2/Q3 hardness transfer check vs Selective DPO | `make experiment2:hardness` (`hardness.py`) | `experiment_02_label_swap/results/hardness_check.json` |
 
 
 ## Project structure

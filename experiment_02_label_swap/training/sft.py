@@ -1,0 +1,173 @@
+"""Train the shared SFT reference checkpoint from Qwen3-0.6B-Base on pinned UltraChat-200k using TRL SFTTrainer.
+
+Uses Hugging Face TRL's ``SFTTrainer`` (Apache-2.0) and Qwen3's ChatML format (Apache-2.0), adding explicit
+``{% generation %}`` assistant-mask delimiters with thinking disabled so loss is computed only on assistant tokens.
+"""
+
+import gc
+import logging
+import time
+from pathlib import Path
+
+import common
+import config
+import torch
+from datasets import Dataset, load_dataset
+from transformers import PreTrainedTokenizerBase
+from trl import SFTConfig, SFTTrainer
+
+logger = logging.getLogger(__name__)
+
+# Minimal ChatML template with TRL's {% generation %} assistant mask markers and zero <think> tags.
+CHATML_ASSISTANT_TEMPLATE = (
+    "{%- for message in messages -%}"
+    "{%- if message['role'] == 'assistant' -%}"
+    "{{- '<|im_start|>assistant\\n' -}}"
+    "{%- generation -%}"
+    "{{- message['content'] + '<|im_end|>\\n' -}}"
+    "{%- endgeneration -%}"
+    "{%- else -%}"
+    "{{- '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|im_end|>\\n' -}}"
+    "{%- endif -%}"
+    "{%- endfor -%}"
+    "{%- if add_generation_prompt -%}"
+    "{{- '<|im_start|>assistant\\n' -}}"
+    "{%- endif -%}"
+)
+
+
+def ensure_assistant_mask_template(tokenizer: PreTrainedTokenizerBase) -> None:
+    """Ensure the tokenizer's chat template supports TRL assistant_only_loss without injecting <think> blocks."""
+    probe = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
+    try:
+        out = tokenizer.apply_chat_template(probe, tokenize=True, return_assistant_tokens_mask=True, return_dict=True)
+        rendered = tokenizer.apply_chat_template(probe, tokenize=False)
+        if sum(out.get("assistant_masks", [])) > 0 and "<think>" not in rendered:
+            return
+    except (TypeError, ValueError):
+        pass
+    tokenizer.chat_template = CHATML_ASSISTANT_TEMPLATE
+    out = tokenizer.apply_chat_template(probe, tokenize=True, return_assistant_tokens_mask=True, return_dict=True)
+    if sum(out.get("assistant_masks", [])) == 0:
+        raise RuntimeError("sft: chat template produced empty assistant mask")
+    logger.info("set ChatML assistant-mask chat template (no <think> blocks)")
+
+
+def load_sft_splits(seed: int) -> tuple[Dataset, Dataset]:
+    """Load pinned UltraChat-200k train_sft and test_sft splits, optionally subsampling deterministically."""
+    train_ds = load_dataset(config.SFT_DATASET, revision=config.SFT_DATASET_REVISION, split=config.SFT_TRAIN_SPLIT)
+    eval_ds = load_dataset(config.SFT_DATASET, revision=config.SFT_DATASET_REVISION, split=config.SFT_EVAL_SPLIT)
+    if config.SFT_MAX_SAMPLES is not None and len(train_ds) > config.SFT_MAX_SAMPLES:
+        train_ds = train_ds.shuffle(seed=seed).select(range(config.SFT_MAX_SAMPLES))
+    if len(eval_ds) > config.SFT_EVAL_MAX_SAMPLES:
+        eval_ds = eval_ds.shuffle(seed=seed).select(range(config.SFT_EVAL_MAX_SAMPLES))
+    keep = {"messages"}
+    train_ds = train_ds.remove_columns([c for c in train_ds.column_names if c not in keep])
+    eval_ds = eval_ds.remove_columns([c for c in eval_ds.column_names if c not in keep])
+    return train_ds, eval_ds
+
+
+def run_sft(
+    seed: int,
+    train_ds: Dataset,
+    eval_ds: Dataset,
+    out_dir: Path | None = None,
+    *,
+    batch_size: int = config.SFT_BATCH_SIZE,
+    grad_accum: int = config.SFT_GRAD_ACCUM,
+    eval_steps: int = config.SFT_EVAL_STEPS,
+    logging_steps: int = config.SFT_LOGGING_STEPS,
+    packing: bool = config.SFT_PACKING,
+    use_wandb: bool = True,
+) -> Path:
+    """Run 1-epoch SFT on Qwen3-0.6B-Base and save weights, logs, val_metrics.json, manifest.json and done.json."""
+    folder = common.run_dir("sft", seed, out_dir)
+    if common.is_done(folder):
+        logger.info("sft seed%s: already done at %s; skipping", seed, folder)
+        return folder
+    t0 = time.monotonic()
+    common.set_deterministic(seed)
+    tokenizer = common.load_tokenizer(config.BASE_MODEL, config.BASE_MODEL_REVISION)
+    ensure_assistant_mask_template(tokenizer)
+    model = common.load_model(config.BASE_MODEL, config.BASE_MODEL_REVISION)
+    bf16 = common.use_bf16()
+    args = SFTConfig(
+        output_dir=str(folder / "trainer_tmp"),
+        num_train_epochs=config.SFT_EPOCHS,
+        learning_rate=config.SFT_LR,
+        lr_scheduler_type="cosine",
+        warmup_ratio=config.SFT_WARMUP_RATIO,
+        per_device_train_batch_size=batch_size,
+        per_device_eval_batch_size=batch_size,
+        gradient_accumulation_steps=grad_accum,
+        max_length=config.MAX_LENGTH,
+        packing=packing,
+        assistant_only_loss=True,
+        bf16=bf16,
+        tf32=bf16,
+        gradient_checkpointing=bf16,
+        eval_strategy="steps" if eval_steps > 0 else "no",
+        eval_steps=eval_steps if eval_steps > 0 else None,
+        logging_steps=logging_steps,
+        save_strategy="no",
+        report_to=common.wandb_report_to(enabled=use_wandb),
+        run_name=f"{config.MODEL_SLUG}-sft-seed{seed}",
+        seed=seed,
+        data_seed=seed,
+        dataloader_num_workers=config.DATALOADER_NUM_WORKERS if bf16 else 0,
+        dataloader_pin_memory=bf16,
+    )
+    trainer = SFTTrainer(
+        model=model,
+        args=args,
+        train_dataset=train_ds,
+        eval_dataset=eval_ds,
+        processing_class=tokenizer,
+        callbacks=[common.JsonlLogCallback(folder / "train_log.jsonl")],
+    )
+    logger.info("sft seed%s: training on %s examples (eval %s)", seed, len(train_ds), len(eval_ds))
+    train_out = trainer.train()
+    eval_metrics = trainer.evaluate()
+    common.save_weights_only(trainer.model, tokenizer, folder)
+    elapsed_s = round(time.monotonic() - t0, 1)
+    common.write_json(folder / "val_metrics.json", {k: float(v) for k, v in eval_metrics.items()})
+    common.write_json(
+        folder / "manifest.json",
+        common.runtime_metadata(
+            seed,
+            {
+                "stage": "sft",
+                "base_model": config.BASE_MODEL,
+                "base_model_revision": config.BASE_MODEL_REVISION,
+                "sft_dataset": config.SFT_DATASET,
+                "sft_dataset_revision": config.SFT_DATASET_REVISION,
+                "n_train": len(train_ds),
+                "n_eval": len(eval_ds),
+                "max_length": config.MAX_LENGTH,
+                "packing": packing,
+                "lr": config.SFT_LR,
+                "effective_batch_size": batch_size * grad_accum,
+                "train_loss": round(float(train_out.training_loss), 6),
+                "elapsed_s": elapsed_s,
+            },
+        ),
+    )
+    common.mark_done(folder, {"stage": "sft", "elapsed_s": elapsed_s, "eval_loss": eval_metrics.get("eval_loss")})
+    logger.info("sft seed%s: finished in %.1fs; weights saved to %s", seed, elapsed_s, folder / "model")
+    del trainer, model
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return folder
+
+
+def main() -> None:
+    """Train the SFT checkpoint for every seed in config.SEEDS."""
+    for seed in config.SEEDS:
+        train_ds, eval_ds = load_sft_splits(seed)
+        run_sft(seed, train_ds, eval_ds)
+
+
+if __name__ == "__main__":
+    common.setup_logging()
+    main()
