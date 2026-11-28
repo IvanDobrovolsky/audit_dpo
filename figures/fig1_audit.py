@@ -151,7 +151,7 @@ def _plot_panel_c(ax: plt.Axes, reliability: dict[str, object]) -> None:
     ax.set_ylabel("Agreement / consistency (%)")
     ax.set_title("(c) Judge Reliability & Human Alignment")
     ax.grid(axis="y", linestyle=":", alpha=0.45)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.34), ncol=1, frameon=False, handlelength=1.1)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=1, frameon=False, handlelength=1.1)
 
 
 def build_figure1(out_dir: Path = OUT_DIR) -> tuple[Path, Path]:

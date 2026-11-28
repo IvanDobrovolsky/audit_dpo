@@ -36,7 +36,7 @@ def _plot_panel_a(ax: plt.Axes, lvh: dict[str, object]) -> None:
             q75 = np.array([b["q75_total"] for b in bins]) / 1000.0
             ax.fill_between(x, q25, q75, color=color, alpha=0.12)
     ax.axvline(50.0, color=CHARCOAL, linestyle="--", linewidth=0.9, alpha=0.8)
-    ax.text(51.5, 5.2, "Selective DPO\ndrop cutoff (50%)", fontsize=7.5, color=CHARCOAL, va="top")
+    ax.text(51.5, 4.1, "Selective DPO\ndrop cutoff (50%)", fontsize=7.5, color=CHARCOAL, va="top")
     ax.set_xlim(0, 100)
     ax.set_xlabel("Hardness percentile (0 = easiest, 100 = hardest)")
     ax.set_ylabel("Total answer length (×1,000 chars)")
