@@ -40,6 +40,8 @@ def wandb_report_to(*, enabled: bool = True) -> list[str]:
     if not (os.environ.get("WANDB_API_KEY") or has_netrc):
         logger.info("wandb: no credentials found; logging locally only (run `wandb login` for live tracking)")
         return []
+    if config.WANDB_ENTITY:
+        os.environ.setdefault("WANDB_ENTITY", config.WANDB_ENTITY)
     os.environ.setdefault("WANDB_PROJECT", config.WANDB_PROJECT)
     return ["wandb"]
 
