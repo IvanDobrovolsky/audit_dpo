@@ -130,7 +130,7 @@ def run_dpo_arm(
         pair_dpo.save_ref_logps_cache(ref_dir / "train.parquet", train_ds, train_pairs)
         pair_dpo.save_ref_logps_cache(ref_dir / "val.parquet", eval_ds, val_pairs)
     curve = _eval_curve_from_history(list(trainer.state.log_history))
-    val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve)
+    val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve, beta=config.DPO_BETA)
     pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
     common.finish_wandb()
     common.save_weights_only(trainer.model, tokenizer, folder)

@@ -11,12 +11,34 @@ from pathlib import Path
 
 import common
 import config
+import pair_metrics
 import torch
 from datasets import Dataset, load_dataset
 from transformers import PreTrainedTokenizerBase
 from trl import SFTConfig, SFTTrainer
 
 logger = logging.getLogger(__name__)
+
+
+class HealthSFTTrainer(SFTTrainer):
+    """SFTTrainer that injects perplexity, calibration, generalization gaps, throughput, and VRAM into every log."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._health = common.health_tracker(
+            mode="sft", base_lr=float(self.args.learning_rate), max_grad_norm=float(self.args.max_grad_norm or 1.0)
+        )
+
+    def log(self, logs: dict[str, float], start_time: float | None = None) -> None:
+        """Merge TRL SFT metrics, enrich with health diagnostics, and forward to Trainer.log."""
+        mode = "train" if self.model.training else "eval"
+        metrics = {k: sum(v) / len(v) for k, v in self._metrics[mode].items()}
+        if mode == "eval":
+            metrics = {f"eval_{k}": v for k, v in metrics.items()}
+        logs.update(metrics)
+        self._metrics[mode].clear()
+        self._health.enrich(logs, int(getattr(self.state, "global_step", 0)))
+        super(SFTTrainer, self).log(logs, start_time)
 
 # Minimal ChatML template with TRL's {% generation %} assistant mask markers and zero <think> tags.
 CHATML_ASSISTANT_TEMPLATE = (
@@ -122,7 +144,7 @@ def run_sft(
         dataloader_num_workers=config.DATALOADER_NUM_WORKERS if bf16 else 0,
         dataloader_pin_memory=bf16,
     )
-    trainer = SFTTrainer(
+    trainer = HealthSFTTrainer(
         model=model,
         args=args,
         train_dataset=train_ds,
@@ -137,7 +159,12 @@ def run_sft(
     common.save_weights_only(trainer.model, tokenizer, folder)
     common.cleanup_checkpoints(folder / "trainer_tmp")
     elapsed_s = round(time.monotonic() - t0, 1)
-    common.write_json(folder / "val_metrics.json", {k: float(v) for k, v in eval_metrics.items()})
+    val_payload = {k: float(v) for k, v in eval_metrics.items()}
+    if "eval_loss" in val_payload:
+        val_payload["eval_perplexity"] = round(pair_metrics.safe_exp(val_payload["eval_loss"]), 6)
+    val_payload["final_train_loss"] = round(float(train_out.training_loss), 6)
+    val_payload["final_train_perplexity"] = round(pair_metrics.safe_exp(float(train_out.training_loss)), 6)
+    common.write_json(folder / "val_metrics.json", val_payload)
     common.write_json(
         folder / "manifest.json",
         common.runtime_metadata(

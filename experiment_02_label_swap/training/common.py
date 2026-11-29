@@ -12,6 +12,7 @@ from pathlib import Path
 
 import config
 import numpy as np
+import pair_metrics
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, PreTrainedTokenizerBase, TrainerCallback
 
@@ -206,3 +207,22 @@ class JsonlLogCallback(TrainerCallback):
         entry = {"step": getattr(state, "global_step", 0), **logs}
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def gpu_memory_metrics() -> dict[str, float]:
+    """Return current allocated, reserved, and peak CUDA memory in GiB (empty on CPU)."""
+    if not torch.cuda.is_available():
+        return {}
+    gb = 1024.0**3
+    return {
+        "sys/gpu_mem_allocated_gb": round(torch.cuda.memory_allocated() / gb, 3),
+        "sys/gpu_mem_reserved_gb": round(torch.cuda.memory_reserved() / gb, 3),
+        "sys/gpu_mem_peak_gb": round(torch.cuda.max_memory_allocated() / gb, 3),
+    }
+
+
+def health_tracker(*, mode: str, base_lr: float, max_grad_norm: float = 1.0) -> pair_metrics.HealthMetricsTracker:
+    """Build a HealthMetricsTracker wired to live CUDA memory counters."""
+    return pair_metrics.HealthMetricsTracker(
+        mode=mode, base_lr=base_lr, max_grad_norm=max_grad_norm, gpu_mem_fn=gpu_memory_metrics
+    )
