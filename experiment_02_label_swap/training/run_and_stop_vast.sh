@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Set up and run Experiment 2 training on a Vast.ai instance in a detached tmux session, logging to out/run.log.
+# Usage, in the unpacked training_bundle/ on the instance:
+#   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
+#   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)
+# Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
+# W&B: copy the key file to /etc/secrets/forge first (scp); it is written to ~/.netrc, never printed.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+HERE="$(pwd)"
+MODEL="${1:?name the model: qwen3-0.6b or qwen3-1.7b}"
+WANDB_KEY_FILE="${WANDB_KEY_FILE:-/etc/secrets/forge}"
+
+setup() {
+  nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+  python3 -c 'import sys; assert sys.version_info >= (3, 11), "use an image with Python 3.11 or newer"'
+  if [[ ! -x .venv/bin/python ]]; then
+    python3 -m venv .venv
+    .venv/bin/pip install -q -r requirements.txt
+  fi
+  if [[ -f "${WANDB_KEY_FILE}" ]] && ! grep -qs "api.wandb.ai" ~/.netrc; then
+    .venv/bin/python - "${WANDB_KEY_FILE}" <<'EOF'
+import sys
+from pathlib import Path
+key = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
+netrc = Path.home() / ".netrc"
+netrc.write_text(f"machine api.wandb.ai\n  login user\n  password {key}\n", encoding="utf-8")
+netrc.chmod(0o600)
+EOF
+  fi
+  command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq tmux)
+  mkdir -p out
+}
+
+finish() {
+  local rc=$?
+  echo "[run_and_stop_vast] exited with code ${rc} at $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a out/run.log
+  if [[ "${AUTO_STOP:-0}" == "1" ]]; then
+    if command -v vastai >/dev/null && [[ -n "${CONTAINER_ID:-}" && -n "${CONTAINER_API_KEY:-}" ]]; then
+      echo "[run_and_stop_vast] AUTO_STOP=1: stopping instance ${CONTAINER_ID} in 30 s" | tee -a out/run.log
+      sleep 30
+      vastai stop instance "${CONTAINER_ID}" --api-key "${CONTAINER_API_KEY}"
+    else
+      echo "[run_and_stop_vast] no vastai or CONTAINER_API_KEY: stop it in the Vast console" | tee -a out/run.log
+    fi
+  fi
+  exit "${rc}"
+}
+
+if [[ -z "${TRAIN_IN_TMUX:-}" ]]; then
+  setup
+  tmux new-session -d -s train "TRAIN_IN_TMUX=1 AUTO_STOP=${AUTO_STOP:-0} ${HERE}/run_and_stop_vast.sh ${MODEL}"
+  echo "started ${MODEL} in tmux session 'train': tmux attach -t train, or tail -f ${HERE}/out/run.log"
+  exit 0
+fi
+
+trap finish EXIT
+.venv/bin/python -u run_all.py "${MODEL}" 2>&1 | tee -a out/run.log

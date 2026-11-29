@@ -46,9 +46,6 @@ experiment2\:bundle: data
 experiment2\:publish: data
 	$(PY) -m experiment_02_label_swap.publish
 
-experiment2\:publish_sft: data
-	$(PY) -m experiment_02_label_swap.publish_sft
-
 experiment2\:hardness: data
 	$(PY) -m experiment_02_label_swap.hardness
 

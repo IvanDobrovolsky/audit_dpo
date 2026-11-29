@@ -3,6 +3,8 @@
 import importlib.util
 import json
 import math
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +12,7 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from experiment_02_label_swap import bundle, config, hardness, publish_sft
+from experiment_02_label_swap import bundle, config, hardness
 
 
 def _load_training_module(name: str):
@@ -156,7 +158,8 @@ def test_hardness_compare_losses_measures_perfect_and_inverse_order():
     assert stats["easy20_overlap"] == 1.0
 
 
-def test_training_config_pins_valid_40_char_shas():
+def test_training_config_pins_valid_40_char_shas(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["sft.py", "qwen3-0.6b"])
     tcfg = _load_training_module("config")
     assert len(tcfg.BASE_MODEL_REVISION) == 40
     assert len(tcfg.SFT_DATASET_REVISION) == 40
@@ -164,17 +167,24 @@ def test_training_config_pins_valid_40_char_shas():
     assert tcfg.ENABLE_THINKING is False
 
 
-def test_publish_sft_builds_card_and_uploads(tmp_path, monkeypatch):
+def test_publish_sft_writes_the_card_and_uploads_only_a_finished_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["publish_sft.py", "qwen3-1.7b"])
+    tcfg = _load_training_module("config")
+    monkeypatch.setitem(sys.modules, "config", tcfg)
+    monkeypatch.setitem(sys.modules, "common", types.SimpleNamespace(is_done=lambda f: (f / "done.json").exists()))
+    ps = _load_training_module("publish_sft")
     run = tmp_path / "sft"
     (run / "model").mkdir(parents=True)
-    (run / "model" / "config.json").write_text("{}\n", encoding="utf-8")
-    (run / "manifest.json").write_text(
-        json.dumps({"base_model": "Qwen/Qwen3-0.6B-Base", "n_train": 100, "seed": 42}), encoding="utf-8"
-    )
+    with pytest.raises(SystemExit, match="no finished SFT run"):
+        ps.publish(run, "auditdpo/qwen3-1.7b-sft")
+    manifest = {"base_model": tcfg.BASE_MODEL, "base_model_revision": tcfg.BASE_MODEL_REVISION, "seed": 42}
+    manifest |= {"sft_dataset": tcfg.SFT_DATASET, "sft_dataset_revision": tcfg.SFT_DATASET_REVISION, "n_train": 100}
+    manifest |= {"max_length": 1024, "lr": 2e-5, "effective_batch_size": 64, "train_loss": 1.2}
+    (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (run / "done.json").write_text("{}", encoding="utf-8")
     token_file = tmp_path / "hf_token"
     token_file.write_text("fake-token\n", encoding="utf-8")
-    monkeypatch.setattr(audit_dpo.config, "HF_TOKEN_FILE", str(token_file))
-
+    monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))
     calls = []
 
     class FakeApi:
@@ -184,15 +194,20 @@ def test_publish_sft_builds_card_and_uploads(tmp_path, monkeypatch):
         def create_repo(self, repo_id: str, **kwargs: object) -> None:
             calls.append(("create_repo", repo_id, kwargs["repo_type"]))
 
-        def upload_folder(self, folder_path: str, repo_id: str, **kwargs: object):
+        def upload_folder(self, folder_path: str, repo_id: str, **kwargs: object) -> object:
             calls.append(("upload_folder", Path(folder_path).name, repo_id))
-            return type("Commit", (), {"oid": "deadbeef" * 5})()
+            return types.SimpleNamespace(oid="deadbeef" * 5)
 
-    monkeypatch.setattr(publish_sft, "HfApi", FakeApi)
-    oid = publish_sft.publish_checkpoint(run, repo_name="qwen3-0.6b-sft")
-    assert oid == "deadbeef" * 5
-    assert ("create_repo", "auditdpo/qwen3-0.6b-sft", "model") in calls
-    assert "AutoModelForCausalLM.from_pretrained" in (run / "model" / "README.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(ps, "HfApi", FakeApi)
+    assert ps.publish(run, "auditdpo/qwen3-1.7b-sft") == "deadbeef" * 5
+    assert calls == [
+        ("init", "fake-token"),
+        ("create_repo", "auditdpo/qwen3-1.7b-sft", "model"),
+        ("upload_folder", "model", "auditdpo/qwen3-1.7b-sft"),
+        ("upload_folder", "sft", "auditdpo/qwen3-1.7b-sft"),
+    ]
+    card = (run / "model" / "README.md").read_text(encoding="utf-8")
+    assert f"`Qwen/Qwen3-1.7B-Base` @ `{tcfg.BASE_MODEL_REVISION}`" in card
 
 
 def test_training_files_include_all_expected_bundle_scripts():
@@ -209,6 +224,26 @@ def test_training_files_include_all_expected_bundle_scripts():
         "two_fold_hardness.py",
         "smoke_test.py",
         "run_all.py",
-        "run_and_stop.sh",
+        "publish_sft.py",
+        "run_and_stop_gcp.sh",
+        "run_and_stop_vast.sh",
     }
     assert expected <= set(files)
+
+
+def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_one(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b"])
+    tcfg = _load_training_module("config")
+    small, large = tcfg.MODELS["qwen3-0.6b"], tcfg.MODELS["qwen3-1.7b"]
+    assert large.stages == ("sft", "publish_sft")  # the 1.7B run trains and uploads SFT only for now
+    assert small.stages == ("sft", "dpo", "two_fold_hardness", "generate")
+    for model in (small, large):
+        assert all((config.TRAINING / f"{stage}.py").is_file() for stage in model.stages)
+        assert model.sft_batch_size * model.sft_grad_accum == model.dpo_batch_size * model.dpo_grad_accum == 64
+        assert len(model.base_model_revision) == 40
+    assert large == tcfg.MODEL
+    assert ("qwen3-1.7b", 8, large.stages) == (tcfg.MODEL_SLUG, tcfg.SFT_BATCH_SIZE, tcfg.STAGES)
+    for argv in (["run_all.py"], ["run_all.py", "qwen3-0.6b", "qwen3-1.7b"], ["run_all.py", "qwen3-7b"]):
+        monkeypatch.setattr(sys, "argv", argv)
+        with pytest.raises(SystemExit, match="name one model"):
+            _load_training_module("config")

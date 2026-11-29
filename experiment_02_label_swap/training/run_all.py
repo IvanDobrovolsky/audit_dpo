@@ -1,4 +1,4 @@
-"""Single entry point on the GPU host: run SFT, all DPO arms, and optional 2-fold hardness scoring."""
+"""Run one model's stages on the GPU host: python run_all.py qwen3-0.6b, or qwen3-1.7b (see config.MODELS)."""
 
 import logging
 import subprocess
@@ -15,20 +15,18 @@ HERE = Path(__file__).resolve().parent
 
 def _run_stage(script: str) -> None:
     """Run one stage as a fresh Python subprocess so each stage gets clean GPU memory and fresh module imports."""
-    subprocess.run([sys.executable, "-u", str(HERE / script)], check=True)
+    subprocess.run([sys.executable, "-u", str(HERE / script), config.MODEL_SLUG], check=True)
 
 
 def main() -> None:
-    """Execute SFT, then all DPO arms, then optional 2-fold hardness scoring (skipping completed runs)."""
-    if not config.SFT_MODEL_REPO:
-        _run_stage("sft.py")
-    else:
-        logger.info("using published SFT checkpoint %s@%s", config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION)
-    _run_stage("dpo.py")
-    if config.RUN_TWO_FOLD_HARDNESS:
-        _run_stage("two_fold_hardness.py")
-    _run_stage("generate.py")
-    logger.info("run_all: all requested Experiment 2 training and generation stages complete")
+    """Run each stage in config.STAGES in order, each skipping its finished runs; SFT is skipped if one is published."""
+    logger.info("run_all: %s, stages %s", config.MODEL_SLUG, ", ".join(config.STAGES))
+    for stage in config.STAGES:
+        if stage in ("sft", "publish_sft") and config.SFT_MODEL_REPO:
+            logger.info("using published SFT checkpoint %s@%s", config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION)
+            continue
+        _run_stage(f"{stage}.py")
+    logger.info("run_all: stages %s complete", ", ".join(config.STAGES))
 
 
 if __name__ == "__main__":

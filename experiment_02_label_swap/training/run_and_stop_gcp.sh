@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run Experiment 2 training inside tmux and optionally power off the GCP VM when finished to prevent idle GPU billing.
 # Usage:
-#   ./run_and_stop.sh              # runs run_all.py, leaves VM running
-#   AUTO_STOP=1 ./run_and_stop.sh  # runs run_all.py, then calls sudo shutdown -h now (even on error)
+#   ./run_and_stop_gcp.sh qwen3-0.6b              # runs run_all.py for that model, leaves the GCP VM running
+#   AUTO_STOP=1 ./run_and_stop_gcp.sh qwen3-0.6b  # then calls sudo shutdown -h now (even on error); GCP only
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -23,4 +23,4 @@ finish() {
 trap finish EXIT
 
 mkdir -p out
-.venv/bin/python -u run_all.py 2>&1 | tee -a out/run_all.log
+.venv/bin/python -u run_all.py "$@" 2>&1 | tee -a out/run_all.log

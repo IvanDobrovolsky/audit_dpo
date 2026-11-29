@@ -62,7 +62,8 @@ checks, review).
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules, each with a `make experimentN:<script>` target
-  (`make experiment1:panel`). No command-line arguments: settings live in the experiment's `config.py`.
+  (`make experiment1:panel`). Settings live in the experiment's `config.py`; a script may take a command-line argument
+  that picks one of the configurations defined there (Experiment 2's training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.

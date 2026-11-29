@@ -4,7 +4,6 @@ import gc
 import json
 import logging
 import time
-from pathlib import Path
 
 import common
 import config

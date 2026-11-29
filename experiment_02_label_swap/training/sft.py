@@ -40,6 +40,7 @@ class HealthSFTTrainer(SFTTrainer):
         self._health.enrich(logs, int(getattr(self.state, "global_step", 0)))
         super(SFTTrainer, self).log(logs, start_time)
 
+
 # Minimal ChatML template with TRL's {% generation %} assistant mask markers and zero <think> tags.
 CHATML_ASSISTANT_TEMPLATE = (
     "{%- for message in messages -%}"

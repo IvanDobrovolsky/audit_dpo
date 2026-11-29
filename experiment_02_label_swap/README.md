@@ -50,20 +50,35 @@ ssh gpu 'tar -xf ~/training_bundle.tar'
 cd ~/training_bundle && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Train on the GPU host (`g2-standard-4`, 1× NVIDIA L4 24 GB) inside `tmux`:
+Every training script takes the model as its argument, one of the two configurations in `training/config.py`:
+`qwen3-0.6b` (one L4 on the GCP VM) or `qwen3-1.7b` (one 80 GB H100 or A100 on Vast.ai). Each configuration's `stages`
+says what `run_all.py` runs: for 0.6B, SFT, the DPO arms, the 2-fold hardness check and generation; for 1.7B, SFT and
+its upload to Hugging Face for now.
+
+Train on the GPU host inside `tmux`:
 
 ```bash
 cd ~/training_bundle
-.venv/bin/python smoke_test.py             # verify SFT, per-pair DPO logging, and 2-fold scoring first
-AUTO_STOP=1 ./run_and_stop.sh              # runs SFT, 6 DPO arms, 2-fold hardness, then powers off VM
+.venv/bin/python smoke_test.py qwen3-0.6b  # optional: a 16-pair check of SFT, per-pair DPO logging and 2-fold scoring
+.venv/bin/python run_all.py qwen3-1.7b     # runs that model's stages
 ```
 
-Publish the shared SFT checkpoint to Hugging Face (`auditdpo/qwen3-0.6b-sft`, token in `/etc/secrets/hf`) so teammates
-can reuse it without re-running SFT:
+Or let a script do the setup and the run in one step:
+
+| Machine | Command | What it does |
+|---|---|---|
+| Vast.ai | `./run_and_stop_vast.sh qwen3-1.7b` | checks the GPU and Python, creates the venv, writes W&B's `~/.netrc` from `/etc/secrets/forge`, starts the run in the tmux session `train` with its log in `out/run.log`, and returns; `AUTO_STOP=1` also stops the instance at the end |
+| GCP VM | `AUTO_STOP=1 ./run_and_stop_gcp.sh qwen3-0.6b` | runs the stages with the log, then powers the VM off |
+
+Reconnect with `tmux attach -t train` (Ctrl-b d leaves it running). A rerun of the same command resumes from the last
+checkpoint. Copy `out/` off before you stop or destroy an instance.
+
+On the GPU host, publish a finished SFT checkpoint to Hugging Face as `auditdpo/<model>-sft` (a write token in
+`/etc/secrets/hf`), then pin the commit it logs as the model's `sft_model_repo` and `sft_model_revision` in
+[`training/config.py`](training/config.py):
 
 ```bash
-rsync -avz gpu:~/training_bundle/out/qwen3-0.6b/sft/seed42/ runs/exp2/qwen3-0.6b/sft/seed42/
-make experiment2:publish_sft
+.venv/bin/python publish_sft.py qwen3-1.7b
 ```
 
 Pull outputs back to your machine, run the hardness comparison against Selective DPO, and score:

@@ -24,7 +24,17 @@ def setup_logging() -> None:
     logging.basicConfig(
         level=logging.WARNING, format="%(asctime)s %(module)-14s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout
     )
-    for name in ("__main__", "common", "sft", "dpo", "pair_dpo", "two_fold_hardness", "smoke_test", "run_all"):
+    for name in (
+        "__main__",
+        "common",
+        "sft",
+        "dpo",
+        "pair_dpo",
+        "two_fold_hardness",
+        "smoke_test",
+        "run_all",
+        "publish_sft",
+    ):
         logging.getLogger(name).setLevel(logging.INFO)
 
 
@@ -93,7 +103,9 @@ def sft_model_source(seed: int, out_dir: Path | None = None) -> tuple[str, str |
         return str(local / "model"), None
     if config.SFT_MODEL_REPO:
         return config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION or None
-    raise SystemExit(f"common: SFT checkpoint missing at {local}; run sft.py or set SFT_MODEL_REPO in config.py")
+    raise SystemExit(
+        f"common: SFT checkpoint missing at {local}; run sft.py or set the model's sft_model_repo in config.py"
+    )
 
 
 def is_done(folder: Path) -> bool:

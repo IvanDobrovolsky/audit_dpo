@@ -1,22 +1,92 @@
 """Standalone configuration for Experiment 2 SFT and DPO training on the GPU host."""
 
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-BASE_MODEL = "Qwen/Qwen3-0.6B-Base"
-BASE_MODEL_REVISION = "da87bfb608c14b7cf20ba1ce41287e8de496c0cd"
-MODEL_SLUG = "qwen3-0.6b"
 
-# Optional published SFT checkpoint on Hugging Face (e.g., "auditdpo/qwen3-0.6b-sft" + 40-char commit SHA).
-# When set and no local SFT checkpoint exists, dpo.py and two_fold_hardness.py load from this pinned repo directly.
-SFT_MODEL_REPO = ""
-SFT_MODEL_REVISION = ""
+@dataclass(frozen=True)
+class ModelConfig:
+    """The settings that depend on the model and the GPU it trains on."""
+
+    base_model: str
+    base_model_revision: str
+    slug: str
+    stages: tuple[str, ...]  # what run_all.py runs, in order
+    sft_batch_size: int
+    sft_grad_accum: int
+    sft_save_steps: int
+    dpo_batch_size: int
+    dpo_grad_accum: int
+    dpo_save_steps: int
+    dpo_precompute_ref_batch_size: int
+    dataloader_num_workers: int
+    dataset_num_proc: int
+    sft_model_repo: str = ""  # the checkpoint publish_sft.py published; used when no local SFT run exists
+    sft_model_revision: str = ""  # the commit publish_sft.py logs
+
+
+MODELS = {
+    # One NVIDIA L4 (24 GB) on the GCP VM; checkpoints about hourly (SFT 28.5 s/step, DPO ~23 s/step).
+    "qwen3-0.6b": ModelConfig(
+        base_model="Qwen/Qwen3-0.6B-Base",
+        base_model_revision="da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+        slug="qwen3-0.6b",
+        stages=("sft", "dpo", "two_fold_hardness", "generate"),
+        sft_batch_size=4,
+        sft_grad_accum=16,  # effective batch size = 64
+        sft_save_steps=125,
+        dpo_batch_size=2,
+        dpo_grad_accum=32,  # effective batch size = 64 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
+        dpo_save_steps=150,
+        dpo_precompute_ref_batch_size=4,
+        dataloader_num_workers=4,
+        dataset_num_proc=4,  # matches the 4-vCPU VM
+    ),
+    # One 80 GB H100 or A100 on Vast.ai; SFT and its upload only for now.
+    "qwen3-1.7b": ModelConfig(
+        base_model="Qwen/Qwen3-1.7B-Base",
+        base_model_revision="ea980cb0a6c2ae4b936e82123acc929f1cec04c1",
+        slug="qwen3-1.7b",
+        stages=("sft", "publish_sft"),
+        sft_batch_size=8,
+        sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B
+        sft_save_steps=500,  # a 1.7B checkpoint with optimizer states is ~17-20 GB
+        dpo_batch_size=4,
+        dpo_grad_accum=16,  # effective batch size = 64, the same as 0.6B
+        dpo_save_steps=200,
+        dpo_precompute_ref_batch_size=16,
+        dataloader_num_workers=8,
+        dataset_num_proc=8,
+    ),
+}
+
+
+def model_from_command_line(argv: list[str]) -> ModelConfig:
+    """Return the model named as the script's argument (run_all.py qwen3-1.7b); stop with the choices otherwise."""
+    named = [MODELS[arg] for arg in argv[1:] if arg in MODELS]
+    if len(named) != 1:
+        sys.exit(f"name one model as the argument: {' or '.join(MODELS)}")
+    return named[0]
+
+
+MODEL = model_from_command_line(sys.argv)  # read on import, so every module and every default sees the chosen model
+BASE_MODEL = MODEL.base_model
+BASE_MODEL_REVISION = MODEL.base_model_revision
+MODEL_SLUG = MODEL.slug
+STAGES = MODEL.stages
+
+SFT_MODEL_REPO = MODEL.sft_model_repo
+SFT_MODEL_REVISION = MODEL.sft_model_revision
+HF_ORG = "auditdpo"  # publish_sft.py uploads to <HF_ORG>/<model slug>-sft
+HF_TOKEN_FILE = "/etc/secrets/hf"  # a Hugging Face write token, needed only by publish_sft.py
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).
 SFT_DATASET = "HuggingFaceH4/ultrachat_200k"
 SFT_DATASET_REVISION = "8049631c405ae6576f93f445c6b8166f76f5505a"
 SFT_TRAIN_SPLIT = "train_sft"
 SFT_EVAL_SPLIT = "test_sft"
-SFT_MAX_SAMPLES: int | None = None  # set e.g. 50000 for a faster ~15 min SFT run; None trains 1 full epoch (~50 min)
+SFT_MAX_SAMPLES: int | None = None  # None trains 1 full epoch (about 24 h for 0.6B on the L4)
 SFT_EVAL_MAX_SAMPLES = 2000
 
 SEEDS = (42,)
@@ -30,31 +100,30 @@ ENABLE_THINKING = False
 
 SFT_EPOCHS = 1
 SFT_LR = 2e-5
-SFT_BATCH_SIZE = 4
-SFT_GRAD_ACCUM = 16  # effective batch size = 64
+SFT_BATCH_SIZE = MODEL.sft_batch_size
+SFT_GRAD_ACCUM = MODEL.sft_grad_accum
 SFT_WARMUP_RATIO = 0.05
 SFT_EVAL_STEPS = 250
-SFT_SAVE_STEPS = 125  # ~1 hour on L4 (28.5 s/step)
+SFT_SAVE_STEPS = MODEL.sft_save_steps
 SFT_LOGGING_STEPS = 5
 SFT_PACKING = True
 
 DPO_EPOCHS = 1
 DPO_BETA = 0.1
 DPO_LR = 5e-6
-DPO_BATCH_SIZE = 2
-DPO_GRAD_ACCUM = 32  # effective batch size = 64 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
+DPO_BATCH_SIZE = MODEL.dpo_batch_size
+DPO_GRAD_ACCUM = MODEL.dpo_grad_accum
 DPO_WARMUP_RATIO = 0.1
 DPO_EVAL_STEPS = 200
-DPO_SAVE_STEPS = 150  # ~1 hour on L4 (~23 s/step)
+DPO_SAVE_STEPS = MODEL.dpo_save_steps
 DPO_LOGGING_STEPS = 5
-SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints (~9.6 GB) and delete trainer_tmp on completion
-DPO_PRECOMPUTE_REF_BATCH_SIZE = 4
+SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints and delete trainer_tmp on completion
+DPO_PRECOMPUTE_REF_BATCH_SIZE = MODEL.dpo_precompute_ref_batch_size
 
-DATALOADER_NUM_WORKERS = 4
-DATASET_NUM_PROC = 4  # parallel CPU workers for TRL dataset tokenization/packing (matches 4-vCPU VM)
-RUN_TWO_FOLD_HARDNESS = True
+DATALOADER_NUM_WORKERS = MODEL.dataloader_num_workers
+DATASET_NUM_PROC = MODEL.dataset_num_proc
 HARDNESS_METHOD = "full_dpo"
 
-WANDB_ENTITY = ""  # leave empty for default entity, or set to a new W&B team name (e.g. "audit-dpo-team")
+WANDB_ENTITY = "kshivvy-google"  # the team on CoreWeave's W&B; keys there have no default entity
 WANDB_PROJECT = "audit-dpo"
 WANDB_ENABLED = True
