@@ -92,13 +92,3 @@ gave both answers the same score.
 - [`results/`](results/): the results files
 
 </details>
-
-## Open questions for the team
-
-Default in brackets.
-1. Len-50 cells: settled, all three (length group × longer answer × chat/task).
-2. One draw for all three seeds, or a new draw per seed? [one]
-3. Training order: shuffled or easy-to-hard? [same for every run]
-4. Pairs over 1,024 tokens: truncate or drop? [truncate]
-5. Does full DPO use the same 60,679 pairs? [yes]
-6. Which file format does training need? [open]
