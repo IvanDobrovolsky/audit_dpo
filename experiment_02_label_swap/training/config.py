@@ -43,12 +43,12 @@ MODELS = {
         dataloader_num_workers=4,
         dataset_num_proc=4,  # matches the 4-vCPU VM
     ),
-    # One 80 GB H100 or A100 on Vast.ai; SFT and its upload only for now.
+    # One 80 GB H100 or A100 on Vast.ai; DPO from the published SFT checkpoint pinned below.
     "qwen3-1.7b": ModelConfig(
         base_model="Qwen/Qwen3-1.7B-Base",
         base_model_revision="ea980cb0a6c2ae4b936e82123acc929f1cec04c1",
         slug="qwen3-1.7b",
-        stages=("sft", "publish_sft"),
+        stages=("dpo",),
         sft_batch_size=8,
         sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B
         sft_save_steps=500,  # a 1.7B checkpoint with optimizer states is ~17-20 GB

@@ -252,7 +252,7 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
     monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b"])
     tcfg = _load_training_module("config")
     small, large = tcfg.MODELS["qwen3-0.6b"], tcfg.MODELS["qwen3-1.7b"]
-    assert large.stages == ("sft", "publish_sft")  # the 1.7B run trains and uploads SFT only for now
+    assert large.stages == ("dpo",)  # the 1.7B SFT is done and published; DPO starts from it
     assert small.stages == ("sft", "dpo", "two_fold_hardness", "generate")
     for model in (small, large):
         assert all((config.TRAINING / f"{stage}.py").is_file() for stage in model.stages)
