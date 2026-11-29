@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 RAW_TEXT_COLUMNS = ("prompt_id", "prompt", "chosen", "rejected")
 TRAIN_ROWS_FILE = "pair_rows_train.parquet"  # saved in every checkpoint so a resumed run keeps its earlier pairs
+REF_CACHE = "ref_logps_fp32"  # reference log-probs from fp32 weights; an older cache (bf16 weights) is never read
 
 
 class IndexedPreferenceCollator(DataCollatorForPreference):

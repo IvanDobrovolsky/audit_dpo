@@ -95,7 +95,7 @@ def run_dpo_arm(
     t0 = time.monotonic()
     common.set_deterministic(seed)
     sft_source, sft_rev = common.sft_model_source(seed, out_dir)
-    ref_dir = common.run_dir("ref_logps", seed, out_dir)
+    ref_dir = common.run_dir(pair_dpo.REF_CACHE, seed, out_dir)
     cached_train = pair_dpo.lookup_cached_ref_logps(ref_dir / "train.parquet", train_ds)
     cached_eval = pair_dpo.lookup_cached_ref_logps(ref_dir / "val.parquet", eval_ds)
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
@@ -136,7 +136,7 @@ def run_dpo_arm(
     )
     resume = common.latest_checkpoint(folder / "trainer_tmp")
     trainer.restore_train_rows(resume)
-    train_out = trainer.train(resume_from_checkpoint=resume)
+    trainer.train(resume_from_checkpoint=resume)
     train_pairs, val_pairs = _pair_tables(trainer, method, train_ds, eval_ds)
     if method == config.HARDNESS_METHOD:
         pair_dpo.save_ref_logps_cache(ref_dir / "train.parquet", train_ds, train_pairs)
@@ -162,7 +162,7 @@ def run_dpo_arm(
         "lr": config.DPO_LR,
         "max_length": config.MAX_LENGTH,
         "effective_batch_size": batch_size * grad_accum,
-        "train_loss": round(float(train_out.training_loss), 6),
+        "train_loss": round(float(train_pairs["dpo_loss"].mean()), 6),  # every pair, also those before a resume
         "elapsed_s": elapsed_s,
     }
     _write_arm_outputs(folder, seed, train_pairs, val_pairs, val_summary, manifest)

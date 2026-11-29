@@ -113,7 +113,7 @@ def run_two_fold_hardness(
         return folder
     t0 = time.monotonic()
     sft_source, sft_rev = common.sft_model_source(seed, out_dir)
-    ref_cache = common.run_dir("ref_logps", seed, out_dir) / "train.parquet"
+    ref_cache = common.run_dir(pair_dpo.REF_CACHE, seed, out_dir) / "train.parquet"
     fold0_idx, fold1_idx = split_two_folds(full_ds, seed)
     fold0, fold1 = full_ds.select(fold0_idx), full_ds.select(fold1_idx)
     scored = []
