@@ -271,6 +271,10 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   sizes.
 - **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across sequence length, and the judge agreement
   rates of Step 4.
+- **DPO hyperparameters (2026-11-29):** Selective DPO's own recipe for Qwen2.5-7B (`selective-dpo/recipes/
+  qwen-2.5-7b-uf-ob1.0-seed42.yaml` at `52653aa`): β 0.01, learning rate 8e-7, batch 128, cosine schedule, warmup 0.1,
+  1 epoch, max length 1024 and prompt 512, for every arm and both sizes. AdamW (theirs `paged_adamw_32bit`, the same
+  update). The PAP does not fix them.
 - **Agreement with Selective DPO's scores (beyond the PAP; fixed 2026-11-28, before any DPO result):** the PAP
   defines difficulty as held-out validation loss [PAP §3.2] and uses Selective DPO's released scores [PAP §3.4];
   this checks whether those scores, from 7–9B models, rank the pairs as our Qwen3 models do
@@ -285,8 +289,8 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     Mistral but 0.81 for Gemma, and base model against base model ρ 0.77–0.89 and Jaccard 0.67–0.76.
   - Differences from Selective DPO's protocol, reported with the result: one split and seed (theirs 2–3), the final
     checkpoint of each fold (theirs the mean of 4–5 during training; one run's last checkpoint gives ρ 0.996 against
-    that mean in their Qwen2.5-7B file), β 0.1 (theirs 0.01), full fine-tuning (theirs LoRA), learning rate 5e-6 and
-    batch 64 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their recipes), and
+    that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6
+    and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and
     Qwen3-0.6B/1.7B (theirs 7–9B).
 - **Q2 and Q3** are answered by comparing arm 3 with arms 1 and 2 (Q2), and arms 5 and 6 with arm 2 (Q3), under
   decision rules fixed before training (open question 1).

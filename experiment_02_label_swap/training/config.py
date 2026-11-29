@@ -37,8 +37,8 @@ MODELS = {
         sft_grad_accum=16,  # effective batch size = 64
         sft_save_steps=125,
         dpo_batch_size=2,
-        dpo_grad_accum=32,  # effective batch size = 64 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
-        dpo_save_steps=150,
+        dpo_grad_accum=64,  # effective batch size = 128 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
+        dpo_save_steps=75,
         dpo_precompute_ref_batch_size=4,
         dataloader_num_workers=4,
         dataset_num_proc=4,  # matches the 4-vCPU VM
@@ -53,8 +53,8 @@ MODELS = {
         sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B
         sft_save_steps=500,  # a 1.7B checkpoint with optimizer states is ~17-20 GB
         dpo_batch_size=4,
-        dpo_grad_accum=16,  # effective batch size = 64, the same as 0.6B
-        dpo_save_steps=200,
+        dpo_grad_accum=32,  # effective batch size = 128, the same as 0.6B
+        dpo_save_steps=100,
         dpo_precompute_ref_batch_size=16,
         dataloader_num_workers=8,
         dataset_num_proc=8,
@@ -120,12 +120,14 @@ SFT_LOGGING_STEPS = 5
 SFT_PACKING = True
 
 DPO_EPOCHS = 1
-DPO_BETA = 0.1
-DPO_LR = 5e-6
+# Selective DPO's recipe for Qwen2.5-7B (selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml @52653aa): beta 0.01,
+# lr 8e-7, batch 128 (4 x 4 x 8 GPUs), cosine, warmup 0.1, 1 epoch, max length 1024 / prompt 512.
+DPO_BETA = 0.01
+DPO_LR = 8e-7
 DPO_BATCH_SIZE = MODEL.dpo_batch_size
 DPO_GRAD_ACCUM = MODEL.dpo_grad_accum
 DPO_WARMUP_RATIO = 0.1
-DPO_EVAL_STEPS = 200
+DPO_EVAL_STEPS = 100
 DPO_SAVE_STEPS = MODEL.dpo_save_steps
 DPO_LOGGING_STEPS = 5
 SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints and delete trainer_tmp on completion

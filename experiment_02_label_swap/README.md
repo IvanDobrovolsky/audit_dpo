@@ -128,9 +128,10 @@ Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights 
 2-fold check writes `out/<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` (each pair's loss under the
 model trained on the other half). A run stops before `done.json` unless each table has every pair exactly once, and
 every checkpoint keeps the train rows so far, so a resumed run loses none. DPO's policy and reference keep fp32
-weights with bf16 compute: in bf16 an update of 5e-6 (the DPO learning rate) cannot change 96.7% of Qwen3-1.7B-Base's
-weight-matrix entries, and one of 2e-5 cannot change 87.0% [verified: |w| · 2⁻⁸ > update, counted over the pinned
-weights on 2026-11-28]. The SFT checkpoints were trained with bf16 weights, as `sft.py` still does.
+weights with bf16 compute: in bf16 an update of 5e-6 (more than the DPO learning rate of 8e-7) cannot change 96.7%
+of Qwen3-1.7B-Base's weight-matrix entries, and one of 2e-5 cannot change 87.0% [verified: |w| · 2⁻⁸ > update,
+counted over the pinned weights on 2026-11-28]. The SFT checkpoints were trained with bf16 weights, as `sft.py`
+still does.
 
 ## Results
 

@@ -256,7 +256,8 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
     assert small.stages == ("sft", "dpo", "two_fold_hardness", "generate")
     for model in (small, large):
         assert all((config.TRAINING / f"{stage}.py").is_file() for stage in model.stages)
-        assert model.sft_batch_size * model.sft_grad_accum == model.dpo_batch_size * model.dpo_grad_accum == 64
+        assert model.sft_batch_size * model.sft_grad_accum == 64
+        assert model.dpo_batch_size * model.dpo_grad_accum == 128  # Selective DPO's batch
         assert len(model.base_model_revision) == 40
     assert large == tcfg.MODEL
     assert ("qwen3-1.7b", 8, large.stages) == (tcfg.MODEL_SLUG, tcfg.SFT_BATCH_SIZE, tcfg.STAGES)
