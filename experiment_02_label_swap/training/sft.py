@@ -76,6 +76,7 @@ def run_sft(
     batch_size: int = config.SFT_BATCH_SIZE,
     grad_accum: int = config.SFT_GRAD_ACCUM,
     eval_steps: int = config.SFT_EVAL_STEPS,
+    save_steps: int = config.SFT_SAVE_STEPS,
     logging_steps: int = config.SFT_LOGGING_STEPS,
     packing: bool = config.SFT_PACKING,
     use_wandb: bool = True,
@@ -111,7 +112,9 @@ def run_sft(
         eval_on_start=eval_steps > 0,
         logging_steps=logging_steps,
         logging_first_step=True,
-        save_strategy="no",
+        save_strategy="steps" if save_steps > 0 else "no",
+        save_steps=save_steps if save_steps > 0 else None,
+        save_total_limit=config.SAVE_TOTAL_LIMIT,
         report_to=common.wandb_report_to(enabled=use_wandb),
         run_name=f"{config.MODEL_SLUG}-sft-seed{seed}",
         seed=seed,
@@ -128,9 +131,11 @@ def run_sft(
         callbacks=[common.JsonlLogCallback(folder / "train_log.jsonl")],
     )
     logger.info("sft seed%s: training on %s examples (eval %s)", seed, len(train_ds), len(eval_ds))
-    train_out = trainer.train()
+    resume = common.latest_checkpoint(folder / "trainer_tmp")
+    train_out = trainer.train(resume_from_checkpoint=resume)
     eval_metrics = trainer.evaluate()
     common.save_weights_only(trainer.model, tokenizer, folder)
+    common.cleanup_checkpoints(folder / "trainer_tmp")
     elapsed_s = round(time.monotonic() - t0, 1)
     common.write_json(folder / "val_metrics.json", {k: float(v) for k, v in eval_metrics.items()})
     common.write_json(

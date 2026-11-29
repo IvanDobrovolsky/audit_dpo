@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import random
+import shutil
 import sys
 from pathlib import Path
 
@@ -97,6 +98,24 @@ def sft_model_source(seed: int, out_dir: Path | None = None) -> tuple[str, str |
 def is_done(folder: Path) -> bool:
     """Return whether a training run already wrote its completion marker."""
     return (folder / "done.json").exists()
+
+
+def latest_checkpoint(tmp_dir: Path) -> str | None:
+    """Return the newest HF Trainer checkpoint-* directory under ``tmp_dir`` for auto-resume, or None."""
+    if not tmp_dir.is_dir():
+        return None
+    ckpts = [p for p in tmp_dir.iterdir() if p.is_dir() and p.name.startswith("checkpoint-")]
+    if not ckpts:
+        return None
+    newest = max(ckpts, key=lambda p: int(p.name.split("-")[-1]) if p.name.split("-")[-1].isdigit() else -1)
+    logger.info("resuming from checkpoint %s", newest)
+    return str(newest)
+
+
+def cleanup_checkpoints(tmp_dir: Path) -> None:
+    """Delete rolling optimizer checkpoints after final weights-only model/ is saved to preserve disk space."""
+    if tmp_dir.is_dir():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def write_json(path: Path, payload: dict[str, object]) -> None:

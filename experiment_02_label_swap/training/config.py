@@ -34,6 +34,7 @@ SFT_BATCH_SIZE = 4
 SFT_GRAD_ACCUM = 16  # effective batch size = 64
 SFT_WARMUP_RATIO = 0.05
 SFT_EVAL_STEPS = 250
+SFT_SAVE_STEPS = 125  # ~1 hour on L4 (28.5 s/step)
 SFT_LOGGING_STEPS = 5
 SFT_PACKING = True
 
@@ -44,7 +45,9 @@ DPO_BATCH_SIZE = 2
 DPO_GRAD_ACCUM = 32  # effective batch size = 64 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
 DPO_WARMUP_RATIO = 0.1
 DPO_EVAL_STEPS = 200
+DPO_SAVE_STEPS = 150  # ~1 hour on L4 (~23 s/step)
 DPO_LOGGING_STEPS = 5
+SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints (~9.6 GB) and delete trainer_tmp on completion
 DPO_PRECOMPUTE_REF_BATCH_SIZE = 4
 
 DATALOADER_NUM_WORKERS = 4

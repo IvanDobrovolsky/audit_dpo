@@ -60,6 +60,7 @@ def _score_fold(
         batch_size=batch_size,
         grad_accum=grad_accum,
         eval_steps=0,
+        save_steps=config.DPO_SAVE_STEPS,
         logging_steps=config.DPO_LOGGING_STEPS,
         precompute_ref=precompute_ref,
         run_name=f"{config.MODEL_SLUG}-{fold_name}-seed{seed}",
@@ -79,10 +80,12 @@ def _score_fold(
     logger.info(
         "hardness %s: training on %s pairs, scoring %s held-out pairs", fold_name, len(train_ds), len(heldout_ds)
     )
-    trainer.train()
+    resume = common.latest_checkpoint(folder / f"tmp_{fold_name}")
+    trainer.train(resume_from_checkpoint=resume)
     trainer.reset_pair_records("eval")
     trainer.evaluate()
     scored = trainer.pair_table("eval").assign(fold=fold_name)
+    common.cleanup_checkpoints(folder / f"tmp_{fold_name}")
     common.finish_wandb()
     del trainer, model, ref_model
     gc.collect()

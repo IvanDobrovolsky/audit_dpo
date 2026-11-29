@@ -68,6 +68,7 @@ def run_dpo_arm(
     batch_size: int = config.DPO_BATCH_SIZE,
     grad_accum: int = config.DPO_GRAD_ACCUM,
     eval_steps: int = config.DPO_EVAL_STEPS,
+    save_steps: int = config.DPO_SAVE_STEPS,
     logging_steps: int = config.DPO_LOGGING_STEPS,
     precompute_ref: bool = True,
     use_wandb: bool = True,
@@ -93,6 +94,7 @@ def run_dpo_arm(
         batch_size=batch_size,
         grad_accum=grad_accum,
         eval_steps=eval_steps,
+        save_steps=save_steps,
         logging_steps=logging_steps,
         precompute_ref=precompute_ref,
         run_name=f"{config.MODEL_SLUG}-{method}-seed{seed}",
@@ -118,7 +120,8 @@ def run_dpo_arm(
         sft_source,
         cached_train is not None,
     )
-    train_out = trainer.train()
+    resume = common.latest_checkpoint(folder / "trainer_tmp")
+    train_out = trainer.train(resume_from_checkpoint=resume)
     train_pairs = trainer.pair_table("train")
     trainer.reset_pair_records("eval")
     trainer.evaluate()
@@ -131,6 +134,7 @@ def run_dpo_arm(
     pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
     common.finish_wandb()
     common.save_weights_only(trainer.model, tokenizer, folder)
+    common.cleanup_checkpoints(folder / "trainer_tmp")
     elapsed_s = round(time.monotonic() - t0, 1)
     manifest = {
         "stage": "dpo",
