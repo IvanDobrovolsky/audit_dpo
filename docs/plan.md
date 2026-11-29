@@ -271,6 +271,23 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   sizes.
 - **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across sequence length, and the judge agreement
   rates of Step 4.
+- **Agreement with Selective DPO's scores (beyond the PAP; fixed 2026-11-28, before any DPO result):** the PAP
+  defines difficulty as held-out validation loss [PAP §3.2] and uses Selective DPO's released scores [PAP §3.4];
+  this checks whether those scores, from 7–9B models, rank the pairs as our Qwen3 models do
+  (`experiment_02_label_swap/agreement_with_selective_dpo.py`).
+  - Primary: Spearman's ρ between our 2-fold held-out per-pair DPO loss on the `full_dpo` pairs and Selective DPO's
+    Qwen2.5-7B `learning_order`, with a 95% pair-bootstrap interval (2,000 resamples, seed 20261129).
+  - Secondary: the overlap, Jaccard and Cohen's κ of the two hardest halves (each score's own n // 2 highest, ties
+    broken by `prompt_id`); the same against the Gemma, Llama and Mistral orders; the range against each order's
+    single-seed columns; and the online `full_dpo` training loss, also as ρ inside 10 bins of training step.
+  - Reading: against chance (ρ 0, overlap 0.5, Jaccard 1/3, κ 0) and against Selective DPO's agreement with itself,
+    in the same file and on the same 60,679 pairs: seed against seed ρ 0.995–0.997 for Qwen2.5-7B, Llama and
+    Mistral but 0.81 for Gemma, and base model against base model ρ 0.77–0.89 and Jaccard 0.67–0.76.
+  - Differences from Selective DPO's protocol, reported with the result: one split and seed (theirs 2–3), the final
+    checkpoint of each fold (theirs the mean of 4–5 during training; one run's last checkpoint gives ρ 0.996 against
+    that mean in their Qwen2.5-7B file), β 0.1 (theirs 0.01), full fine-tuning (theirs LoRA), learning rate 5e-6 and
+    batch 64 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their recipes), and
+    Qwen3-0.6B/1.7B (theirs 7–9B).
 - **Q2 and Q3** are answered by comparing arm 3 with arms 1 and 2 (Q2), and arms 5 and 6 with arm 2 (Q3), under
   decision rules fixed before training (open question 1).
 

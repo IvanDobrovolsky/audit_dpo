@@ -19,12 +19,14 @@ import pandas as pd
 import torch
 from datasets import Dataset
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
+from transformers.trainer_utils import PREFIX_CHECKPOINT_DIR
 from trl import DPOConfig, DPOTrainer
 from trl.trainer.dpo_trainer import DataCollatorForPreference
 
 logger = logging.getLogger(__name__)
 
 RAW_TEXT_COLUMNS = ("prompt_id", "prompt", "chosen", "rejected")
+TRAIN_ROWS_FILE = "pair_rows_train.parquet"  # saved in every checkpoint so a resumed run keeps its earlier pairs
 
 
 class IndexedPreferenceCollator(DataCollatorForPreference):
@@ -207,6 +209,22 @@ class PairLoggingDPOTrainer(DPOTrainer):
         """Clear accumulated per-pair records for ``split`` (useful before a dedicated final eval pass)."""
         self._pair_records[split] = []
 
+    def _save_checkpoint(self, model: PreTrainedModel, trial: object) -> None:
+        """Save the checkpoint together with the train rows recorded so far."""
+        super()._save_checkpoint(model, trial)
+        folder = Path(self._get_output_dir(trial)) / f"{PREFIX_CHECKPOINT_DIR}-{self.state.global_step}"
+        self.pair_table("train").to_parquet(folder / TRAIN_ROWS_FILE, index=False)
+
+    def restore_train_rows(self, checkpoint: str | None) -> None:
+        """Reload the train rows saved with checkpoint, so resuming from it keeps the pairs seen before it."""
+        if checkpoint is None:
+            return
+        path = Path(checkpoint) / TRAIN_ROWS_FILE
+        if not path.exists():
+            raise SystemExit(f"pair_dpo: {path} is missing, so resuming would lose the pairs seen before it")
+        self._pair_records["train"] = pd.read_parquet(path).to_dict("records")
+        logger.info("restored %s train rows from %s", len(self._pair_records["train"]), path)
+
     def pair_table(self, split: str) -> pd.DataFrame:
         """Return all recorded per-pair stats for ``split`` as a normalized DataFrame."""
         return pair_metrics.pair_dataframe(self._pair_records[split])
@@ -285,7 +303,7 @@ class PairLoggingDPOTrainer(DPOTrainer):
         ]
         n = len(vals[0])
         if len(pair_idx) != n:
-            return
+            raise RuntimeError(f"pair_dpo: batch has {n} losses but {len(pair_idx)} pair ids")
         records = self._pair_records[split]
         for i in range(n):
             c_rew, r_rew = vals[5][i], vals[6][i]

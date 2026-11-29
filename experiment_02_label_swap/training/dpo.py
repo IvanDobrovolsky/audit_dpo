@@ -9,6 +9,7 @@ import common
 import config
 import pair_dpo
 import pair_metrics
+import pandas as pd
 import torch
 from datasets import Dataset, load_dataset
 
@@ -56,6 +57,19 @@ def _write_arm_outputs(
     )
 
 
+def _pair_tables(
+    trainer: pair_dpo.PairLoggingDPOTrainer, method: str, train_ds: Dataset, eval_ds: Dataset
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return the per-pair train rows and a fresh validation pass, stopping unless each covers every pair once."""
+    train_pairs = trainer.pair_table("train")
+    trainer.reset_pair_records("eval")
+    trainer.evaluate()
+    val_pairs = trainer.pair_table("eval")
+    pair_metrics.check_one_row_per_pair(train_pairs, list(train_ds["prompt_id"]), f"{method} train")
+    pair_metrics.check_one_row_per_pair(val_pairs, list(eval_ds["prompt_id"]), f"{method} validation")
+    return train_pairs, val_pairs
+
+
 def run_dpo_arm(
     method: str,
     seed: int,
@@ -85,9 +99,9 @@ def run_dpo_arm(
     cached_train = pair_dpo.lookup_cached_ref_logps(ref_dir / "train.parquet", train_ds)
     cached_eval = pair_dpo.lookup_cached_ref_logps(ref_dir / "val.parquet", eval_ds)
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
-    model = common.load_model(sft_source, sft_rev)
+    model = common.load_model(sft_source, sft_rev, fp32_weights=True)
     has_cache = cached_train is not None and cached_eval is not None
-    ref_model = None if has_cache else common.load_model(sft_source, sft_rev)
+    ref_model = None if has_cache else common.load_model(sft_source, sft_rev, fp32_weights=True)
     args = pair_dpo.build_dpo_config(
         str(folder / "trainer_tmp"),
         seed,
@@ -121,11 +135,9 @@ def run_dpo_arm(
         cached_train is not None,
     )
     resume = common.latest_checkpoint(folder / "trainer_tmp")
+    trainer.restore_train_rows(resume)
     train_out = trainer.train(resume_from_checkpoint=resume)
-    train_pairs = trainer.pair_table("train")
-    trainer.reset_pair_records("eval")
-    trainer.evaluate()
-    val_pairs = trainer.pair_table("eval")
+    train_pairs, val_pairs = _pair_tables(trainer, method, train_ds, eval_ds)
     if method == config.HARDNESS_METHOD:
         pair_dpo.save_ref_logps_cache(ref_dir / "train.parquet", train_ds, train_pairs)
         pair_dpo.save_ref_logps_cache(ref_dir / "val.parquet", eval_ds, val_pairs)
@@ -134,7 +146,6 @@ def run_dpo_arm(
     pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
     common.finish_wandb()
     common.save_weights_only(trainer.model, tokenizer, folder)
-    common.cleanup_checkpoints(folder / "trainer_tmp")
     elapsed_s = round(time.monotonic() - t0, 1)
     manifest = {
         "stage": "dpo",
@@ -155,6 +166,7 @@ def run_dpo_arm(
         "elapsed_s": elapsed_s,
     }
     _write_arm_outputs(folder, seed, train_pairs, val_pairs, val_summary, manifest)
+    common.cleanup_checkpoints(folder / "trainer_tmp")
     logger.info(
         "%s seed%s: done in %.1fs (val_loss=%s, acc=%s, train_pairs=%s)",
         method,

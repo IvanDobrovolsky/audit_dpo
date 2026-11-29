@@ -47,6 +47,26 @@ def _synthetic_sft_splits() -> tuple[Dataset, Dataset]:
     return Dataset.from_list(rows[:N_SFT_TRAIN]), Dataset.from_list(rows[N_SFT_TRAIN:])
 
 
+def _check_resume_keeps_every_pair(seed: int, train: Dataset, val: Dataset, repo: str, revision: str) -> None:
+    """Train with checkpoints, drop the last one, rerun, and check the resumed run still has every pair once."""
+    kwargs = {"dataset_repo": repo, "dataset_revision": revision, "out_dir": SMOKE_OUT, "batch_size": 2}
+    kwargs |= {"grad_accum": 1, "eval_steps": 0, "logging_steps": 1, "use_wandb": False}
+    keep = common.cleanup_checkpoints
+    common.cleanup_checkpoints = lambda folder: None
+    try:
+        folder = dpo.run_dpo_arm("resume_check", seed, train, val, save_steps=3, **kwargs)
+    finally:
+        common.cleanup_checkpoints = keep
+    checkpoints = sorted((folder / "trainer_tmp").glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    if len(checkpoints) < 2:
+        raise AssertionError(f"smoke_test: expected 2 rolling checkpoints, got {checkpoints}")
+    shutil.rmtree(checkpoints[-1])
+    for name in ("done.json", "pair_losses_train.parquet"):
+        (folder / name).unlink()
+    dpo.run_dpo_arm("resume_check", seed, train, val, save_steps=3, **kwargs)
+    _verify_pair_table(folder / "pair_losses_train.parquet", set(train["prompt_id"]))
+
+
 def main() -> None:
     """Run tiny SFT, DPO, and 2-fold hardness passes into out/_smoke and verify every output artifact."""
     if SMOKE_OUT.exists():
@@ -92,6 +112,7 @@ def main() -> None:
     )
     _verify_pair_table(dpo_dir / "pair_losses_train.parquet", set(dpo_train["prompt_id"]))
     _verify_pair_table(dpo_dir / "pair_losses_val.parquet", set(dpo_val["prompt_id"]))
+    _check_resume_keeps_every_pair(seed, dpo_train, dpo_val, repo, revision)
     val_metrics = json.loads((dpo_dir / "val_metrics.json").read_text(encoding="utf-8"))
     if val_metrics["n_pairs"] != N_DPO_EVAL or not val_metrics["kl_by_length"]:
         raise AssertionError(f"smoke_test: bad val_metrics.json: {val_metrics}")

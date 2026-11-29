@@ -184,9 +184,12 @@ def load_tokenizer(model_name: str, revision: str | None = None) -> PreTrainedTo
     return tokenizer
 
 
-def load_model(model_name: str, revision: str | None = None) -> PreTrainedModel:
-    """Load a causal LM in bf16 on CUDA (fp32 on CPU) using PyTorch SDPA attention."""
-    dtype = torch.bfloat16 if use_bf16() else torch.float32
+def load_model(model_name: str, revision: str | None = None, *, fp32_weights: bool = False) -> PreTrainedModel:
+    """Load a causal LM with SDPA attention: bf16 on CUDA, fp32 on CPU or when fp32_weights is set."""
+    # DPO's policy keeps fp32 weights (bf16 autocast still runs the matmuls): in bf16, most updates at the DPO
+    # learning rate are below half the rounding step and are lost. Its reference keeps fp32 weights too, so the two
+    # compute the same log-probs before the first update.
+    dtype = torch.bfloat16 if use_bf16() and not fp32_weights else torch.float32
     kwargs: dict[str, object] = {"torch_dtype": dtype, "attn_implementation": "sdpa"}
     if revision:
         kwargs["revision"] = revision

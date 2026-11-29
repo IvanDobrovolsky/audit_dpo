@@ -1,4 +1,4 @@
-"""Unit tests for Experiment 2 training metrics, hardness check, and SFT publisher (no torch or network)."""
+"""Unit tests for Experiment 2 training metrics, configs, bundle and SFT publisher (no torch or network)."""
 
 import importlib.util
 import json
@@ -7,12 +7,10 @@ import sys
 import types
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
 
-import audit_dpo.config
-from experiment_02_label_swap import bundle, config, hardness
+from experiment_02_label_swap import bundle, config
 
 
 def _load_training_module(name: str):
@@ -130,32 +128,13 @@ def test_health_metrics_tracker_enriches_sft_and_dpo_logs():
     assert d_ev["eval_margin_gap"] == pytest.approx(0.2)
 
 
-def test_hardness_compare_losses_measures_perfect_and_inverse_order():
-    n = 10
-    ref = pd.DataFrame(
-        {
-            "prompt_id": [f"p{i}" for i in range(n)],
-            "ref_loss": np.linspace(0.1, 1.0, n),
-            "in_h50": [i >= 5 for i in range(n)],
-            "slice": [audit_dpo.config.E20 if i < 2 else audit_dpo.config.H50 for i in range(n)],
-            "lc": [100 + 20 * i for i in range(n)],
-            "lr": [100 + 10 * i for i in range(n)],
-        }
-    )
-    model = pd.DataFrame(
-        {
-            "prompt_id": ref["prompt_id"],
-            "dpo_loss": np.linspace(0.2, 2.0, n),
-            "margin": np.linspace(2.0, -2.0, n),
-            "chosen_tokens": [50] * n,
-            "rejected_tokens": [50] * n,
-        }
-    )
-    stats = hardness.compare_losses(model, ref)
-    assert stats["n_matched"] == n
-    assert stats["spearman_vs_ref_loss"] == 1.0
-    assert stats["hard50_overlap"] == 1.0
-    assert stats["easy20_overlap"] == 1.0
+def test_check_one_row_per_pair_stops_on_missing_duplicated_or_unknown_pairs():
+    pm = _load_training_module("pair_metrics")
+    ids = ["p0", "p1", "p2"]
+    pm.check_one_row_per_pair(pd.DataFrame({"prompt_id": ["p2", "p0", "p1"]}), ids, "ok")
+    for rows in (["p0", "p1"], ["p0", "p1", "p1", "p2"], ["p0", "p1", "p2", "p9"]):
+        with pytest.raises(SystemExit, match="rows for 3 pairs"):
+            pm.check_one_row_per_pair(pd.DataFrame({"prompt_id": rows}), ids, "bad")
 
 
 def test_training_config_pins_valid_40_char_shas(monkeypatch):

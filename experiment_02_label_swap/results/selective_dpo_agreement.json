@@ -1,0 +1,149 @@
+{
+ "selective_dpo_own_agreement": {
+  "within_model": {
+   "qwen-2.5-7b": {
+    "seed41_vs_seed42": {
+     "spearman": 0.9964,
+     "overlap": 0.976,
+     "jaccard": 0.9532,
+     "kappa": 0.9521
+    },
+    "seed41_vs_seed43": {
+     "spearman": 0.9964,
+     "overlap": 0.9751,
+     "jaccard": 0.9514,
+     "kappa": 0.9502
+    },
+    "seed42_vs_seed43": {
+     "spearman": 0.9966,
+     "overlap": 0.9762,
+     "jaccard": 0.9535,
+     "kappa": 0.9524
+    }
+   },
+   "gemma": {
+    "seed41_vs_seed42": {
+     "spearman": 0.8131,
+     "overlap": 0.8194,
+     "jaccard": 0.6941,
+     "kappa": 0.6389
+    }
+   },
+   "llama": {
+    "seed41_vs_seed42": {
+     "spearman": 0.9955,
+     "overlap": 0.973,
+     "jaccard": 0.9474,
+     "kappa": 0.946
+    }
+   },
+   "mistral": {
+    "seed41_vs_seed42": {
+     "spearman": 0.9954,
+     "overlap": 0.9757,
+     "jaccard": 0.9526,
+     "kappa": 0.9515
+    },
+    "seed41_vs_seed43": {
+     "spearman": 0.9958,
+     "overlap": 0.9755,
+     "jaccard": 0.9522,
+     "kappa": 0.951
+    },
+    "seed42_vs_seed43": {
+     "spearman": 0.9959,
+     "overlap": 0.9759,
+     "jaccard": 0.9529,
+     "kappa": 0.9518
+    }
+   }
+  },
+  "across_models": {
+   "qwen-2.5-7b_vs_gemma": {
+    "learning_order": {
+     "spearman": 0.8257,
+     "overlap": 0.8189,
+     "jaccard": 0.6933,
+     "kappa": 0.6378
+    },
+    "seed41": {
+     "spearman": 0.8019,
+     "overlap": 0.8069,
+     "jaccard": 0.6764,
+     "kappa": 0.6139
+    }
+   },
+   "qwen-2.5-7b_vs_llama": {
+    "learning_order": {
+     "spearman": 0.8177,
+     "overlap": 0.8125,
+     "jaccard": 0.6842,
+     "kappa": 0.625
+    },
+    "seed41": {
+     "spearman": 0.8148,
+     "overlap": 0.8101,
+     "jaccard": 0.6808,
+     "kappa": 0.6202
+    }
+   },
+   "qwen-2.5-7b_vs_mistral": {
+    "learning_order": {
+     "spearman": 0.7748,
+     "overlap": 0.8029,
+     "jaccard": 0.6707,
+     "kappa": 0.6058
+    },
+    "seed41": {
+     "spearman": 0.7654,
+     "overlap": 0.7981,
+     "jaccard": 0.6641,
+     "kappa": 0.5963
+    }
+   },
+   "gemma_vs_llama": {
+    "learning_order": {
+     "spearman": 0.8894,
+     "overlap": 0.8619,
+     "jaccard": 0.7574,
+     "kappa": 0.7239
+    },
+    "seed41": {
+     "spearman": 0.8951,
+     "overlap": 0.8624,
+     "jaccard": 0.7581,
+     "kappa": 0.7248
+    }
+   },
+   "gemma_vs_mistral": {
+    "learning_order": {
+     "spearman": 0.8592,
+     "overlap": 0.8435,
+     "jaccard": 0.7294,
+     "kappa": 0.6871
+    },
+    "seed41": {
+     "spearman": 0.8587,
+     "overlap": 0.8394,
+     "jaccard": 0.7233,
+     "kappa": 0.6789
+    }
+   },
+   "llama_vs_mistral": {
+    "learning_order": {
+     "spearman": 0.8572,
+     "overlap": 0.8439,
+     "jaccard": 0.73,
+     "kappa": 0.6879
+    },
+    "seed41": {
+     "spearman": 0.8505,
+     "overlap": 0.8405,
+     "jaccard": 0.7249,
+     "kappa": 0.681
+    }
+   }
+  }
+ },
+ "our_runs": {}
+}

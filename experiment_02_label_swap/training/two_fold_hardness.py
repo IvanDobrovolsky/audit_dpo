@@ -14,6 +14,7 @@ from pathlib import Path
 import common
 import config
 import pair_dpo
+import pair_metrics
 import pandas as pd
 import torch
 from datasets import Dataset, load_dataset
@@ -51,9 +52,9 @@ def _score_fold(
     cached_train = pair_dpo.lookup_cached_ref_logps(ref_cache_path, train_ds)
     cached_eval = pair_dpo.lookup_cached_ref_logps(ref_cache_path, heldout_ds)
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
-    model = common.load_model(sft_source, sft_rev)
+    model = common.load_model(sft_source, sft_rev, fp32_weights=True)
     has_cache = cached_train is not None and cached_eval is not None
-    ref_model = None if has_cache else common.load_model(sft_source, sft_rev)
+    ref_model = None if has_cache else common.load_model(sft_source, sft_rev, fp32_weights=True)
     args = pair_dpo.build_dpo_config(
         str(folder / f"tmp_{fold_name}"),
         seed,
@@ -85,7 +86,6 @@ def _score_fold(
     trainer.reset_pair_records("eval")
     trainer.evaluate()
     scored = trainer.pair_table("eval").assign(fold=fold_name)
-    common.cleanup_checkpoints(folder / f"tmp_{fold_name}")
     common.finish_wandb()
     del trainer, model, ref_model
     gc.collect()
@@ -116,36 +116,33 @@ def run_two_fold_hardness(
     ref_cache = common.run_dir("ref_logps", seed, out_dir) / "train.parquet"
     fold0_idx, fold1_idx = split_two_folds(full_ds, seed)
     fold0, fold1 = full_ds.select(fold0_idx), full_ds.select(fold1_idx)
-    scored_1 = _score_fold(
-        "fold0_trains_fold1_scored",
-        seed,
-        fold0,
-        fold1,
-        folder,
-        sft_source=sft_source,
-        sft_rev=sft_rev,
-        batch_size=batch_size,
-        grad_accum=grad_accum,
-        precompute_ref=precompute_ref,
-        use_wandb=use_wandb,
-        ref_cache_path=ref_cache,
-    )
-    scored_0 = _score_fold(
-        "fold1_trains_fold0_scored",
-        seed,
-        fold1,
-        fold0,
-        folder,
-        sft_source=sft_source,
-        sft_rev=sft_rev,
-        batch_size=batch_size,
-        grad_accum=grad_accum,
-        precompute_ref=precompute_ref,
-        use_wandb=use_wandb,
-        ref_cache_path=ref_cache,
-    )
-    combined = pd.concat([scored_0, scored_1], ignore_index=True).sort_values("prompt_id").reset_index(drop=True)
-    folder.mkdir(parents=True, exist_ok=True)
+    scored = []
+    for fold_name, train_part, heldout_part in (
+        ("fold0_trains_fold1_scored", fold0, fold1),
+        ("fold1_trains_fold0_scored", fold1, fold0),
+    ):
+        path = folder / f"pair_losses_{fold_name}.parquet"  # written as soon as the fold is scored
+        if not path.exists():
+            table = _score_fold(
+                fold_name,
+                seed,
+                train_part,
+                heldout_part,
+                folder,
+                sft_source=sft_source,
+                sft_rev=sft_rev,
+                batch_size=batch_size,
+                grad_accum=grad_accum,
+                precompute_ref=precompute_ref,
+                use_wandb=use_wandb,
+                ref_cache_path=ref_cache,
+            )
+            pair_metrics.check_one_row_per_pair(table, list(heldout_part["prompt_id"]), f"hardness {fold_name}")
+            folder.mkdir(parents=True, exist_ok=True)
+            table.to_parquet(path, index=False)
+            common.cleanup_checkpoints(folder / f"tmp_{fold_name}")
+        scored.append(pd.read_parquet(path))
+    combined = pd.concat(scored, ignore_index=True).sort_values("prompt_id").reset_index(drop=True)
     combined.to_parquet(folder / "pair_losses_heldout.parquet", index=False)
     elapsed_s = round(time.monotonic() - t0, 1)
     common.write_json(

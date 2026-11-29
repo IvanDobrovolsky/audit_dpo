@@ -1,4 +1,4 @@
-"""Settings of Experiment 2's data: which pairs each method trains on, where they are published, and the bundle."""
+"""Settings of Experiment 2: the pairs each method trains on, where they are published, the bundle, and the comparison."""
 
 import audit_dpo.config
 
@@ -19,3 +19,18 @@ METHODS = {
     "easylen50_dpo": "in_easylen50",
 }
 FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
+# Agreement with Selective DPO's released difficulty scores (agreement_with_selective_dpo.py).
+SELECTIVE_DPO_ORDERS = {  # base model -> its pin in audit_dpo.config.INPUTS; Qwen2.5-7B's is the one Easy-50 uses
+    "qwen-2.5-7b": "selector",
+    "gemma": "selector_gemma",
+    "llama": "selector_llama",
+    "mistral": "selector_mistral",
+}
+PRIMARY_ORDER = "qwen-2.5-7b"
+PER_PAIR_LOSSES = {  # under RUNS_DIR/<model>/: the 2-fold held-out loss is Selective DPO's measure, the other secondary
+    "heldout_2fold": "hardness_2fold/seed42/pair_losses_heldout.parquet",
+    "online_full_dpo": "full_dpo/seed42/pair_losses_train.parquet",
+}
+TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
+BOOTSTRAP_REPLICATES = 2000  # pairs resampled with replacement, as in Experiment 1
+BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists

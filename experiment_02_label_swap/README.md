@@ -81,11 +81,11 @@ On the GPU host, publish a finished SFT checkpoint to Hugging Face as `auditdpo/
 .venv/bin/python publish_sft.py qwen3-1.7b
 ```
 
-Pull outputs back to your machine, run the hardness comparison against Selective DPO, and score:
+Pull outputs back to your machine (no weights), compare the per-pair losses with Selective DPO's scores, and score:
 
 ```bash
 rsync -avz --exclude='*.safetensors' gpu:~/training_bundle/out/ runs/exp2/
-make experiment2:hardness
+make experiment2:agreement_with_selective_dpo
 ```
 
 ## Methods
@@ -123,7 +123,14 @@ training_bundle/
 ```
 
 Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights only, no optimizer states),
-`train_log.jsonl`, `val_metrics.json`, `generations.jsonl`, `manifest.json` and `done.json`.
+`train_log.jsonl`, `val_metrics.json`, `generations.jsonl`, `manifest.json` and `done.json`. A DPO run also writes
+`pair_losses_train.parquet` (each training pair's loss at the step it was used) and `pair_losses_val.parquet`; the
+2-fold check writes `out/<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` (each pair's loss under the
+model trained on the other half). A run stops before `done.json` unless each table has every pair exactly once, and
+every checkpoint keeps the train rows so far, so a resumed run loses none. DPO's policy and reference keep fp32
+weights with bf16 compute: in bf16 an update of 5e-6 (the DPO learning rate) cannot change 96.7% of Qwen3-1.7B-Base's
+weight-matrix entries, and one of 2e-5 cannot change 87.0% [verified: |w| · 2⁻⁸ > update, counted over the pinned
+weights on 2026-11-28]. The SFT checkpoints were trained with bf16 weights, as `sft.py` still does.
 
 ## Results
 
@@ -131,6 +138,7 @@ Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights 
 |---|---|
 | `results/training.json` | TODO: val loss curves, KL across length, seed nondeterminism |
 | `results/benchmarks.csv` | TODO: raw and LC win rates, response lengths, MT-Bench turn 1/2 per model × method × seed |
+| [`results/selective_dpo_agreement.json`](results/selective_dpo_agreement.json) | agreement of our per-pair losses with Selective DPO's four released orders (Spearman's ρ; overlap, Jaccard and Cohen's κ of the hardest halves; a 95% pair-bootstrap interval for the Qwen2.5-7B order), next to Selective DPO's agreement with itself across seeds and base models |
 
 **Findings:** TODO.
 
@@ -142,6 +150,8 @@ Each finished run writes `out/<model>/<method>/seed<k>/` with `model/` (weights 
 - [`config.py`](config.py): the methods and where the training files go
 - [`publish.py`](publish.py): build the training sets and publish them, one config per method
 - [`bundle.py`](bundle.py): pack `training/` and the pointer to the published sets into the tar
+- [`agreement_with_selective_dpo.py`](agreement_with_selective_dpo.py): compare the pulled per-pair losses with
+  Selective DPO's scores
 - [`training/`](training/): everything that runs on the GPU host, packed into the tar as it is
 
 Planned:

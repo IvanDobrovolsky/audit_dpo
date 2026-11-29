@@ -67,6 +67,17 @@ def pair_dataframe(records: list[dict[str, float | int | str]]) -> pd.DataFrame:
     return df[PAIR_COLUMNS].copy()
 
 
+def check_one_row_per_pair(table: pd.DataFrame, prompt_ids: list[str], what: str) -> None:
+    """Stop unless table has exactly one row for each prompt_id, so no run is marked done with pairs lost."""
+    got, expected = table["prompt_id"].astype(str), {str(pid) for pid in prompt_ids}
+    missing, duplicated, extra = len(expected - set(got)), int(got.duplicated().sum()), len(set(got) - expected)
+    if missing or duplicated or extra:
+        raise SystemExit(
+            f"{what}: {len(got)} rows for {len(expected)} pairs ({missing} missing, {duplicated} duplicated, "
+            f"{extra} unknown)"
+        )
+
+
 def _extract_arrays(rows: list[dict[str, float | int | str]]) -> dict[str, np.ndarray]:
     """Convert a list of pair-log dicts into float64 arrays for fast batch metric computation."""
     raw = {
