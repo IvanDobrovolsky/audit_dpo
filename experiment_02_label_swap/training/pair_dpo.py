@@ -338,6 +338,7 @@ def build_dpo_config(
         max_length=config.MAX_LENGTH,
         max_prompt_length=config.MAX_PROMPT_LENGTH,
         truncation_mode=config.TRUNCATION_MODE,
+        dataset_num_proc=config.DATASET_NUM_PROC if bf16 else None,
         precompute_ref_log_probs=precompute_ref,
         precompute_ref_batch_size=precompute_batch_size,
         bf16=bf16,

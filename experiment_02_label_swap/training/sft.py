@@ -126,6 +126,7 @@ def run_sft(
         max_length=config.MAX_LENGTH,
         packing=packing,
         assistant_only_loss=True,
+        dataset_num_proc=config.DATASET_NUM_PROC if bf16 else None,
         bf16=bf16,
         tf32=bf16,
         gradient_checkpointing=bf16,

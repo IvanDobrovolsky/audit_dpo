@@ -51,6 +51,7 @@ SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints (~9.6 GB) and delete 
 DPO_PRECOMPUTE_REF_BATCH_SIZE = 4
 
 DATALOADER_NUM_WORKERS = 4
+DATASET_NUM_PROC = 4  # parallel CPU workers for TRL dataset tokenization/packing (matches 4-vCPU VM)
 RUN_TWO_FOLD_HARDNESS = True
 HARDNESS_METHOD = "full_dpo"
 
