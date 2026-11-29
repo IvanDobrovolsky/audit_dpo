@@ -58,6 +58,8 @@ MODELS = {
         dpo_precompute_ref_batch_size=16,
         dataloader_num_workers=8,
         dataset_num_proc=8,
+        sft_model_repo="auditdpo/qwen3-1.7b-sft",
+        sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
     ),
 }
 
@@ -88,6 +90,15 @@ SFT_TRAIN_SPLIT = "train_sft"
 SFT_EVAL_SPLIT = "test_sft"
 SFT_MAX_SAMPLES: int | None = None  # None trains 1 full epoch (about 24 h for 0.6B on the L4)
 SFT_EVAL_MAX_SAMPLES = 2000
+
+# Benchmark prompts for generate.py, pinned: AlpacaEval 2.0, Arena-Hard-Auto v0.1, and MT-Bench from FastChat's own
+# question file, whose question_id (81-160) is the key FastChat's judge uses.
+ALPACA_EVAL = ("tatsu-lab/alpaca_eval", "2edc6fad8be6b14ea7230aabfd08188da6b8b814")
+ARENA_HARD = ("lmarena-ai/arena-hard-auto-v0.1", "2a69efe86cff85c593cfd4c2b4491c128e52c6f1")
+MT_BENCH_QUESTIONS = (
+    "https://raw.githubusercontent.com/lm-sys/FastChat/587d5cfa1609a43d192cedb8441cac3c17db105d/"
+    "fastchat/llm_judge/data/mt_bench/question.jsonl"
+)
 
 SEEDS = (42,)
 DATASET_POINTER = Path(__file__).resolve().with_name("dataset.json")

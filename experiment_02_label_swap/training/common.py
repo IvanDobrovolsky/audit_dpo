@@ -198,10 +198,18 @@ def load_model(model_name: str, revision: str | None = None, *, fp32_weights: bo
     return model
 
 
+def stop_token_ids(tokenizer: PreTrainedTokenizerBase) -> list[int]:
+    """Return the ids a reply may end with: ChatML's <|im_end|>, which SFT trains, then the tokenizer's eos."""
+    ids = [tokenizer.convert_tokens_to_ids("<|im_end|>"), tokenizer.eos_token_id]
+    return list(dict.fromkeys(i for i in ids if isinstance(i, int) and i >= 0))
+
+
 def save_weights_only(model: PreTrainedModel, tokenizer: PreTrainedTokenizerBase, folder: Path) -> None:
-    """Save model weights (safetensors) and tokenizer without optimizer states."""
+    """Save model weights (safetensors) and tokenizer without optimizer states, stopping at either end token."""
     target = folder / "model"
     target.mkdir(parents=True, exist_ok=True)
+    model.generation_config.eos_token_id = stop_token_ids(tokenizer)
+    model.generation_config.pad_token_id = tokenizer.pad_token_id
     model.save_pretrained(target, safe_serialization=True)
     tokenizer.save_pretrained(target)
 

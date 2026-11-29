@@ -137,11 +137,47 @@ def test_check_one_row_per_pair_stops_on_missing_duplicated_or_unknown_pairs():
             pm.check_one_row_per_pair(pd.DataFrame({"prompt_id": rows}), ids, "bad")
 
 
+def _load_benchmarks(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-1.7b"])
+    monkeypatch.setitem(sys.modules, "config", _load_training_module("config"))
+    return _load_training_module("benchmarks")
+
+
+def test_cut_at_stop_keeps_the_reply_before_the_first_stop_token_and_says_why_it_ended(monkeypatch):
+    bench = _load_benchmarks(monkeypatch)
+    assert bench.cut_at_stop([5, 6, 151645, 151643, 151643], {151645, 151643}) == ([5, 6], "stop")
+    assert bench.cut_at_stop([151643], {151645, 151643}) == ([], "stop")
+    assert bench.cut_at_stop([5, 6, 7], {151645, 151643}) == ([5, 6, 7], "length")
+
+
+def test_benchmark_items_keep_fastchat_ids_both_mt_bench_turns_and_arena_hard_ids(monkeypatch):
+    bench = _load_benchmarks(monkeypatch)
+    lines = [json.dumps({"question_id": 81, "category": "writing", "turns": ["Write.", "Rewrite."]}), ""]
+    assert bench.mt_bench_items(lines) == [
+        {"benchmark": "mt_bench", "prompt_id": "mt_81", "category": "writing", "turns": ["Write.", "Rewrite."]}
+    ]
+    arena = pd.DataFrame(
+        {"question_id": ["q1"], "category": ["arena-hard-v0.1"], "cluster": ["c"], "turns": [[{"content": "Hi"}]]}
+    )
+    assert bench.arena_hard_items(arena)[0] == {
+        "benchmark": "arena_hard",
+        "prompt_id": "q1",
+        "category": "c",
+        "turns": ["Hi"],
+    }
+    assert (
+        bench.alpaca_eval_items([{"dataset": "helpful_base", "instruction": "Ask."}])[0]["prompt_id"] == "alpaca_0000"
+    )
+
+
 def test_training_config_pins_valid_40_char_shas(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["sft.py", "qwen3-0.6b"])
     tcfg = _load_training_module("config")
     assert len(tcfg.BASE_MODEL_REVISION) == 40
     assert len(tcfg.SFT_DATASET_REVISION) == 40
+    assert len(tcfg.ALPACA_EVAL[1]) == len(tcfg.ARENA_HARD[1]) == 40
+    assert len(tcfg.MT_BENCH_QUESTIONS.split("/FastChat/")[1].split("/")[0]) == 40
+    assert len(tcfg.MODELS["qwen3-1.7b"].sft_model_revision) == 40
     assert tcfg.SEEDS == (42,)
     assert tcfg.ENABLE_THINKING is False
 
@@ -204,6 +240,8 @@ def test_training_files_include_all_expected_bundle_scripts():
         "smoke_test.py",
         "run_all.py",
         "publish_sft.py",
+        "benchmarks.py",
+        "generate.py",
         "run_and_stop_gcp.sh",
         "run_and_stop_vast.sh",
     }

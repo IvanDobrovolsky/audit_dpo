@@ -19,6 +19,10 @@ Everything the GPU host needs, unpacked from `training_bundle.tar`. It needs no 
   `model/`; each checkpoint keeps the train rows so far, and a run stops unless every pair has exactly one row.
 - `two_fold_hardness.py`: Selective DPO's 2-fold held-out DPO scoring on the SFT checkpoint
   (`pair_losses_heldout.parquet`).
+- `benchmarks.py`: loads AlpacaEval 2.0 (805), Arena-Hard-Auto v0.1 (500) and MT-Bench (80, two turns, from FastChat's
+  question file) at pinned revisions, and cuts each reply at its stop token.
+- `generate.py`: greedy replies for the SFT model and every DPO arm, stopping at `<|im_end|>` or `<|endoftext|>`,
+  with no prompt cut; records each reply's tokens, why it ended (stop or the 1,024-token cap) and its prompt length.
 - `smoke_test.py`: fast 16-pair end-to-end verification (CPU or GPU), including a resume from a checkpoint.
 - `config.py`: pinned UltraChat-200k SFT dataset, seed (`42`), sequence lengths, hyperparameters, and one `ModelConfig`
   per model (`qwen3-0.6b` for the L4, `qwen3-1.7b` for an 80 GB GPU); every script takes the model as its argument,
