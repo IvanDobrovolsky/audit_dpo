@@ -10,6 +10,7 @@ import config
 import numpy as np
 import torch
 from datasets import load_dataset
+from huggingface_hub import hf_hub_download
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,8 @@ GEN_MAX_NEW_TOKENS = 1024
 def load_benchmark_prompts() -> list[dict[str, object]]:
     """Load AlpacaEval 2.0 (805), Arena-Hard-Auto (500), and MT-Bench (80 x 2 turns) into a uniform list."""
     items: list[dict[str, object]] = []
-    alpaca = load_dataset("tatsu-lab/alpaca_eval", "alpaca_eval", split="eval")
+    alpaca_path = hf_hub_download("tatsu-lab/alpaca_eval", "alpaca_eval.json", repo_type="dataset")
+    alpaca = json.loads(Path(alpaca_path).read_text(encoding="utf-8"))
     for i, row in enumerate(alpaca):
         items.append(
             {
@@ -70,6 +72,15 @@ def _render_chats(tokenizer: PreTrainedTokenizerBase, conversations: list[list[d
     return rendered
 
 
+def _eos_token_ids(tokenizer: PreTrainedTokenizerBase) -> list[int]:
+    """Return all stop token ids (tokenizer eos_token_id plus ChatML <|im_end|> when present)."""
+    ids: list[int] = []
+    for candidate in (tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids("<|im_end|>")):
+        if isinstance(candidate, int) and candidate >= 0 and candidate not in ids:
+            ids.append(candidate)
+    return ids
+
+
 @torch.inference_mode()
 def generate_batch(
     model: PreTrainedModel,
@@ -81,20 +92,21 @@ def generate_batch(
     enc = tokenizer(prompts, return_tensors="pt", padding=True, truncation=True, max_length=config.MAX_LENGTH)
     enc = {k: v.to(model.device) for k, v in enc.items()}
     prompt_len = enc["input_ids"].shape[1]
+    eos_ids = _eos_token_ids(tokenizer)
+    pad_id = int(tokenizer.pad_token_id or tokenizer.eos_token_id or 0)
     out = model.generate(
         **enc,
         max_new_tokens=GEN_MAX_NEW_TOKENS,
         do_sample=False,
-        pad_token_id=int(tokenizer.pad_token_id or tokenizer.eos_token_id or 0),
-        eos_token_id=tokenizer.eos_token_id,
+        pad_token_id=pad_id,
+        eos_token_id=eos_ids or tokenizer.eos_token_id,
     )
     gen_ids = out[:, prompt_len:]
-    eos_id = tokenizer.eos_token_id
-    pad_id = tokenizer.pad_token_id
+    stop_set = set(eos_ids) | {pad_id}
     texts = tokenizer.batch_decode(gen_ids, skip_special_tokens=True)
     tok_counts: list[int] = []
     for seq in gen_ids.detach().cpu().tolist():
-        valid = [t for t in seq if t not in (eos_id, pad_id)]
+        valid = [t for t in seq if t not in stop_set]
         tok_counts.append(len(valid))
     return texts, tok_counts
 
