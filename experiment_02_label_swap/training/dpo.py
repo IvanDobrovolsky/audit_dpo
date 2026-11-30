@@ -82,11 +82,21 @@ def _publish_and_finish_wandb(
 ) -> None:
     """Upload the finished arm to Hugging Face (if enabled), log its ref to W&B, and close the W&B run."""
     if publish:
-        published = publish_dpo.maybe_publish_arm(method, seed, folder, out_dir=out_dir)
-        if published is not None:
-            manifest["checkpoint_hf_repo"], manifest["checkpoint_hf_revision"] = published
-            common.write_json(folder / "manifest.json", common.runtime_metadata(seed, manifest))
-            pair_dpo.log_wandb_checkpoint_ref(method, seed, *published)
+        try:
+            published = publish_dpo.maybe_publish_arm(method, seed, folder, out_dir=out_dir)
+            if published is not None:
+                manifest["checkpoint_hf_repo"], manifest["checkpoint_hf_revision"] = published
+                common.write_json(folder / "manifest.json", common.runtime_metadata(seed, manifest))
+                pair_dpo.log_wandb_checkpoint_ref(method, seed, *published)
+        except Exception as error:  # one failed upload must not stop the other arms
+            logger.warning(
+                "%s seed%s: Hugging Face upload or W&B reference failed (python publish_dpo.py %s uploads it): %s: %s",
+                method,
+                seed,
+                config.MODEL_SLUG,
+                type(error).__name__,
+                error,
+            )
     common.finish_wandb()
 
 

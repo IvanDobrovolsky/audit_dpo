@@ -11,6 +11,7 @@ N_PAIRS = 60679  # UF-binarized pairs with a unique prompt_id that Selective DPO
 
 HF_ORG = "auditdpo"  # the team's Hugging Face organization, which holds the published data
 HF_TOKEN_FILE = "/etc/secrets/hf"  # a write token for HF_ORG, read only when publishing
+OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the benchmark judges; no environment variable
 
 
 class Pin(BaseModel):

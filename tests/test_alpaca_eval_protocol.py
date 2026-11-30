@@ -131,7 +131,6 @@ LEADERBOARD = {
     "discrete_win_rate": 3.544776119402985,
 }
 LEADERBOARD_LC = 2.588498849185137
-OUR_LC = 2.646385260068008  # the same fit with folds() fixing GroupKFold's tie order (alpaca_eval_protocol.py)
 
 
 def test_our_rules_reproduce_each_published_preference():
@@ -171,17 +170,24 @@ def test_our_lc_win_rate_matches_the_leaderboard():
             "reply_chars": judged.output_2.str.len(),
         }
     )
-    lc, _ = alpaca_eval_protocol.lc_win_rate(rows, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
-    assert lc == pytest.approx(OUR_LC, abs=1e-8)
-    assert abs(lc - LEADERBOARD_LC) < 0.1  # the leaderboard's own fold order moves the LC this little
+    gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
+    lc, _, c = alpaca_eval_protocol.lc_win_rate(rows, gamed)
+    assert lc == pytest.approx(LEADERBOARD_LC, abs=1e-8) and c == 1e4
+    assert alpaca_eval_protocol.lc_win_rate(rows, gamed, c)[0] == lc  # the fixed-C fit is the CV fit's last refit
 
 
-def test_the_folds_are_group_k_fold_s_with_ties_in_a_fixed_order():
-    splits = alpaca_eval_protocol.folds(12)
-    assert [sorted(test[test < 12].tolist()) for _, test in splits] == [[1, 6, 11], [0, 5, 10], [4, 9], [3, 8], [2, 7]]
-    for train, test in splits:
-        assert set(test) == {i + 12 for i in test if i < 12} | {i for i in test if i < 12}  # each row with its copy
-        assert sorted([*train, *test]) == list(range(24))
+def test_a_fit_at_the_chosen_c_gives_the_cross_validated_lc():
+    mine, gamed = rows(np.linspace(1.05, 1.95, 40)), fake_gamed()
+    lc, se, c = alpaca_eval_protocol.lc_win_rate(mine, gamed)
+    assert alpaca_eval_protocol.lc_win_rate(mine, gamed, c) == (lc, se, c)
+    assert alpaca_eval_protocol.lc_win_rate(mine, gamed, 1e-4)[0] == pytest.approx(50)  # every weight shrunk to 0
+
+
+def test_the_difficulty_is_looked_up_by_instruction_whatever_the_gamed_rows_order():
+    gamed = fake_gamed()
+    shuffled = gamed.sample(frac=1, random_state=0).reset_index(drop=True)
+    mine = rows([1.5] * 40).iloc[[3, 3, 0]]
+    assert alpaca_eval_protocol.ours(mine, shuffled).instruction_difficulty.tolist() == [3 / 40 - 0.5] * 2 + [-0.5]
 
 
 def test_an_identical_reply_is_a_tie_with_no_judge_call():

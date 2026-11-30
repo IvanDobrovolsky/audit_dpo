@@ -2,9 +2,12 @@
 
 import logging
 import math
+import platform
+import sys
 
 import numpy as np
 import pandas as pd
+import sklearn
 from pydantic import JsonValue
 
 import audit_dpo.config
@@ -21,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 Generations = dict[str, list[benchmark_jobs.Generation]]
 Last = dict[tuple[str, str, int, str], dict[str, JsonValue]]  # each call's last logged attempt, by its key
+UNANSWERED = ["to_send", "error"]  # the calls with no reply yet
 
 
 def state(job: benchmark_jobs.Job, judge: str, last: Last) -> tuple[str, dict[str, JsonValue] | None]:
@@ -29,6 +33,17 @@ def state(job: benchmark_jobs.Job, judge: str, last: Last) -> tuple[str, dict[st
         return "unjudged", None
     line = last.get(judge_benchmarks.key(job, judge))
     return ("to_send", None) if line is None else (str(line["status"]), line)
+
+
+def reply_columns(item: benchmark_jobs.Generation, turn: int) -> dict[str, JsonValue]:
+    """Return one reply's length, its special tokens that decoding removed, whether it is empty, and how it ended."""
+    return {
+        "reply_chars": len(item.responses[turn - 1]),
+        "reply_tokens": item.response_tokens[turn - 1] if item.response_tokens else None,
+        "reply_special_tokens": item.special_tokens[turn - 1] if item.special_tokens else None,
+        "reply_empty": not item.responses[turn - 1].strip(),
+        "reply_finish": item.finish_reasons[turn - 1],
+    }
 
 
 def alpaca_eval_rows(generations: Generations, judge: str, last: Last) -> pd.DataFrame:
@@ -51,9 +66,7 @@ def alpaca_eval_rows(generations: Generations, judge: str, last: Last) -> pd.Dat
                 "switched": switched,
                 "preference": preference,
                 "reference_chars": len(ref.output),
-                "reply_chars": len(item.responses[0]),
-                "reply_tokens": item.response_tokens[0] if item.response_tokens else None,
-                "reply_finish": item.finish_reasons[0],
+                **reply_columns(item, 1),
                 "judge_model": line["model"] if line else None,
             }
         )
@@ -77,9 +90,7 @@ def mt_bench_rows(generations: Generations, judge: str, last: Last) -> pd.DataFr
                 "status": "unrated" if status == "ok" and rating == -1 else status,
                 "rating": rating,
                 "judge_finish": line["finish_reason"] if line else None,
-                "reply_chars": len(item.responses[job.turn - 1]),
-                "reply_tokens": item.response_tokens[job.turn - 1] if item.response_tokens else None,
-                "reply_finish": item.finish_reasons[job.turn - 1],
+                **reply_columns(item, job.turn),
                 "judge_model": line["model"] if line else None,
             }
         )
@@ -92,10 +103,17 @@ def alpaca_eval_scores(rows: pd.DataFrame, gamed: pd.DataFrame) -> dict[str, flo
     scores = {f"ae_{k}": np.nan for k in names}
     if (rows.status == "ok").any():
         rates = alpaca_eval_protocol.win_rates(rows.preference)
-        lc = alpaca_eval_protocol.lc_win_rate(rows, gamed)
+        lc = alpaca_eval_protocol.lc_win_rate(rows, gamed)[:2]
         scores = {f"ae_{k}": v for k, v in zip(names, [*(rates[k] for k in names[:4]), *lc], strict=True)}
     gaps = {"ae_n_missing": int(rows.preference.isna().sum()), "ae_n_rejected": int((rows.status == "rejected").sum())}
     return scores | gaps
+
+
+def mt_bench_scores(rows: pd.DataFrame) -> dict[str, float | int]:
+    """Return MT-Bench's turn and overall means, and the turns rated, unrated (no rating), rejected and unanswered."""
+    counts = {f"mt_n_{status}": int((rows.status == status).sum()) for status in ("unrated", "rejected")}
+    unanswered = int(rows.status.isin(UNANSWERED).sum())
+    return {f"mt_{k}": v for k, v in mt_bench_protocol.scores(rows).items()} | counts | {"mt_n_unanswered": unanswered}
 
 
 def lengths(rows: pd.DataFrame, prefix: str) -> dict[str, float]:
@@ -110,6 +128,24 @@ def lengths(rows: pd.DataFrame, prefix: str) -> dict[str, float]:
     }
 
 
+def reply_shares(rows: pd.DataFrame, prefix: str) -> dict[str, float]:
+    """Return the share of replies with special tokens removed in decoding (NaN if not recorded), and of empty ones."""
+    special = rows.reply_special_tokens.astype(float)
+    return {
+        f"{prefix}_share_special_tokens": (special > 0).astype(float).where(special.notna()).mean(),
+        f"{prefix}_share_empty": rows.reply_empty.mean(),
+    }
+
+
+def environment() -> dict[str, str]:
+    """Return what the LC's folds depend on: GroupKFold breaks ties by numpy's argsort, which can vary by platform."""
+    return {
+        "numpy": np.__version__,
+        "scikit_learn": sklearn.__version__,
+        "platform": f"{sys.platform}-{platform.machine()}",
+    }
+
+
 def run_columns(run: str, judge: str) -> dict[str, str | int]:
     """Return a run's model, arm and seed, and the judge, as the tables and the results carry them."""
     model, arm, seed = run.split("/")
@@ -119,12 +155,13 @@ def run_columns(run: str, judge: str) -> dict[str, str | int]:
 def summary(
     head: dict[str, str | int], alpaca: pd.DataFrame, mt: pd.DataFrame, gamed: pd.DataFrame, cost: float
 ) -> dict[str, JsonValue]:
-    """Return one results row: the run and judge, both benchmarks' scores and lengths, the cost and completeness."""
-    mt_scores = {f"mt_{k}": v for k, v in mt_bench_protocol.scores(mt).items()}
-    mt_scores["mt_n_rejected"] = int((mt.status == "rejected").sum())
-    complete = not pd.concat([alpaca.status, mt.status]).isin(["to_send", "error"]).any()  # every call answered
-    body = alpaca_eval_scores(alpaca, gamed) | mt_scores | lengths(alpaca, "ae") | lengths(mt, "mt")
-    return head | body | {"cost_usd": cost, "complete": complete}  # the cost of every attempt, retries included
+    """Return one results row: the run and judge, both benchmarks' scores and replies, cost, completeness, versions."""
+    scores = alpaca_eval_scores(alpaca, gamed) | mt_bench_scores(mt)
+    replies = lengths(alpaca, "ae") | lengths(mt[mt.turn == 1], "mt_turn_1") | lengths(mt[mt.turn == 2], "mt_turn_2")
+    replies |= reply_shares(alpaca, "ae") | reply_shares(mt, "mt")
+    complete = not pd.concat([alpaca.status, mt.status]).isin(UNANSWERED).any()  # every call answered
+    run = {"cost_usd": cost, "complete": complete}  # the cost of every attempt, retries included
+    return head | scores | replies | run | environment()
 
 
 def score_all(pulled: dict[str, Generations], gamed: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:

@@ -65,7 +65,6 @@ def test_the_scores_are_turn_means_without_the_unrated():
         "turn_2": 7.0,
         "average": 7.0,
         "n_rated": 4,
-        "n_unrated": 1,
     }
 
 
@@ -138,5 +137,5 @@ def test_our_ratings_and_scores_are_fastchat_s():
     gpt4 = judged.assign(rating=ours)[judged.model == "gpt-4"]
     # gpt-4's MT-Bench scores, computed the same way from the pinned judgments' own score column
     assert mt_bench_protocol.scores(gpt4) == pytest.approx(
-        {"turn_1": 8.95625, "turn_2": 9.025, "average": 8.990625, "n_rated": 160, "n_unrated": 0}
+        {"turn_1": 8.95625, "turn_2": 9.025, "average": 8.990625, "n_rated": 160}
     )

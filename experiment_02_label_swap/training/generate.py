@@ -3,13 +3,17 @@
 import gc
 import json
 import logging
+import sys
 import time
+from pathlib import Path
 
 import benchmarks
 import common
 import config
 import numpy as np
+import publish_dpo
 import torch
+from huggingface_hub import snapshot_download
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 logger = logging.getLogger(__name__)
@@ -52,13 +56,20 @@ def generate_batch(
         pad_token_id=int(tokenizer.pad_token_id),
         eos_token_id=stop_ids,
     )
+    return decode_replies(tokenizer, out[:, enc["input_ids"].shape[1] :].tolist(), prompt_tokens, stop_ids)
+
+
+def decode_replies(
+    tokenizer: PreTrainedTokenizerBase, sequences: list[list[int]], prompt_tokens: list[int], stop_ids: list[int]
+) -> list[dict[str, object]]:
+    """Cut each generated sequence at its first stop token and decode it, stripped as FastChat and AlpacaEval do."""
     special = set(tokenizer.all_special_ids)
     replies: list[dict[str, object]] = []
-    for seq, n_prompt in zip(out[:, enc["input_ids"].shape[1] :].tolist(), prompt_tokens, strict=True):
+    for seq, n_prompt in zip(sequences, prompt_tokens, strict=True):
         kept, finish = benchmarks.cut_at_stop(seq, set(stop_ids))
         replies.append(
             {
-                "text": tokenizer.decode(kept, skip_special_tokens=True),
+                "text": tokenizer.decode(kept, skip_special_tokens=True).strip(),
                 "tokens": len(kept),
                 "finish": finish,
                 "prompt_tokens": int(n_prompt),
@@ -147,38 +158,49 @@ def summarize_generations(rows: list[dict[str, object]]) -> dict[str, object]:
     return summary
 
 
-def _model_source(arm: str, seed: int) -> tuple[str, str | None] | None:
-    """Return the checkpoint to generate from: the local run, or for SFT the pinned published model."""
+def _model_source(arm: str, seed: int) -> tuple[str, str | None]:
+    """Return the checkpoint to generate from: the local run, else the pinned published model; stop otherwise."""
     local = common.run_dir(arm, seed) / "model"
     if local.is_dir():
         return str(local), None
     if arm == "sft" and config.SFT_MODEL_REPO:
         return config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION or None
-    return None
+    if arm in config.DPO_MODEL_REVISIONS:
+        return publish_dpo.repo_id_for_arm(arm, seed), config.DPO_MODEL_REVISIONS[arm]
+    raise SystemExit(f"generate: no trained model for {arm} seed{seed} at {local}, and none pinned in config.py")
+
+
+def _weights(name: str, revision: str | None) -> str:
+    """Return a local folder holding the checkpoint, downloading a pinned published one (some arms are private)."""
+    if revision is None:
+        return name
+    token_file = Path(config.HF_TOKEN_FILE)
+    token = token_file.read_text(encoding="utf-8").strip() if token_file.exists() else None
+    return snapshot_download(name, revision=revision, token=token)
 
 
 def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     """Generate benchmark replies for one finished checkpoint and write generations.jsonl and gen_summary.json."""
     folder = common.run_dir(arm, seed)
     marker = folder / "generations_done.json"
-    source = _model_source(arm, seed)
     if marker.exists():
         return
-    if source is None:
-        logger.info("generate %s seed%s: no trained model yet; skipping", arm, seed)
-        return
+    name, revision = _model_source(arm, seed)
     t0 = time.monotonic()
     common.set_deterministic(seed)
-    name, revision = source
-    tokenizer = common.load_tokenizer(name, revision)
+    weights = _weights(name, revision)
+    tokenizer = common.load_tokenizer(weights)
     tokenizer.padding_side = "left"
-    model = common.load_model(name, revision)
+    # DPO's weights are fp32 and its updates mostly smaller than bf16's rounding step: generate with the numerics
+    # validation used (fp32 weights, bf16 autocast), not with weights rounded to bf16.
+    model = common.load_model(weights, fp32_weights=True)
     model.config.use_cache = True
     model.eval()
     if torch.cuda.is_available():
         model = model.to("cuda")
     logger.info("generate %s seed%s: generating %s benchmark prompts", arm, seed, len(items))
-    rows = generate_for_items(model, tokenizer, items)
+    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=common.use_bf16()):
+        rows = generate_for_items(model, tokenizer, items)
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "generations.jsonl").open("w", encoding="utf-8") as handle:
         for row in rows:
@@ -196,13 +218,16 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
 
 
 def main() -> None:
-    """Generate benchmark responses for SFT and every trained DPO arm."""
+    """Generate benchmark replies for the arms named after the model (generate.py qwen3-1.7b sft full_dpo), or all."""
     pointer = common.load_dataset_pointer()
     arms = ["sft", *list(pointer["methods"])]
+    named = [arg for arg in sys.argv[1:] if arg not in config.MODELS]
+    if unknown := sorted(set(named) - set(arms)):
+        raise SystemExit(f"generate: unknown arms {unknown}; choose from {arms}")
     items = benchmarks.load_benchmark_prompts()
     logger.info("loaded %s benchmark prompts across AlpacaEval, Arena-Hard, and MT-Bench", len(items))
     for seed in config.SEEDS:
-        for arm in arms:
+        for arm in named or arms:
             run_for_arm(arm, seed, items)
 
 

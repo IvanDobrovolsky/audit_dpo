@@ -24,6 +24,7 @@ class Generation(BaseModel):
     responses: list[str]
     finish_reasons: list[str]
     response_tokens: list[int] = []  # the reply's tokens; a stand-in has none
+    special_tokens: list[int] = []  # the reply's special tokens, which decoding removed; a stand-in has none
 
 
 class Job(BaseModel):

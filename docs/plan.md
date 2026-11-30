@@ -108,7 +108,8 @@ Rules:
 
   Any other reply stops the run with one line and is not logged: HTTP 401, 402, any other 403 (a key or budget
   limit) or 404, any other status, a 200 with a field of the wrong type, or a served model or provider that is not
-  the pinned one. Out of credit: top up and rerun.
+  the pinned one. Out of credit: top up and rerun. Since 2026-11-29, after the panel run, the shared code also counts
+  OpenRouter's `content_policy_violation` or `refusal` 403 as `rejected`.
 - **Published:** every answer is one public table on Hugging Face (`auditdpo/panel`, `panel.parquet`, pinned in
   `INPUTS`; `publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
   `audit.parquet` once the labels are in). The authors do not open it while labelling. `labelling/audit_draw.csv` is
@@ -264,8 +265,40 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   subclass), plus a 2-fold held-out DPO hardness check on `Qwen3-0.6B-SFT` to compare per-pair losses with Selective
   DPO's released learning order. Scaling to `Qwen3-1.7B` and 3 seeds remains a one-line config change for the workshop.
 - **Compute:** on-demand GCP `g2-standard-4` (1× NVIDIA L4 24 GB, ~$0.71/hr; ~5–8 GPU hours for the downscoped 1-seed
-  sweep, auto-stopped on completion); never on a laptop.
-- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80).
+  sweep, auto-stopped on completion); never on a laptop. Since 2026-11-29: Vast.ai H100 instances, one for
+  `Qwen3-1.7B` (SFT, the six arms and the 2-fold check, seed 42) and one for the `Qwen3-0.6B` arms.
+- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80). Arena-Hard-Auto's answers
+  are generated, but its judging is postponed (deviation, 2026-11-29).
+- **Benchmark judging (fixed 2026-11-29, before any benchmark result):**
+  - Judges: GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) and Grok 4.20 (`x-ai/grok-4.20`, xAI's
+    zero-data-retention endpoint, reasoning off), through OpenRouter with one pinned endpoint each and no fallbacks.
+    Both judge all 14 runs (two sizes × SFT and the six arms, seed 42). GPT-4o gives the main numbers. Grok 4.20 is
+    neither OpenAI (GPT-4 wrote the UF labels that Audit DPO flips) nor a panel model (the panel chose the flips).
+    Judging the SFT models is beyond the PAP: it checks that each arm improves on its starting point, and it enters
+    no Q2 or Q3 comparison.
+  - Protocols: AlpacaEval 2.0's `weighted_alpaca_eval_gpt4_turbo` at `cd543a1` (its prompt, answer-order rule and
+    one-token preference against the `gpt4_1106_preview` answers; raw and `length_controlled_v1` win rate with its
+    own cross-validation folds). MT-Bench's FastChat single-answer grading at `587d5cf` (its prompts, GPT-4's
+    reference answers for math, reasoning and coding, temperature 0, at most 2,048 tokens, `[[rating]]`; unrated
+    turns are dropped).
+  - Deviations, reported with the results: GPT-4o and Grok 4.20 replace GPT-4 Turbo (AlpacaEval) and GPT-4
+    (MT-Bench), so the scores compare our runs with each other, not with the leaderboards; the LC fit still
+    regularises toward AlpacaEval's GPT-4 Turbo-judged length baselines (`df_gamed.csv`); both judges get GPT-4's
+    MT-Bench reference answers; every answer is generated greedily and stripped (FastChat samples writing and
+    roleplay at 0.7 and STEM and humanities at 0.1; Selective DPO samples AlpacaEval at 0.7 for Qwen-2.5).
+  - Calls: the statuses of Step 1, with a content-filter refusal `rejected`. A call that stops the run is not logged.
+    Every other attempt is logged in `runs/exp2/eval/<judge>/<run>.jsonl`. A rerun sends only the calls not done, and
+    a call's identity is what the judge sees: model, messages, token limit, sampling and options.
+  - One machine (Ivan's) judges and scores every run, so the LC's fold order, which follows numpy's sort ties, is the
+    same for all of them; `results/benchmarks.csv` records numpy, scikit-learn and the platform.
+    `publish_benchmarks.py` publishes the generations and the judge logs to `auditdpo/benchmarks`.
+  - Arm differences (`compare_benchmark_arms.py`), per size and judge: Q2 is Audit DPO against DPO and against
+    Selective DPO, Q3 is Len-50 and Easy-Len-50 against Selective DPO. Each reports the raw and LC win-rate
+    difference and the MT-Bench score difference with 90% and 95% paired-bootstrap intervals over prompts (2,000
+    resamples, seed 20261129; each LC refit keeps the arm's full-data regularisation). The decision rule is still
+    open question 1.
+  - Key: `/etc/secrets/open-router`, shared with the panel. Its credit limit is the cap; `estimate_judging_cost.py`
+    estimates the run.
 - **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
   MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two
   sizes.
@@ -346,8 +379,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 4. **Audit DPO training data:** settled. All pairs, with the labels of the `flip` pairs in `pairs.parquet` swapped (the
    code's reading of PAP §3.3).
 5. **Author audit:** the three label files are in. Still open: ask the course staff whether it needs IRB review.
-6. **Benchmark judge** for AlpacaEval, Arena-Hard and MT-Bench, and its API cost, which is not in the PAP budget.
-   Ideally it is not one of the panel's models.
+6. **Benchmark judge:** settled. GPT-4o and Grok 4.20, neither a panel model (Step 6).
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
 9. **Score ties on the flip list:** settled. The H50 ties the panel reverses are flipped, as the PAP's rule has no

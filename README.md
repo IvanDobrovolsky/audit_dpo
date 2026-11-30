@@ -72,7 +72,7 @@ To recreate full experiments from scratch including API calls, GPU compute and t
 | Step | Runs on | Secret | Time | Cost |
 |---|---|---|---|---|
 | Experiment 1: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
-| Experiment 2: benchmark judges (AlpacaEval 2.0, MT-Bench) | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router-eval` | TBD | `make experiment2:estimate_judging_cost` |
+| Experiment 2: benchmark judges (AlpacaEval 2.0, MT-Bench) | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | TBD | `make experiment2:estimate_judging_cost` |
 | Experiment 2: SFT + 6 DPO arms + 2-fold hardness | GCP `g2-standard-4` (1× NVIDIA L4 24 GB) | W&B API key (`wandb login` / `~/.netrc` or `WANDB_API_KEY`) for live tracking | ~5–7 h | ~$3.50–$5.00 |
 | Experiment 2: quickstart smoke test (`smoke_test.py`) | CPU or 1× GPU (16 pairs) | none | ~2 min | <$0.05 |
 | Publishing datasets and SFT checkpoint | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | ~2 min | none |

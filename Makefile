@@ -63,6 +63,13 @@ experiment2\:judge_benchmarks: data
 experiment2\:score_benchmarks: data
 	$(PY) -m experiment_02_label_swap.score_benchmarks
 
+experiment2\:compare_benchmark_arms: data
+	$(PY) -m experiment_02_label_swap.compare_benchmark_arms
+
+# Publishes to Hugging Face (needs the team lead's go-ahead): the pulled replies, the judge logs and the scored tables.
+experiment2\:publish_benchmarks: data
+	$(PY) -m experiment_02_label_swap.publish_benchmarks
+
 experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
 

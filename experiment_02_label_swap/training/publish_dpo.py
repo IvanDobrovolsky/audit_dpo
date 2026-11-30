@@ -23,22 +23,29 @@ GEN_PATTERNS = ["generations.jsonl", "gen_summary.json", "generations_done.json"
 HARDNESS_PATTERNS = ["pair_losses_heldout.parquet", "manifest.json", "done.json"]
 
 
-def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
-    """Return the Hugging Face model repo id for one model and DPO arm, e.g. auditdpo/qwen3-0.6b-audit-dpo."""
+def repo_id_for_arm(method: str, seed: int, model_slug: str | None = None) -> str:
+    """Return the Hugging Face repo id for one model, DPO arm and seed, e.g. auditdpo/qwen3-0.6b-full_dpo-seed42."""
     slug = config.MODEL_SLUG if model_slug is None else model_slug
-    return f"{config.HF_ORG}/{slug}-{method.replace('_', '-')}"
+    return f"{config.HF_ORG}/{slug}-{method}-seed{seed}"
+
+
+def hub_base_model(sft_source: str) -> str:
+    """Return the card's base_model: the SFT source if it is a Hub id, else the published SFT or the base model."""
+    if Path(sft_source).is_absolute() or Path(sft_source).is_dir():
+        return config.SFT_MODEL_REPO or config.BASE_MODEL
+    return sft_source
 
 
 def arm_model_card(manifest: dict[str, object], val_metrics: dict[str, object], repo_id: str) -> str:
     """Return a Hugging Face model card with dataset pins, DPO hyperparameters, and headline validation metrics."""
-    base = manifest.get("sft_source", config.BASE_MODEL)
+    base = str(manifest.get("sft_source", config.BASE_MODEL))
     sft_rev = manifest.get("sft_revision") or "local"
     ds_repo = manifest.get("dataset_repo", "auditdpo/dpo-training-sets")
     ds_rev = manifest.get("dataset_revision", "")
     method = manifest.get("method", "")
     return f"""---
 license: apache-2.0
-base_model: {base}
+base_model: {hub_base_model(base)}
 datasets:
 - {ds_repo}
 tags:
@@ -129,15 +136,15 @@ def publish_arm(method: str, seed: int, folder: Path, *, out_dir: Path | None = 
     """Upload one finished DPO arm's weights and run logs (idempotent across post-generation reruns)."""
     if not common.is_done(folder) or not (folder / "model").is_dir():
         sys.exit(f"publish_dpo: no finished DPO run at {folder}")
-    repo_id = repo_id_for_arm(method)
+    repo_id = repo_id_for_arm(method, seed)
     prev = _read_json_if_exists(folder / "published.json")
-    weights_done = bool(prev.get("weights_uploaded"))
+    weights_done = bool(prev.get("weights_uploaded")) and prev.get("repo") == repo_id  # a renamed repo starts over
     has_gens = (folder / "generations_done.json").exists()
     if weights_done and (not has_gens or bool(prev.get("generations_uploaded"))):
         logger.info("publish_dpo: %s already uploaded at %s@%s; skipping", method, prev["repo"], prev["revision"])
         return str(prev["repo"]), str(prev["revision"])
     hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())
-    hub.create_repo(repo_id, repo_type="model", private=False, exist_ok=True)
+    hub.create_repo(repo_id, repo_type="model", private=method in config.PRIVATE_METHODS, exist_ok=True)
     revision = _upload_arm_files(hub, folder, repo_id, method, weights_done=weights_done, has_gens=has_gens)
     record: dict[str, object] = {
         "method": method,
@@ -194,9 +201,7 @@ def publish_sft_extras(seed: int, out_dir: Path | None = None) -> None:
             repo_type="model",
             commit_message="Upload 2-fold held-out hardness outputs",
         )
-        _update_checkpoint_index(
-            base, f"hardness_2fold/seed{seed}", {"repo": sft_repo, "revision": str(commit.oid)}
-        )
+        _update_checkpoint_index(base, f"hardness_2fold/seed{seed}", {"repo": sft_repo, "revision": str(commit.oid)})
     index_path = base / config.MODEL_SLUG / "checkpoints.json"
     if index_path.is_file():
         hub.upload_file(

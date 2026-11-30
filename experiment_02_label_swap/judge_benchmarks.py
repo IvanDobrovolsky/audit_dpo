@@ -12,13 +12,15 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
+import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import call_log, openrouter, sampling
 from experiment_02_label_swap import alpaca_eval_protocol, benchmark_jobs, config, mt_bench_protocol
 
 logger = logging.getLogger(__name__)
 
-# One call: a benchmark item's turn and the exact request, so a new reply or new judge settings are judged again.
+# One call: a benchmark item's turn and what reaches the judge: a new reply or new judge settings are judged again,
+# a new price cap or route is not.
 KEYS = ["benchmark", "prompt_id", "turn", "request"]
 FIELDS = [*KEYS, *openrouter.ScoredAttempt.model_fields]
 REFUSED = ("HTTP 400", "HTTP 413", "HTTP 422")  # refused: the settings did not hold, unless a content filter said so
@@ -26,9 +28,25 @@ UNUSABLE = "unusable: "  # how an unusable reply's error starts, so a second one
 
 
 def key(job: benchmark_jobs.Job, judge: str) -> tuple[str, str, int, str]:
-    """Return a call's key: its benchmark, prompt id, turn and a fingerprint of the exact request body."""
-    body = openrouter.request_body(config.BENCHMARK_JUDGES[job.benchmark][judge], job.messages)
-    return job.benchmark, job.prompt_id, job.turn, sampling.hash_hex("judge request", json.dumps(body, sort_keys=True))
+    """Return a call's key: its benchmark, prompt id, turn and a fingerprint of the request fields the judge reads."""
+    pin = config.BENCHMARK_JUDGES[job.benchmark][judge]
+    asked = {"model": pin.model, "messages": job.messages, "max_tokens": pin.max_tokens, **pin.sampling, **pin.options}
+    return job.benchmark, job.prompt_id, job.turn, sampling.hash_hex("judge request", json.dumps(asked, sort_keys=True))
+
+
+def configuration(args: list[str]) -> str:
+    """Return the configuration the command line names, smoke or all; stop with the usage otherwise."""
+    if args not in (["smoke"], ["all"]):
+        raise SystemExit("usage: python -m experiment_02_label_swap.judge_benchmarks smoke|all (both are paid)")
+    return args[0]
+
+
+def warn_missing() -> None:
+    """Log at WARNING each expected run, a trained model's arm and seed, whose replies are not pulled."""
+    for model, arm, seed in itertools.product(config.TRAINED_MODELS, config.ARMS, config.SEEDS):
+        path = benchmark_jobs.generations_path(model, arm, seed)
+        if not path.exists():
+            logger.warning("not pulled, so not judged: %s", path)
 
 
 def runs(name: str) -> dict[str, list[benchmark_jobs.Job]]:
@@ -36,9 +54,10 @@ def runs(name: str) -> dict[str, list[benchmark_jobs.Job]]:
     if name == "smoke":
         stand_in = benchmark_jobs.jobs(benchmark_jobs.stand_in("The answer is 4. Paris is the capital of France."))
         return {"smoke": [job for job in stand_in if job.prompt_id in config.SMOKE]}
-    pulled = benchmark_jobs.pulled_runs() if name == "all" else {}
+    warn_missing()
+    pulled = benchmark_jobs.pulled_runs()
     if not pulled:
-        raise SystemExit(f"judge_benchmarks: run smoke, or all once replies are pulled into runs/exp2 (not {name!r})")
+        raise SystemExit("judge_benchmarks: no replies pulled into runs/exp2; run smoke, or all once they are")
     return pulled
 
 
@@ -134,7 +153,10 @@ def judge_runs(
 def send_all(all_runs: dict[str, list[benchmark_jobs.Job]]) -> None:
     """Send the runs' calls to both judges at once; a stop from any call, or Ctrl-C, ends both."""
     stopped = threading.Event()
-    with openrouter.client(config.KEY_FILE) as http, ThreadPoolExecutor(len(config.JUDGES)) as pool:
+    with (
+        openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as http,
+        ThreadPoolExecutor(len(config.JUDGES)) as pool,
+    ):
         futures = [pool.submit(judge_runs, judge, all_runs, http, stopped) for judge in config.JUDGES]
         try:
             while not all(f.done() for f in futures):
@@ -186,4 +208,4 @@ def main(name: str) -> None:
 
 if __name__ == "__main__":
     audit_dpo.log.setup()
-    main(sys.argv[1] if len(sys.argv) > 1 else "smoke")
+    main(configuration(sys.argv[1:]))

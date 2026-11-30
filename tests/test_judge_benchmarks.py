@@ -1,6 +1,9 @@
 """Tests of judge_benchmarks.py with fake judges: every call sent once to each judge, logged, resumed, or stopped."""
 
 import json
+import logging
+import runpy
+import sys
 
 import httpx
 import pytest
@@ -59,7 +62,7 @@ def judges(monkeypatch, tmp_path):
         return serve["answer"](body)
 
     def client(key_file):
-        assert key_file == config.KEY_FILE  # the eval reads its key only from its own key file
+        assert key_file == audit_dpo.config.OPENROUTER_KEY_FILE  # the eval reads its key only from the key file
         return httpx.Client(transport=httpx.MockTransport(handle))
 
     monkeypatch.setattr(openrouter, "client", client)
@@ -168,11 +171,51 @@ def test_a_smoke_run_fails_unless_every_call_came_back_with_a_score(judges):
         judge_benchmarks.main("smoke")
 
 
-def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch):
+def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
     monkeypatch.setattr(benchmark_jobs, "pulled_runs", dict)
-    for name in ("all", "everything"):
-        with pytest.raises(SystemExit, match="run smoke, or all once replies are pulled"):
-            judge_benchmarks.runs(name)
+    with pytest.raises(SystemExit, match="no replies pulled into runs/exp2"):
+        judge_benchmarks.runs("all")
+
+
+@pytest.mark.parametrize("args", [[], ["everything"], ["smoke", "all"]])
+def test_the_command_line_must_name_smoke_or_all(args):
+    with pytest.raises(SystemExit, match=r"^usage: .* smoke\|all"):
+        judge_benchmarks.configuration(args)
+    assert [judge_benchmarks.configuration([name]) for name in ("smoke", "all")] == ["smoke", "all"]
+
+
+def test_each_expected_run_not_pulled_is_warned_of_and_the_pulled_ones_are_judged(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
+    pulled = benchmark_jobs.generations_path("qwen3-0.6b", "sft", 42)
+    pulled.parent.mkdir(parents=True)
+    pulled.touch()
+    monkeypatch.setattr(benchmark_jobs, "pulled_runs", lambda: {RUN: calls()})
+    assert list(judge_benchmarks.runs("all")) == [RUN]
+    warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warned) == len(config.TRAINED_MODELS) * len(config.ARMS) * len(config.SEEDS) - 1
+    assert str(benchmark_jobs.generations_path("qwen3-1.7b", "audit_dpo", 42)) in "\n".join(warned)
+    assert not any(str(pulled) in line for line in warned)
+
+
+@pytest.mark.parametrize(
+    "update,same",
+    [
+        ({"max_price": {"prompt": "5", "completion": "20"}}, True),
+        ({"endpoint": "openai"}, True),
+        ({"provider": {"sort": "price"}}, True),
+        ({"max_tokens": 2}, False),
+        ({"sampling": {"temperature": 0}}, False),
+        ({"options": {"logprobs": True, "top_logprobs": 20}}, False),
+    ],
+)
+def test_a_call_s_key_changes_with_what_reaches_the_judge_not_with_its_routing(monkeypatch, update, same):
+    one = job("alpaca_eval", "alpaca_0000")
+    before = judge_benchmarks.key(one, "gpt-4o")
+    assert judge_benchmarks.key(job("alpaca_eval", "alpaca_0000", reply="another reply"), "gpt-4o") != before
+    pin = config.ALPACA_EVAL_JUDGES["gpt-4o"]
+    monkeypatch.setitem(config.ALPACA_EVAL_JUDGES, "gpt-4o", pin.model_copy(update=update))
+    assert (judge_benchmarks.key(one, "gpt-4o") == before) is same
 
 
 def test_the_smoke_run_is_twelve_calls_on_both_orders_and_both_mt_bench_prompts():
@@ -275,3 +318,12 @@ def test_a_retry_wait_ends_at_a_stop(monkeypatch):
     stopped.set()
     openrouter.pause(32, stopped)
     assert len(naps) == 20
+
+
+@pytest.mark.parametrize("args", [[], ["everything"]])
+def test_running_the_module_without_smoke_or_all_stops_before_any_call(args, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["judge_benchmarks.py", *args])
+    monkeypatch.setattr(openrouter, "client", lambda key_file: pytest.fail("a key was read"))
+    monkeypatch.delitem(sys.modules, "experiment_02_label_swap.judge_benchmarks", raising=False)
+    with pytest.raises(SystemExit, match="usage: .* smoke\\|all"):
+        runpy.run_module("experiment_02_label_swap.judge_benchmarks", run_name="__main__")

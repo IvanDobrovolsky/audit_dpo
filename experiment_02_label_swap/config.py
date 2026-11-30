@@ -36,15 +36,19 @@ TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # generate.py answers the benchmarks with the SFT model and every method's
 SEEDS = (42,)  # as training/config.py
 EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the cost estimate
-# The eval's OpenRouter key: AGENTS.md keeps /etc/secrets/open-router for the panel, so the team gives eval a key of
-# its own, whose credit limit caps what the judges can spend. Calls in flight per judge, as the panel (16).
-KEY_FILE = "/etc/secrets/open-router-eval"
-WORKERS = 16
+BENCHMARKS_REPO = "benchmarks"  # on huggingface.co/auditdpo: the pulled replies, the judge logs and the scored tables
+WORKERS = 16  # calls in flight per judge, as the panel
 # The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
 # (alpaca_eval_protocol.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference.
 SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101")
 BOOTSTRAP_REPLICATES = 2000  # pairs resampled with replacement, as in Experiment 1
 BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
+# The PAP's arm comparisons on the benchmarks, each an arm minus its baseline (compare_benchmark_arms.py): Q2 sets Audit
+# DPO against DPO and against Selective DPO, Q3 Len-50 and Easy-Len-50 against Selective DPO.
+COMPARISONS = {
+    "Q2": (("audit_dpo", "full_dpo"), ("audit_dpo", "selective_dpo")),
+    "Q3": (("len50_dpo", "selective_dpo"), ("easylen50_dpo", "selective_dpo")),
+}
 
 # The benchmark judges (team, 2026-11-29): GPT-4o and xAI's Grok; which gives the main numbers goes in docs/plan.md
 # before any result. Both endpoints keep no data and list logprobs at the list price (read 2026-11-29). The Grok is

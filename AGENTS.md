@@ -24,8 +24,8 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
   call attempt is logged: the panel's in `runs/panel/<judge>.jsonl`, the benchmark judges' in
   `runs/exp2/eval/<judge>/<run>.jsonl`. Keys come only from files, never environment variables: OpenRouter from
-  `/etc/secrets/open-router` (panel only) and `/etc/secrets/open-router-eval` (benchmark judging only), Hugging Face
-  from `/etc/secrets/hf` (publishing only); `make data` and `make reproduce` need none. Never read, print or log a key.
+  `/etc/secrets/open-router` (the panel and the benchmark judges), Hugging Face from `/etc/secrets/hf` (publishing
+  only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.

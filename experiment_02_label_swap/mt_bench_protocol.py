@@ -64,12 +64,11 @@ def rating(judgment: str | None) -> float:
 
 
 def scores(rated: pd.DataFrame) -> dict[str, float | int]:
-    """Return the turn-1, turn-2 and overall means without a -1 (show_result.display_result_single), and the counts."""
+    """Return the turn-1, turn-2 and overall means without a -1 (show_result.display_result_single), and their count."""
     kept = rated[rated.rating != -1]
     return {
         "turn_1": kept[kept.turn == 1].rating.mean(),
         "turn_2": kept[kept.turn == 2].rating.mean(),
         "average": kept.rating.mean(),
         "n_rated": len(kept),
-        "n_unrated": len(rated) - len(kept),
     }

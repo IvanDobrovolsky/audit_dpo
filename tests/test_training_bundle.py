@@ -1,6 +1,5 @@
 """Unit tests for Experiment 2 training metrics, configs, bundle and SFT publisher (no torch or network)."""
 
-import importlib.util
 import json
 import math
 import sys
@@ -9,23 +8,14 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from training_loader import load_training_module
 
 import audit_dpo.config
 from experiment_02_label_swap import bundle, config
 
 
-def _load_training_module(name: str):
-    """Import a pure-Python module from experiment_02_label_swap/training/ without adding it to sys.path."""
-    path = config.TRAINING / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"_training_{name}", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_pair_metrics_computes_summary_and_kl_by_length():
-    pm = _load_training_module("pair_metrics")
+    pm = load_training_module("pair_metrics")
     records = [
         {
             "prompt_id": f"p{i:02d}",
@@ -59,7 +49,7 @@ def test_pair_metrics_computes_summary_and_kl_by_length():
 
 
 def test_extra_batch_metrics_computes_perplexity_displacement_and_length_norm():
-    pm = _load_training_module("pair_metrics")
+    pm = load_training_module("pair_metrics")
     rows = [
         {
             "prompt_id": "p0",
@@ -103,7 +93,7 @@ def test_extra_batch_metrics_computes_perplexity_displacement_and_length_norm():
 
 
 def test_health_metrics_tracker_enriches_sft_and_dpo_logs():
-    pm = _load_training_module("pair_metrics")
+    pm = load_training_module("pair_metrics")
     sft_t = pm.HealthMetricsTracker(mode="sft", base_lr=2e-5, max_grad_norm=1.0, gpu_mem_fn=lambda: {"sys/g": 1.0})
     tr = {"loss": 1.5, "entropy": 2.0, "mean_token_accuracy": 0.7, "grad_norm": 2.5, "learning_rate": 1e-5}
     sft_t.enrich(tr, step=5)
@@ -130,7 +120,7 @@ def test_health_metrics_tracker_enriches_sft_and_dpo_logs():
 
 
 def test_check_one_row_per_pair_stops_on_missing_duplicated_or_unknown_pairs():
-    pm = _load_training_module("pair_metrics")
+    pm = load_training_module("pair_metrics")
     ids = ["p0", "p1", "p2"]
     pm.check_one_row_per_pair(pd.DataFrame({"prompt_id": ["p2", "p0", "p1"]}), ids, "ok")
     for rows in (["p0", "p1"], ["p0", "p1", "p1", "p2"], ["p0", "p1", "p2", "p9"]):
@@ -140,8 +130,8 @@ def test_check_one_row_per_pair_stops_on_missing_duplicated_or_unknown_pairs():
 
 def _load_benchmarks(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-1.7b"])
-    monkeypatch.setitem(sys.modules, "config", _load_training_module("config"))
-    return _load_training_module("benchmarks")
+    monkeypatch.setitem(sys.modules, "config", load_training_module("config"))
+    return load_training_module("benchmarks")
 
 
 def test_cut_at_stop_keeps_the_reply_before_the_first_stop_token_and_says_why_it_ended(monkeypatch):
@@ -173,7 +163,7 @@ def test_benchmark_items_keep_fastchat_ids_both_mt_bench_turns_and_arena_hard_id
 
 def test_training_config_pins_valid_40_char_shas(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["sft.py", "qwen3-0.6b"])
-    tcfg = _load_training_module("config")
+    tcfg = load_training_module("config")
     assert len(tcfg.BASE_MODEL_REVISION) == 40
     assert len(tcfg.SFT_DATASET_REVISION) == 40
     assert len(tcfg.ALPACA_EVAL[1]) == len(tcfg.ARENA_HARD[1]) == 40
@@ -183,16 +173,17 @@ def test_training_config_pins_valid_40_char_shas(monkeypatch):
     assert len(tcfg.MT_BENCH_QUESTIONS.split("/FastChat/")[1].split("/")[0]) == 40
     assert len(tcfg.MODELS["qwen3-0.6b"].sft_model_revision) == 40
     assert len(tcfg.MODELS["qwen3-1.7b"].sft_model_revision) == 40
+    assert all(len(sha) == 40 for sha in tcfg.MODELS["qwen3-1.7b"].dpo_model_revisions.values())
     assert tcfg.SEEDS == (42,)
     assert tcfg.ENABLE_THINKING is False
 
 
 def test_publish_sft_writes_the_card_and_uploads_only_a_finished_run(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["publish_sft.py", "qwen3-1.7b"])
-    tcfg = _load_training_module("config")
+    tcfg = load_training_module("config")
     monkeypatch.setitem(sys.modules, "config", tcfg)
     monkeypatch.setitem(sys.modules, "common", types.SimpleNamespace(is_done=lambda f: (f / "done.json").exists()))
-    ps = _load_training_module("publish_sft")
+    ps = load_training_module("publish_sft")
     run = tmp_path / "sft"
     (run / "model").mkdir(parents=True)
     with pytest.raises(SystemExit, match="no finished SFT run"):
@@ -256,9 +247,9 @@ def test_training_files_include_all_expected_bundle_scripts():
 
 def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_one(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b"])
-    tcfg = _load_training_module("config")
+    tcfg = load_training_module("config")
     small, large = tcfg.MODELS["qwen3-0.6b"], tcfg.MODELS["qwen3-1.7b"]
-    assert large.stages == ("dpo", "two_fold_hardness")  # the 1.7B SFT is done and published; DPO starts from it
+    assert large.stages == ("dpo", "two_fold_hardness", "generate")  # its SFT and DPO arms are on Hugging Face
     assert small.stages == ("sft", "dpo", "two_fold_hardness", "generate", "publish_dpo")
     for model in (small, large):
         assert all((config.TRAINING / f"{stage}.py").is_file() for stage in model.stages)
@@ -270,12 +261,12 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
     for argv in (["run_all.py"], ["run_all.py", "qwen3-0.6b", "qwen3-1.7b"], ["run_all.py", "qwen3-7b"]):
         monkeypatch.setattr(sys, "argv", argv)
         with pytest.raises(SystemExit, match="name one model"):
-            _load_training_module("config")
+            load_training_module("config")
 
 
 def _load_publish_dpo(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["publish_dpo.py", "qwen3-0.6b"])
-    tcfg = _load_training_module("config")
+    tcfg = load_training_module("config")
     monkeypatch.setitem(sys.modules, "config", tcfg)
     stub_common = types.SimpleNamespace(
         is_done=lambda f: (f / "done.json").exists(),
@@ -283,7 +274,7 @@ def _load_publish_dpo(tmp_path, monkeypatch):
         run_dir=lambda m, s, out_dir=None: (out_dir or tmp_path) / tcfg.MODEL_SLUG / m / f"seed{s}",
     )
     monkeypatch.setitem(sys.modules, "common", stub_common)
-    pdpo = _load_training_module("publish_dpo")
+    pdpo = load_training_module("publish_dpo")
     calls = []
 
     class FakeApi:
@@ -291,7 +282,7 @@ def _load_publish_dpo(tmp_path, monkeypatch):
             calls.append(("init", token))
 
         def create_repo(self, repo_id: str, **kwargs: object) -> None:
-            calls.append(("create_repo", repo_id, kwargs["repo_type"]))
+            calls.append(("create_repo", repo_id, kwargs["repo_type"], kwargs["private"]))
 
         def upload_folder(self, folder_path: str, repo_id: str, **kwargs: object) -> object:
             calls.append(("upload_folder", Path(folder_path).name, repo_id, kwargs.get("allow_patterns")))
@@ -307,7 +298,8 @@ def _load_publish_dpo(tmp_path, monkeypatch):
 
 def test_publish_dpo_uploads_checkpoint_once_then_generations_and_updates_index(tmp_path, monkeypatch):
     tcfg, pdpo, calls = _load_publish_dpo(tmp_path, monkeypatch)
-    assert pdpo.repo_id_for_arm("audit_dpo") == "auditdpo/qwen3-0.6b-audit-dpo"
+    assert pdpo.repo_id_for_arm("audit_dpo", 42) == "auditdpo/qwen3-0.6b-audit_dpo-seed42"
+    assert pdpo.repo_id_for_arm("full_dpo", 42, "qwen3-1.7b") == "auditdpo/qwen3-1.7b-full_dpo-seed42"
     arm_dir = tmp_path / "qwen3-0.6b" / "audit_dpo" / "seed42"
     (arm_dir / "model").mkdir(parents=True)
     with pytest.raises(SystemExit, match="no finished DPO run"):
@@ -323,7 +315,7 @@ def test_publish_dpo_uploads_checkpoint_once_then_generations_and_updates_index(
     token_file.write_text("tok-123\n", encoding="utf-8")
     monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))
     repo, rev = pdpo.publish_arm("audit_dpo", 42, arm_dir, out_dir=tmp_path)
-    assert (repo, rev) == ("auditdpo/qwen3-0.6b-audit-dpo", "abcd1234" * 5)
+    assert (repo, rev) == ("auditdpo/qwen3-0.6b-audit_dpo-seed42", "abcd1234" * 5)
     assert "0.72" in (arm_dir / "model" / "README.md").read_text(encoding="utf-8")
     index = json.loads((tmp_path / "qwen3-0.6b" / "checkpoints.json").read_text(encoding="utf-8"))
     assert index["audit_dpo/seed42"]["revision"] == "abcd1234" * 5
@@ -336,6 +328,23 @@ def test_publish_dpo_uploads_checkpoint_once_then_generations_and_updates_index(
     pdpo.publish_arm("audit_dpo", 42, arm_dir, out_dir=tmp_path)
     upload_calls = [c for c in calls[n_after_first:] if c[0] == "upload_folder"]
     assert len(upload_calls) == 1 and upload_calls[0][3] == pdpo.GEN_PATTERNS
+
+
+def test_publish_dpo_uploads_the_weights_again_when_the_repo_name_changed(tmp_path, monkeypatch):
+    tcfg, pdpo, calls = _load_publish_dpo(tmp_path, monkeypatch)
+    token_file = tmp_path / "hf_token"
+    token_file.write_text("tok\n", encoding="utf-8")
+    monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))
+    arm_dir = tmp_path / "qwen3-0.6b" / "full_dpo" / "seed42"
+    (arm_dir / "model").mkdir(parents=True)
+    for name in ("done.json", "generations_done.json"):
+        (arm_dir / name).write_text("{}", encoding="utf-8")
+    old = {"repo": "auditdpo/qwen3-0.6b-full-dpo", "revision": "f" * 40, "weights_uploaded": True}
+    (arm_dir / "published.json").write_text(json.dumps(old | {"generations_uploaded": True}), encoding="utf-8")
+    repo, _ = pdpo.publish_arm("full_dpo", 42, arm_dir, out_dir=tmp_path)
+    assert repo == "auditdpo/qwen3-0.6b-full_dpo-seed42"
+    uploads = [c for c in calls if c[0] == "upload_folder"]
+    assert [c[1] for c in uploads] == ["model", "seed42"]  # the weights, then the run logs and replies
 
 
 def test_publish_sft_extras_uploads_sft_generations_hardness_and_index(tmp_path, monkeypatch):
@@ -357,12 +366,13 @@ def test_publish_sft_extras_uploads_sft_generations_hardness_and_index(tmp_path,
 
 def test_dpo_ordered_methods_puts_full_first_and_selective_second(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["dpo.py", "qwen3-0.6b"])
-    tcfg = _load_training_module("config")
+    tcfg = load_training_module("config")
     monkeypatch.setitem(sys.modules, "config", tcfg)
-    for mod in ("common", "pair_dpo", "pair_metrics", "publish_dpo", "torch"):
+    for mod in ("common", "pair_metrics", "publish_dpo", "torch"):
         monkeypatch.setitem(sys.modules, mod, types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "pair_dpo", types.SimpleNamespace(PairLoggingDPOTrainer=object))
     monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(Dataset=object, load_dataset=None))
-    dpo_mod = _load_training_module("dpo")
+    dpo_mod = load_training_module("dpo")
     shuffled = ["audit_dpo", "len50_dpo", "selective_dpo", "rand50_dpo", "full_dpo", "easylen50_dpo"]
     assert dpo_mod.ordered_methods(shuffled) == [
         "full_dpo",
@@ -372,3 +382,70 @@ def test_dpo_ordered_methods_puts_full_first_and_selective_second(monkeypatch):
         "rand50_dpo",
         "easylen50_dpo",
     ]
+
+
+def test_publish_dpo_keeps_only_the_private_methods_private(tmp_path, monkeypatch):
+    tcfg, pdpo, calls = _load_publish_dpo(tmp_path, monkeypatch)
+    token_file = tmp_path / "hf_token"
+    token_file.write_text("tok\n", encoding="utf-8")
+    monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))
+    for method in ("full_dpo", "audit_dpo"):
+        arm_dir = tmp_path / "qwen3-0.6b" / method / "seed42"
+        (arm_dir / "model").mkdir(parents=True)
+        (arm_dir / "done.json").write_text("{}", encoding="utf-8")
+        pdpo.publish_arm(method, 42, arm_dir, out_dir=tmp_path)
+    assert tcfg.PRIVATE_METHODS == ("audit_dpo",)
+    assert [c for c in calls if c[0] == "create_repo"] == [
+        ("create_repo", "auditdpo/qwen3-0.6b-full_dpo-seed42", "model", False),
+        ("create_repo", "auditdpo/qwen3-0.6b-audit_dpo-seed42", "model", True),
+    ]
+
+
+def test_publish_dpo_card_names_a_hub_model_as_base_and_keeps_a_local_sft_path_in_its_table(tmp_path, monkeypatch):
+    tcfg, pdpo, _ = _load_publish_dpo(tmp_path, monkeypatch)
+    local = str(tmp_path / "qwen3-0.6b" / "sft" / "seed42" / "model")
+    card = pdpo.arm_model_card({"sft_source": local, "method": "full_dpo"}, {}, "auditdpo/qwen3-0.6b-full_dpo-seed42")
+    assert "base_model: auditdpo/qwen3-0.6b-sft\n" in card and f"| `{local}` @ `local` |" in card
+    hub = pdpo.arm_model_card({"sft_source": "auditdpo/qwen3-0.6b-sft", "sft_revision": "abc"}, {}, "repo")
+    assert "base_model: auditdpo/qwen3-0.6b-sft\n" in hub and "`auditdpo/qwen3-0.6b-sft` @ `abc`" in hub
+    monkeypatch.setattr(tcfg, "SFT_MODEL_REPO", "")
+    assert "base_model: Qwen/Qwen3-0.6B-Base\n" in pdpo.arm_model_card({"sft_source": local}, {}, "repo")
+
+
+def _load_dpo_with_publish_stubs(monkeypatch, events):
+    monkeypatch.setattr(sys, "argv", ["dpo.py", "qwen3-0.6b"])
+    monkeypatch.setitem(sys.modules, "config", load_training_module("config"))
+    stubs = {
+        "common": types.SimpleNamespace(
+            finish_wandb=lambda: events.append("finish_wandb"),
+            write_json=lambda path, payload: events.append(("write_json", path.name, payload["checkpoint_hf_repo"])),
+            runtime_metadata=lambda seed, manifest: manifest,
+        ),
+        "pair_dpo": types.SimpleNamespace(PairLoggingDPOTrainer=object, log_wandb_checkpoint_ref=None),
+        "publish_dpo": types.SimpleNamespace(maybe_publish_arm=None),
+        "pair_metrics": types.SimpleNamespace(),
+        "torch": types.SimpleNamespace(),
+        "datasets": types.SimpleNamespace(Dataset=object, load_dataset=None),
+    }
+    for name, module in stubs.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return load_training_module("dpo"), stubs
+
+
+def test_dpo_logs_a_failed_upload_or_wandb_reference_and_goes_on(tmp_path, monkeypatch, caplog):
+    events = []
+    dpo_mod, stubs = _load_dpo_with_publish_stubs(monkeypatch, events)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError("503 from the Hub")
+
+    stubs["publish_dpo"].maybe_publish_arm = fail
+    dpo_mod._publish_and_finish_wandb("audit_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
+    assert events == ["finish_wandb"]
+    assert "audit_dpo seed42" in caplog.text and "503 from the Hub" in caplog.text
+    events.clear()
+    stubs["publish_dpo"].maybe_publish_arm = lambda *args, **kwargs: ("auditdpo/qwen3-0.6b-full_dpo-seed42", "abc")
+    stubs["pair_dpo"].log_wandb_checkpoint_ref = fail
+    dpo_mod._publish_and_finish_wandb("full_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
+    assert events == [("write_json", "manifest.json", "auditdpo/qwen3-0.6b-full_dpo-seed42"), "finish_wandb"]
+    assert "full_dpo seed42" in caplog.text

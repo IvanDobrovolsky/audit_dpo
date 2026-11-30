@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 import sklearn
 from pydantic import JsonValue
-from sklearn.linear_model import LogisticRegressionCV
+from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
 from sklearn.metrics import make_scorer
+from sklearn.model_selection import GroupKFold
 
 
 def switched(instruction: str) -> bool:
@@ -91,7 +92,8 @@ def features(frame: pd.DataFrame) -> pd.DataFrame:
 
 def ours(rows: pd.DataFrame, gamed: pd.DataFrame) -> pd.DataFrame:
     """Return one model's rows as the fit reads them; rows hold alpaca_index, preference and both answers' lengths."""
-    difficulty = gamed.drop_duplicates("index")["instruction_difficulty"]  # looked up by label, as glm_winrate does
+    # By instruction, so resampled rows find theirs; on df_gamed, glm_winrate's lookup by row label gives the same.
+    difficulty = gamed.drop_duplicates("index").set_index("index").instruction_difficulty
     delta = (rows.reference_chars - rows.reply_chars).astype(float).to_numpy()
     return pd.DataFrame(
         {
@@ -112,44 +114,56 @@ def logloss_continuous(
     return float(-np.mean((target * np.log(p) + (1 - target) * np.log(1 - p)) * true_sample_weight))
 
 
-# GroupKFold orders the groups with an unstable sort, and every group here has two rows, so which fold a row lands in
-# depends on the numpy build, and with it the C the cross-validation picks: on AlpacaEval's published judgments of
-# Qwen1.5-1.8B-Chat, numpy 1.26.4's order picks C=1e4 and gives their leaderboard's LC (2.588499), numpy 2.5.3's picks
-# C=2.78 and gives 2.646385; the two C score within 5e-6. folds() fixes the order numpy 2.5.3 gives.
-def folds(n: int) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Return GroupKFold(5)'s split of n rows, each with its copy, with the tied groups in a fixed order."""
-    fold = np.tile((n - 1 - np.arange(n)) % 5, 2)  # GroupKFold deals equal-sized groups out last first
-    return [(np.flatnonzero(fold != k), np.flatnonzero(fold == k)) for k in range(5)]
+# AlpacaEval's own arguments (fit_LogisticRegressionCV), which scikit-learn 1.5.2 takes unchanged.
+GLM = {"penalty": "l1", "solver": "liblinear", "fit_intercept": False, "random_state": 123}
+
+
+def doubled(train: pd.DataFrame, weight: np.ndarray) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, np.ndarray]:
+    """Return the soft-label rows: each row twice, as y=1 and y=0, with that label's probability and its weight."""
+    p = train.preference.to_numpy()
+    x = pd.concat([features(train)] * 2, ignore_index=True)
+    return x, np.repeat([1.0, 0.0], len(p)), np.concatenate([p, 1 - p]), np.concatenate([weight, weight])
 
 
 def fitted(train: pd.DataFrame, weight: np.ndarray) -> LogisticRegressionCV:
-    """Fit glm_winrate.fit_LogisticRegressionCV on soft labels: each row twice, as y=1 and y=0, weighted p and 1-p."""
-    p = train.preference.to_numpy()
-    x = pd.concat([features(train)] * 2, ignore_index=True)
-    y = np.concatenate([np.ones(len(p)), np.zeros(len(p))])
-    true_prob = np.concatenate([p, 1 - p])
-    true_weight = np.concatenate([weight, weight])
+    """Fit glm_winrate.fit_LogisticRegressionCV: C chosen by GroupKFold(5), each row in the fold of its copy."""
+    x, y, true_prob, true_weight = doubled(train, weight)
     scorer = make_scorer(logloss_continuous, response_method="predict_proba", greater_is_better=False)
     with sklearn.config_context(enable_metadata_routing=True):
         model = LogisticRegressionCV(
-            cv=folds(len(p)),
+            cv=GroupKFold(n_splits=5),  # deals out the tied groups in numpy's argsort order, which may vary by platform
             scoring=scorer.set_score_request(true_sample_weight=True, true_prob=True),
-            penalty="l1",  # AlpacaEval's own arguments, which scikit-learn 1.5.2 takes unchanged
-            solver="liblinear",
-            fit_intercept=False,
-            random_state=123,
+            **GLM,
         )
         model.set_fit_request(sample_weight=True)
-        model.fit(x, y, sample_weight=true_prob * true_weight, true_sample_weight=true_weight, true_prob=true_prob)
+        model.fit(
+            x,
+            y,
+            sample_weight=true_prob * true_weight,
+            groups=np.tile(np.arange(len(train)), 2),
+            true_sample_weight=true_weight,
+            true_prob=true_prob,
+        )
     return model
 
 
-def lc_win_rate(rows: pd.DataFrame, gamed: pd.DataFrame) -> tuple[float, float]:
-    """Return AlpacaEval's length-controlled win rate and its standard error (glm_winrate, length_controlled_v1)."""
+def fitted_at(train: pd.DataFrame, weight: np.ndarray, c: float) -> LogisticRegression:
+    """Fit the same model at a fixed C, as the cross-validated fit refits every row at the C it picks."""
+    x, y, true_prob, true_weight = doubled(train, weight)
+    return LogisticRegression(C=c, **GLM).fit(x, y, sample_weight=true_prob * true_weight)
+
+
+def lc_win_rate(rows: pd.DataFrame, gamed: pd.DataFrame, c: float | None = None) -> tuple[float, float, float]:
+    """Return AlpacaEval's LC win rate (length_controlled_v1), its standard error, and C: cross-validated, or c."""
     mine = ours(rows, gamed)
     train = pd.concat([gamed.drop(columns=["model"]), mine], ignore_index=True)
     weight = np.where(train.not_gamed_baseline.astype(bool), 1.0, 0.2 / 2)  # lambda 0.2 over the two gamed baselines
     kept = train.preference.notna().to_numpy()
-    model = fitted(train[kept].reset_index(drop=True), weight[kept])
+    train, weight = train[kept].reset_index(drop=True), weight[kept]
+    if c is None:
+        model = fitted(train, weight)
+        c = float(model.C_[0])
+    else:
+        model = fitted_at(train, weight, c)
     predicted = model.predict_proba(features(mine.assign(std_delta_len=0.0)))[:, 1]  # as if both answers were as long
-    return predicted.mean() * 100, pd.Series(predicted).sem() * 100
+    return predicted.mean() * 100, pd.Series(predicted).sem() * 100, c

@@ -1,7 +1,7 @@
 """Standalone configuration for Experiment 2 SFT and DPO training on the GPU host."""
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -24,6 +24,7 @@ class ModelConfig:
     dataset_num_proc: int
     sft_model_repo: str = ""  # the checkpoint publish_sft.py published; used when no local SFT run exists
     sft_model_revision: str = ""  # the commit publish_sft.py logs
+    dpo_model_revisions: dict[str, str] = field(default_factory=dict)  # published arm -> commit, for generate.py
 
 
 MODELS = {
@@ -50,7 +51,7 @@ MODELS = {
         base_model="Qwen/Qwen3-1.7B-Base",
         base_model_revision="ea980cb0a6c2ae4b936e82123acc929f1cec04c1",
         slug="qwen3-1.7b",
-        stages=("dpo", "two_fold_hardness"),
+        stages=("dpo", "two_fold_hardness", "generate"),  # no publish_dpo: each 1.7B arm was uploaded as it finished
         sft_batch_size=8,
         sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B
         sft_save_steps=500,  # a 1.7B checkpoint with optimizer states is ~17-20 GB
@@ -62,6 +63,13 @@ MODELS = {
         dataset_num_proc=8,
         sft_model_repo="auditdpo/qwen3-1.7b-sft",
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
+        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<arm>-seed42, the commit each upload logged
+            "full_dpo": "3c906ed4f159cd95c2411adcfa6b5b97f4fe3bc0",
+            "selective_dpo": "79f8209fc6873c0fbe84de42cb63a6d25a457a57",
+            "audit_dpo": "6731f6cb103c0160d7a7c7992959151ce62be696",
+            "rand50_dpo": "48d2be9abb06795d2f7091b2a03d63f692b0d136",
+            "len50_dpo": "715b0370c048dc66542e1ecea3e3f0cc9c968f74",
+        },
     ),
 }
 
@@ -82,8 +90,10 @@ STAGES = MODEL.stages
 
 SFT_MODEL_REPO = MODEL.sft_model_repo
 SFT_MODEL_REVISION = MODEL.sft_model_revision
-HF_ORG = "auditdpo"  # publish_sft.py and publish_dpo.py upload under <HF_ORG>/<model slug>-<arm>
-HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face write token, needed only by publish_sft.py and publish_dpo.py
+DPO_MODEL_REVISIONS = MODEL.dpo_model_revisions
+HF_ORG = "auditdpo"  # publish_sft.py uploads <HF_ORG>/<slug>-sft, publish_dpo.py <HF_ORG>/<slug>-<method>-seed<seed>
+HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload, generate.py downloads private arms
+PRIVATE_METHODS = ("audit_dpo",)  # labels flipped by a panel with Llama 3.3 70B; private until its licence is settled
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).
 SFT_DATASET = "HuggingFaceH4/ultrachat_200k"

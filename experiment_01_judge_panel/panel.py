@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import pyarrow as pa
 
+import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import call_log, openrouter, ultrafeedback
 from experiment_01_judge_panel import config
@@ -88,7 +89,10 @@ def send(jobs: list[Job], texts: Texts) -> None:
             for batch in itertools.batched(todo, 1000):
                 list(pool.map(lambda job: ask(judge, job), batch))
 
-    with openrouter.client(config.KEY_FILE) as http, ThreadPoolExecutor(len(config.JUDGES)) as pool:
+    with (
+        openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as http,
+        ThreadPoolExecutor(len(config.JUDGES)) as pool,
+    ):
         list(pool.map(run, config.JUDGES))
 
 

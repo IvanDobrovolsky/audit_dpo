@@ -63,3 +63,24 @@ def test_reading_a_run_stops_unless_every_item_has_its_replies(pinned, monkeypat
     path.write_text("".join(g.model_dump_json() + "\n" for g in items), encoding="utf-8")
     with pytest.raises(SystemExit, match="lacks items or replies"):
         benchmark_jobs.read_generations(path)
+
+
+def test_a_generate_py_line_keeps_each_turn_s_special_tokens():
+    line = {
+        "benchmark": "mt_bench",
+        "prompt_id": "mt_81",
+        "category": "writing",
+        "turns": ["q1", "q2"],
+        "responses": ["a1", "a2"],
+        "response_tokens": [3, 1024],
+        "finish_reasons": ["stop", "length"],
+        "prompt_tokens": [20, 40],
+        "special_tokens": [0, 2],
+        "response_chars": [2, 2],
+        "total_tokens": 1027,
+        "total_chars": 4,
+    }
+    item = benchmark_jobs.Generation.model_validate_json(json.dumps(line))
+    assert (item.special_tokens, item.response_tokens) == ([0, 2], [3, 1024])
+    stand_in = {k: v for k, v in line.items() if k != "special_tokens"}  # as stand_in() writes it
+    assert benchmark_jobs.Generation.model_validate(stand_in).special_tokens == []

@@ -79,7 +79,7 @@ def fake_judges(monkeypatch, serve=lambda judge, user: None):
         return reply(judge, judge_text(judge, user)) if served is None else served
 
     def client(key_file):
-        assert key_file == config.KEY_FILE  # the panel reads its key only from its own key file
+        assert key_file == audit_dpo.config.OPENROUTER_KEY_FILE  # the panel reads its key only from the key file
         return httpx.Client(transport=httpx.MockTransport(handle))
 
     monkeypatch.setattr(openrouter, "client", client)

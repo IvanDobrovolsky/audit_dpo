@@ -73,7 +73,6 @@ JUDGES = {
     ),
 }
 
-KEY_FILE = "/etc/secrets/open-router"  # the OpenRouter key, read by panel; no environment variable
 WORKERS = 16  # calls in flight per judge
 
 FLIP_TIES = True  # the PAP's flip rule has no tie exception

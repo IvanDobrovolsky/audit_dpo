@@ -88,7 +88,7 @@ rsync -avz --exclude='*.safetensors' gpu:~/training_bundle/out/ runs/exp2/
 make experiment2:agreement_with_selective_dpo
 ```
 
-Judge the pulled benchmark replies (paid). Put the eval's OpenRouter key in `/etc/secrets/open-router-eval` and set
+Judge the pulled benchmark replies (paid). The judges use the panel's OpenRouter key, `/etc/secrets/open-router`; set
 its credit limit first: the limit is the hard cap. Estimate the cost, run the 12-call smoke run, then the full run;
 a rerun sends only the calls not done:
 
