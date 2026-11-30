@@ -13,7 +13,6 @@ from audit_dpo.analysis.figures.fig1_audit import BLUE, CHARCOAL, CRIMSON, GREY,
 
 logger = logging.getLogger(__name__)
 
-EXP3_RESULTS = audit_dpo.config.RESULTS
 OUT_DIR = audit_dpo.config.REPO_ROOT / "figures" / "out"
 
 
@@ -123,8 +122,8 @@ def _plot_panel_d(ax: plt.Axes, subsets: dict[str, object]) -> None:
 def build_figure2(out_dir: Path = OUT_DIR) -> tuple[Path, Path]:
     """Build and save Figure 2 as 300-DPI PDF and PNG; return (pdf_path, png_path)."""
     apply_paper_style()
-    lvh = json.loads((EXP3_RESULTS / "length_hardness.json").read_text(encoding="utf-8"))
-    subsets = json.loads((EXP3_RESULTS / "length_subsets.json").read_text(encoding="utf-8"))
+    lvh = json.loads((audit_dpo.config.RESULTS / "length_hardness.json").read_text(encoding="utf-8"))
+    subsets = json.loads((audit_dpo.config.RESULTS / "length_subsets.json").read_text(encoding="utf-8"))
     fig, axes = plt.subplots(2, 2, figsize=(11.0, 7.6))
     _plot_panel_a(axes[0, 0], lvh)
     _plot_panel_b(axes[0, 1], lvh)

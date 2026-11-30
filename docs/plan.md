@@ -303,9 +303,9 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     setting (16 prompts), each batch is seeded by its number, and replies are stripped. Greedy decoding with a 1,024
     cap was dropped after the 1.7B SFT replies: 46 of 805 AlpacaEval and 44 of 500 Arena-Hard replies hit the cap,
     most of them looping (35 and 29), and Qwen3's model card warns that greedy decoding causes endless repetition.
-    Those replies are kept in `runs/exp2/greedy_1024/` and are not judged.
+    Those replies are kept in `runs/greedy_1024/` and are not judged.
   - Calls: the statuses of Step 1, with a content-filter refusal `rejected`. A call that stops the run is not logged.
-    Every other attempt is logged in `runs/exp2/eval/<judge>/<run>.jsonl`. A rerun sends only the calls not done, and
+    Every other attempt is logged in `runs/eval/<judge>/<run>.jsonl`. A rerun sends only the calls not done, and
     a call's identity is what the judge sees: model, messages, token limit, sampling and options.
   - One machine (Ivan's) judges and scores every run, so the LC's fold order, which follows numpy's sort ties, is the
     same for all of them; `results/eval_benchmarks.csv` records numpy, scikit-learn and the platform.

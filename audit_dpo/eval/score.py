@@ -1,4 +1,4 @@
-"""Score the judges' logged replies: per-prompt tables in runs/exp2/eval and results/eval_benchmarks.csv (no call)."""
+"""Score the judges' logged replies: per-prompt tables in runs/eval and results/eval_benchmarks.csv (no call)."""
 
 import logging
 import math
@@ -226,7 +226,7 @@ def results_text(results: pd.DataFrame) -> str:
 
 
 def write(tables: dict[str, pd.DataFrame], results: pd.DataFrame) -> None:
-    """Write the per-prompt tables to runs/exp2/eval and the results to results/eval_benchmarks.csv."""
+    """Write the per-prompt tables to runs/eval and the results to results/eval_benchmarks.csv."""
     config.EVAL.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
         table.to_parquet(config.EVAL / f"judgments_{name}.parquet", index=False)
@@ -238,7 +238,7 @@ def main() -> None:
     """Score every pulled run for each judge, write the tables and the results, and log the runs not pulled."""
     pulled = jobs.pulled(audit_dpo.config.RUNS_DIR)
     if not pulled:
-        raise SystemExit("score: no pulled replies under runs/exp2 yet")
+        raise SystemExit("score: no pulled replies under runs/ yet")
     expected = {
         f"{m}/{a}/seed{s}"
         for m in audit_dpo.config.TRAINED_MODELS

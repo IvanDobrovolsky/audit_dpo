@@ -1,4 +1,4 @@
-"""Tests of publish.py on a fake runs/exp2 tree with a fake upload; conftest.py blocks the network."""
+"""Tests of publish.py on a fake runs/ tree with a fake upload; conftest.py blocks the network."""
 
 import json
 
@@ -35,9 +35,9 @@ GENERATIONS = "".join(
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
-    """Point the eval at an empty runs/exp2 in tmp_path; return a function writing a file under it."""
-    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "exp2")
-    monkeypatch.setattr(config, "EVAL", tmp_path / "exp2" / "eval")
+    """Point the eval at an empty runs/ in tmp_path; return a function writing a file under it."""
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
 
     def write(path: str, text: str = "{}\n") -> None:
         (audit_dpo.config.RUNS_DIR / path).parent.mkdir(parents=True, exist_ok=True)

@@ -174,7 +174,7 @@ def test_a_smoke_run_fails_unless_every_call_came_back_with_a_score(judges):
 def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch, tmp_path):
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
     monkeypatch.setattr(jobs, "pulled_runs", lambda root: {})
-    with pytest.raises(SystemExit, match="no replies pulled into runs/exp2"):
+    with pytest.raises(SystemExit, match="no replies pulled into runs/"):
         judge.runs("all")
 
 

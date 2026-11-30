@@ -12,11 +12,11 @@ length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on A
 results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and investigate if
 Selective DPO’s gains are indeed from length bias.
 
-## Questions
+## Research Questions
 
 - **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
   many are actually hard?
-- **Q2:** Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (DPO)?
+- **Q2:** Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
 - **Q3:** How much of the ranking, and of the gain, comes from response length?
 
 ## Pipeline
@@ -52,59 +52,94 @@ Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the ex
 
 ```bash
 uv sync
+```
+
+Downloads the datasets and reproduces every result. This step does not require API and GPU compute: the
+outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth for results calculation. 
+
+```bash
 make reproduce
 ```
 
-`make reproduce` downloads the pinned inputs, recomputes every file in `results/` and the published tables and
-compares each byte for byte, and checks the audit draw and the label files in `annotations/` (without their labels).
-It needs no API key or GPU: the paid and GPU steps' outputs are published on
-[huggingface.co/auditdpo](https://huggingface.co/auditdpo) and pinned.
+## Datasets and Models
 
-## Datasets
+### Third-party datasets
 
-| Input | Revision | Used by |
+| Name | Revision | Licence |
 |---|---|---|
-| [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | panel, length, train |
-| [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | length |
-| [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | length |
-| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) | `7a1fa93` | panel, length, train, analysis |
-| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | train |
-| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | train |
-| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | train/gpu |
-| [auditdpo/label-swap](https://huggingface.co/datasets/auditdpo/label-swap) | `62c2fe0` | eval, analysis |
-| [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | train/gpu (SFT) |
-| [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | train/gpu |
-| [Qwen/Qwen3-1.7B-Base](https://huggingface.co/Qwen/Qwen3-1.7B-Base) | `ea980cb` | train/gpu |
-| [lmarena-ai/arena-hard-auto-v0.1](https://huggingface.co/datasets/lmarena-ai/arena-hard-auto-v0.1) | `2a69efe` | train/gpu, eval |
-| [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) (CC BY-NC 4.0) | `2edc6fa` | train/gpu, eval |
-| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) (Apache-2.0) | `cd543a1` | eval |
-| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) (Apache-2.0) | `587d5cf` | train/gpu, eval |
-| [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) (Apache-2.0) | `3071ef9` | eval |
-| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space (licence "other") | `a4b674c` | eval tests |
+| [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | MIT |
+| [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | MIT |
+| [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | CC BY 4.0 |
+| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) (a copy of [glorgao/SelectiveDPO](https://github.com/glorgao/SelectiveDPO) at `52653aa`) | `7a1fa93` | Apache-2.0 |
+| [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | MIT |
+| [lmarena-ai/arena-hard-auto-v0.1](https://huggingface.co/datasets/lmarena-ai/arena-hard-auto-v0.1) | `2a69efe` | Apache-2.0 |
+| [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) | `2edc6fa` | CC BY-NC 4.0 |
+
+### Third-party models
+
+| Name | Revision | Licence |
+|---|---|---|
+| [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | Apache-2.0 |
+| [Qwen/Qwen3-1.7B-Base](https://huggingface.co/Qwen/Qwen3-1.7B-Base) | `ea980cb` | Apache-2.0 |
+
+### Third-party repositories
+
+| Name | Revision | Licence |
+|---|---|---|
+| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) | `cd543a1` | Apache-2.0 |
+| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) | `587d5cf` | Apache-2.0 |
+| [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) | `3071ef9` | Apache-2.0 |
+| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space | `a4b674c` | other |
+
+### Released datasets
+
+| Name | Revision | Licence |
+|---|---|---|
+| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | MIT |
+| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | MIT |
+| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | MIT |
+| [auditdpo/label-swap](https://huggingface.co/datasets/auditdpo/label-swap) | `62c2fe0` | other (the benchmarks' own licences) |
+
+### Released models
+
+| Name | Revision | Licence |
+|---|---|---|
+| [auditdpo/qwen3-0.6b-sft](https://huggingface.co/auditdpo/qwen3-0.6b-sft) | `1107438` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-full-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-full-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-selective-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-selective-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-audit-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-audit-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-rand50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-rand50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-len50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-len50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-easylen50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-easylen50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-sft](https://huggingface.co/auditdpo/qwen3-1.7b-sft) | `416063e` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-full_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-full_dpo-seed42) | `3c906ed` | not set |
+| [auditdpo/qwen3-1.7b-selective_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-selective_dpo-seed42) | `79f8209` | not set |
+| [auditdpo/qwen3-1.7b-audit_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-audit_dpo-seed42) | `6731f6c` | not set |
+| [auditdpo/qwen3-1.7b-rand50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-rand50_dpo-seed42) | `48d2be9` | not set |
+| [auditdpo/qwen3-1.7b-len50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-len50_dpo-seed42) | `715b037` | not set |
+| [auditdpo/qwen3-1.7b-easylen50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-easylen50_dpo-seed42) | `42c3a95` | not set |
 
 ## Runtime and compute
 
-To rerun the paid and GPU steps and republish the datasets, add these secrets.
+| Type | Service and size | Work | Time | Cost | Status |
+|---|---|---|---|---|---|
+| API | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | judge panel, 254,844 calls | 3 h | $38.87 | done |
+| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | 17 min | $24.45 | done |
+| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 0.6B benchmark judges | | about $24 | in progress |
+| GPU | Vast.ai, 1× H100 NVL | 1.7B SFT | 7.75 h | $26.82 | done |
+| GPU | Vast.ai, 1× H100 PCIe | 1.7B DPO, six methods, and the 2-fold check | 16.1 h | about $46 | done |
+| GPU | Vast.ai, 1× H100 NVL | 1.7B benchmark replies, 7 models | about 6 h | ? | done |
+| GPU | Vast.ai, 1× A100 | 0.6B SFT, DPO, 2-fold check, replies | ? | ? | in progress |
+| Tracking | W&B | training curves | | ? | |
+| Storage | Hugging Face | 14 models (70.9 GB), 5 datasets (0.6 GB) | | free (public repos) | |
 
-| Step | Runs on | Secret | Time | Cost |
-|---|---|---|---|---|
-| panel: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
-| eval: benchmark judges (AlpacaEval 2.0, MT-Bench; the 1.7B models) | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | TBD | $24.44 |
-| train/gpu: SFT + 6 DPO methods + 2-fold hardness | GCP `g2-standard-4` (1× NVIDIA L4 24 GB) | W&B API key (`wandb login` / `~/.netrc` or `WANDB_API_KEY`) for live tracking | ~5–7 h | ~$3.50–$5.00 |
-| train/gpu: quickstart smoke test (`smoke_test.py`) | CPU or 1× GPU (16 pairs) | none | ~2 min | <$0.05 |
-| Publishing datasets and checkpoints | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | ~2 min | none |
+GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
 
-## Running the GPU and paid steps
-
-- **Labels:** `make panel-rater` opens the labelling page on http://127.0.0.1:8329; each author's file is in
-  [`annotations/`](annotations/).
-- **GPU:** `make train-bundle` packs [`audit_dpo/train/gpu/`](audit_dpo/train/gpu/) (no imports from the rest of the
-  repository; its [README](audit_dpo/train/gpu/README.md) lists the files) into `runs/exp2/training_bundle.tar`. On the
-  host: `tar -xf training_bundle.tar`, `pip install -r requirements.txt` in a venv, then `python run_all.py qwen3-1.7b`
-  inside tmux, or `./run_and_stop_vast.sh qwen3-1.7b` on Vast.ai. Pull the outputs back without weights:
-  `rsync -avz --exclude='*.safetensors' gpu:~/training_bundle/out/ runs/exp2/`.
-- **Judges:** GPT-4o (main numbers) and DeepSeek V3.1 judge through OpenRouter, one pinned zero-data-retention
-  endpoint each. Set the key's credit limit first; it is the hard cap. A rerun sends only the calls not done.
+| Secret | File |
+|---|---|
+| OpenRouter API key | `/etc/secrets/open-router` |
+| Hugging Face token | `/etc/secrets/hf` |
+| W&B API key | `/etc/secrets/forge` |
 
 ## Notes
 
@@ -125,18 +160,37 @@ To rerun the paid and GPU steps and republish the datasets, add these secrets.
 
 ## Project structure
 
-```text
-audit_dpo/      one package: shared code and pins at the root, reproduce.py, one subpackage per step
-annotations/    the authors' audit labels and the audit draw
-results/        every step's results, named <step>_<what>
-tests/          one test file per module
-docs/           the study plan and the references
-```
+<details open>
+<summary>audit_dpo</summary>
 
-`data/` (downloaded inputs) and `runs/` (run outputs) are created locally and git-ignored.
+- [`audit_dpo/`](audit_dpo/): Common code and pinned revisions
+  - [`panel/`](audit_dpo/panel/): judge panel and the authors' audit
+  - [`length/`](audit_dpo/length/): length vs hardness and the training subsets 
+  - [`train/`](audit_dpo/train/): training sets and the bundle; [`gpu/`](audit_dpo/train/gpu/) is the GPU host's code
+  - [`eval/`](audit_dpo/eval/): benchmark judges and scores
+  - [`analysis/`](audit_dpo/analysis/): method comparisons
+- [`annotations/`](annotations/): authors' audit labels and the audit draw
+- [`results/`](results/): experiments result
+- [`tests/`](tests/): testing coverage for all methods
+- [`docs/`](docs/): documentation and references
+- `data/` downloated datasets (git-ignored)
+- `runs/` experiment outputs (git-ignored)
+</details>
+
 
 ## Styleguide and tests
 
 [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html), checked by
-[ruff](https://docs.astral.sh/ruff/). `make check` lints, checks the formatting and runs the tests; `make format`
-reformats and applies the linting fixes.
+[ruff](https://docs.astral.sh/ruff/).
+
+Lint, check the formatting and run the tests:
+
+```bash
+make check
+```
+
+Reformat and apply linting fixes:
+
+```bash
+make format
+```

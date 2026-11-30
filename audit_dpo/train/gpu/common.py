@@ -1,4 +1,4 @@
-"""Shared runtime helpers for the standalone Experiment 2 GPU bundle: logging, seeding, tokenizer and artifacts."""
+"""Shared runtime helpers for the standalone GPU bundle: logging, seeding, tokenizer and artifacts."""
 
 import datetime
 import importlib.metadata
@@ -88,7 +88,7 @@ def set_deterministic(seed: int) -> None:
 def load_dataset_pointer() -> dict[str, object]:
     """Read dataset.json packed into training_bundle.tar (repo, revision, and method names)."""
     if not config.DATASET_POINTER.exists():
-        raise SystemExit(f"common: missing {config.DATASET_POINTER}; build the bundle with make experiment2:bundle")
+        raise SystemExit(f"common: missing {config.DATASET_POINTER}; build the bundle with make train-bundle")
     return json.loads(config.DATASET_POINTER.read_text(encoding="utf-8"))
 
 

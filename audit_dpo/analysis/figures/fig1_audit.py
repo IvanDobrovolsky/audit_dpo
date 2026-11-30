@@ -12,7 +12,6 @@ import audit_dpo.log
 
 logger = logging.getLogger(__name__)
 
-EXP1_RESULTS = audit_dpo.config.RESULTS
 OUT_DIR = audit_dpo.config.REPO_ROOT / "figures" / "out"
 
 # Okabe-Ito colorblind-safe academic palette.
@@ -157,9 +156,9 @@ def _plot_panel_c(ax: plt.Axes, reliability: dict[str, object]) -> None:
 def build_figure1(out_dir: Path = OUT_DIR) -> tuple[Path, Path]:
     """Build and save Figure 1 as 300-DPI PDF and PNG; return (pdf_path, png_path)."""
     apply_paper_style()
-    summary = json.loads((EXP1_RESULTS / "panel_summary.json").read_text(encoding="utf-8"))
-    audit = json.loads((EXP1_RESULTS / "panel_audit.json").read_text(encoding="utf-8"))
-    reliability = json.loads((EXP1_RESULTS / "panel_reliability.json").read_text(encoding="utf-8"))
+    summary = json.loads((audit_dpo.config.RESULTS / "panel_summary.json").read_text(encoding="utf-8"))
+    audit = json.loads((audit_dpo.config.RESULTS / "panel_audit.json").read_text(encoding="utf-8"))
+    reliability = json.loads((audit_dpo.config.RESULTS / "panel_reliability.json").read_text(encoding="utf-8"))
     fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.8), gridspec_kw={"width_ratios": [1.15, 1.25, 1.0]})
     _plot_panel_a(axes[0], summary)
     _plot_panel_b(axes[1], audit)

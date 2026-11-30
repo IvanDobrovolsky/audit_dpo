@@ -26,7 +26,7 @@ tags:
 ---
 # {repo_id}
 
-Shared SFT reference checkpoint for Experiment 2 of https://github.com/IvanDobrovolsky/audit_dpo.
+Shared SFT reference checkpoint of https://github.com/IvanDobrovolsky/audit_dpo.
 
 | Field | Value |
 |---|---|
@@ -47,7 +47,7 @@ model = AutoModelForCausalLM.from_pretrained("{repo_id}", torch_dtype="auto")
 ```
 
 To train DPO from it, set the model's `sft_model_repo = "{repo_id}"` and `sft_model_revision` in
-`experiment_02_label_swap/training/config.py`.
+`audit_dpo/train/gpu/config.py`.
 """
 
 

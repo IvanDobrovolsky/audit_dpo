@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Experiment 2 training inside tmux and optionally power off the GCP VM when finished to prevent idle GPU billing.
+# Run the training inside tmux and optionally power off the GCP VM when finished to prevent idle GPU billing.
 # Usage:
 #   ./run_and_stop_gcp.sh qwen3-0.6b              # runs run_all.py for that model, leaves the GCP VM running
 #   AUTO_STOP=1 ./run_and_stop_gcp.sh qwen3-0.6b  # then calls sudo shutdown -h now (even on error); GCP only

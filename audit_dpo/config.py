@@ -14,7 +14,7 @@ HF_TOKEN_FILE = "/etc/secrets/hf"  # a write token for HF_ORG, read only when pu
 OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the benchmark judges; no environment variable
 
 RESULTS = REPO_ROOT / "results"  # every step's small final outputs, named <step>_<what>
-RUNS_DIR = REPO_ROOT / "runs" / "exp2"  # the GPU runs' outputs, pulled from the hosts
+RUNS_DIR = REPO_ROOT / "runs"  # the GPU runs' outputs pulled from the hosts, the bundle and the judge logs
 # The length-subsets column each DPO method keeps; None keeps every pair.
 METHODS = {
     "full_dpo": None,

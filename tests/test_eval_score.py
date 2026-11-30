@@ -21,7 +21,7 @@ SLOW = "ABC notation"  # the Arena-Hard question whose games the fake judge firs
 
 @pytest.fixture
 def pulled(monkeypatch, tmp_path):
-    """Pull one run's replies into runs/exp2: instruction 1 is its reference word for word, mt_81's turn 2 blank."""
+    """Pull one run's replies into runs/: instruction 1 is its reference word for word, mt_81's turn 2 blank."""
     names = ("alpaca_eval_prompt", "mt_bench_prompts", "mt_bench_reference", "mt_bench_questions")
     names += ("arena_hard_judge_config", "arena_hard_baseline")
     pins = [audit_dpo.config.INPUTS[n] for n in ("alpaca_eval_reference", "alpaca_eval_gamed", "arena_hard_questions")]

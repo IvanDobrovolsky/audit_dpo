@@ -27,7 +27,7 @@ configs:
 
 The benchmark replies of the trained models in https://github.com/IvanDobrovolsky/audit_dpo, every call to its judges
 ({judges}), and the per-pair DPO losses its agreement with Selective DPO is computed from. A run is a trained model, an
-arm (the SFT model or a DPO method) and a seed. The files keep their paths under `runs/exp2/`; `make
+arm (the SFT model or a DPO method) and a seed. The files keep their paths under `runs/`; `make
 reproduce` recomputes `results/eval_benchmarks.csv` and the `analysis_*` files from this revision. The
 length-controlled win rate depends on numpy, scikit-learn and the platform, which `eval_benchmarks.csv` records.
 
@@ -64,7 +64,7 @@ def loss_files() -> list[Path]:
 
 
 def eval_files() -> list[Path]:
-    """Return every judge log, runs/exp2/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
+    """Return every judge log, runs/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
     return sorted(config.EVAL.glob("*/*.jsonl"))
 
 

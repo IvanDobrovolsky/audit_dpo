@@ -45,7 +45,7 @@ def runs(name: str) -> dict[str, list[jobs.Job]]:
     warn_missing()
     pulled = jobs.pulled_runs(audit_dpo.config.RUNS_DIR)
     if not pulled:
-        raise SystemExit("judge: no replies pulled into runs/exp2; run smoke, or all once they are")
+        raise SystemExit("judge: no replies pulled into runs/; run smoke, or all once they are")
     return pulled
 
 

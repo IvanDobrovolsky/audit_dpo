@@ -31,7 +31,7 @@ def test_a_method_counts_its_pairs_by_half_flip_and_class():
     assert (selective["pairs"], selective["hard_half"], selective["flipped"]) == (2, 0, 0)
 
 
-def test_the_real_training_sets_split_as_experiment_1_counts():
+def test_the_real_training_sets_split_as_the_panel_counts():
     if not audit_dpo.config.INPUTS["panel_pairs"].path.exists():
         pytest.skip("needs data/ (make data)")
     table = composition.pairs()

@@ -1,4 +1,4 @@
-"""Publish each finished Experiment 2 DPO arm checkpoint and run artifacts to Hugging Face (run on the GPU host)."""
+"""Publish each finished DPO checkpoint and run artifacts to Hugging Face (run on the GPU host)."""
 
 import json
 import logging
@@ -55,7 +55,7 @@ tags:
 ---
 # {repo_id}
 
-Experiment 2 DPO checkpoint (`{method}`) for https://github.com/IvanDobrovolsky/audit_dpo.
+DPO checkpoint (`{method}`) of https://github.com/IvanDobrovolsky/audit_dpo.
 
 | Field | Value |
 |---|---|
@@ -209,7 +209,7 @@ def publish_sft_extras(seed: int, out_dir: Path | None = None) -> None:
             path_in_repo="run/checkpoints.json",
             repo_id=sft_repo,
             repo_type="model",
-            commit_message="Update Experiment 2 checkpoint index",
+            commit_message="Update the checkpoint index",
         )
         logger.info("publish_dpo: uploaded checkpoints.json to %s/run/checkpoints.json", sft_repo)
 

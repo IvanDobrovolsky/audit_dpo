@@ -1,4 +1,4 @@
-"""Batched benchmark generation (AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench) from trained Experiment 2 checkpoints."""
+"""Batched benchmark generation (AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench) from the trained checkpoints."""
 
 import gc
 import json

@@ -363,7 +363,7 @@ def build_dpo_config(
     run_name: str | None = None,
     use_wandb: bool = True,
 ) -> DPOConfig:
-    """Return a standardized DPOConfig shared across all Experiment 2 arms and 2-fold hardness scoring."""
+    """Return a standardized DPOConfig shared by every DPO method and the 2-fold hardness scoring."""
     bf16 = common.use_bf16()
     return DPOConfig(
         output_dir=output_dir,

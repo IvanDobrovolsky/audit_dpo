@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up and run Experiment 2 training on a Vast.ai instance in a detached tmux session, logging to out/run.log.
+# Set up and run the training on a Vast.ai instance in a detached tmux session, logging to out/run.log.
 # Usage, in the unpacked training_bundle/ on the instance:
 #   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
 #   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)

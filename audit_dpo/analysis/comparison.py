@@ -145,7 +145,7 @@ def main() -> None:
     """Compare the arms of every scored run and write results/analysis_comparison.csv."""
     paths = {name: audit_dpo.eval.config.EVAL / f"judgments_{name}.parquet" for name in jobs.COUNTS}
     if not all(paths[name].exists() for name in jobs.COUNTS if name != jobs.NOT_RUN):
-        raise SystemExit("comparison: no per-prompt tables in runs/exp2/eval; run make eval-score first")
+        raise SystemExit("comparison: no per-prompt tables in runs/eval; run make eval-score first")
     tables = {name: pd.read_parquet(path) for name, path in paths.items() if path.exists()}
     text = differences_text(tables, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
     OUT.parent.mkdir(parents=True, exist_ok=True)

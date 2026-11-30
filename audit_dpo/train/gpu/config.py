@@ -1,4 +1,4 @@
-"""Standalone configuration for Experiment 2 SFT and DPO training on the GPU host."""
+"""Standalone configuration for SFT and DPO training on the GPU host."""
 
 import sys
 from dataclasses import dataclass, field

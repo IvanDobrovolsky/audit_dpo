@@ -121,7 +121,7 @@ def dataset_pointer() -> bytes:
 
 
 def main() -> None:
-    """Pack gpu/ and dataset.json into runs/exp2/training_bundle.tar, and keep a local copy of the training sets."""
+    """Pack gpu/ and dataset.json into runs/training_bundle.tar, and keep a local copy of the training sets."""
     pointer = dataset_pointer()
     config.DATA.mkdir(parents=True, exist_ok=True)
     for name, content in files().items():
