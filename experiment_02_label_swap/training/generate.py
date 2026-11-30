@@ -138,9 +138,9 @@ def generate_for_items(
 ) -> list[dict[str, object]]:
     """Generate every item's replies batch by batch, appending each batch to progress, and skip the batches saved."""
     saved = read_progress(progress)
-    for number, (turn, batch) in enumerate(batches(items)):
+    for number, (turn, batch) in enumerate(batches(items)):  # numbered over every benchmark, generated or not
         keys = [(str(items[i]["benchmark"]), str(items[i]["prompt_id"]), turn) for i in batch]
-        if all(key in saved for key in keys):
+        if keys[0][0] not in config.GEN_BENCHMARKS or all(key in saved for key in keys):
             continue
         first = [str(saved[(*key[:2], 0)]["text"]) if turn else "" for key in keys]
         convs = [conversation(items[i], turn, reply) for i, reply in zip(batch, first, strict=True)]
@@ -151,7 +151,7 @@ def generate_for_items(
                 for key, reply in zip(keys, replies, strict=True):
                     line = {"benchmark": key[0], "prompt_id": key[1], "turn": key[2], **reply}
                     handle.write(json.dumps(line, ensure_ascii=False) + "\n")
-    return [row(item, saved) for item in items]
+    return [row(item, saved) for item in items if item["benchmark"] in config.GEN_BENCHMARKS]
 
 
 def row(item: dict[str, object], saved: dict[tuple[str, str, int], dict[str, object]]) -> dict[str, object]:
@@ -232,7 +232,7 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     if torch.cuda.is_available():
         model = model.to("cuda")
     folder.mkdir(parents=True, exist_ok=True)
-    progress = folder / "replies.partial.jsonl"  # each finished batch, so a stopped run resumes where it was
+    progress = folder / "replies.partial.jsonl"  # each finished batch, so a stopped or extended run resumes
     logger.info("generate %s seed%s: generating %s benchmark prompts", arm, seed, len(items))
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=common.use_bf16()):
         rows = generate_for_items(model, tokenizer, items, progress, seed)
@@ -244,9 +244,9 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
     decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
     source_info = {"arm": arm, "seed": seed, "model": name, "revision": revision, "decoding": decoding}
+    source_info["benchmarks"] = list(config.GEN_BENCHMARKS)
     common.write_json(folder / "gen_summary.json", {**source_info, "elapsed_s": elapsed_s, **summary})
     common.write_json(marker, {"arm": arm, "seed": seed, "n_prompts": len(rows), "elapsed_s": elapsed_s})
-    progress.unlink()
     logger.info("generate %s seed%s: done in %.1fs", arm, seed, elapsed_s)
     del model
     gc.collect()

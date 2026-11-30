@@ -264,11 +264,16 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   at 1 seed (`seed = 42`) across all 6 arms using Hugging Face TRL (`SFTTrainer` and a per-pair-logging `DPOTrainer`
   subclass), plus a 2-fold held-out DPO hardness check on `Qwen3-0.6B-SFT` to compare per-pair losses with Selective
   DPO's released learning order. Scaling to `Qwen3-1.7B` and 3 seeds remains a one-line config change for the workshop.
+  Updated 2026-11-30: both `Qwen3-0.6B` and `Qwen3-1.7B` run, each as SFT and the six arms, at that one seed and with
+  no hyperparameter search. The evaluation is not downscoped: all three benchmarks are judged by both judges,
+  Arena-Hard-Auto last.
 - **Compute:** on-demand GCP `g2-standard-4` (1× NVIDIA L4 24 GB, ~$0.71/hr; ~5–8 GPU hours for the downscoped 1-seed
   sweep, auto-stopped on completion); never on a laptop. Since 2026-11-29: Vast.ai H100 instances, one for
   `Qwen3-1.7B` (SFT, the six arms and the 2-fold check, seed 42) and one for the `Qwen3-0.6B` arms.
-- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80). Arena-Hard-Auto's answers
-  are generated, but its judging is postponed (deviation, 2026-11-29).
+- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80). AlpacaEval and MT-Bench are
+  generated and judged first for all 14 runs; Arena-Hard-Auto is generated and judged after them, with the same
+  decoding (deviation in order only, 2026-11-30: its greedy 4,096-token batches are slow, as one looping reply holds a
+  batch). Batches keep their numbers and seeds, so adding Arena-Hard-Auto generates only its own batches.
 - **Benchmark judging (fixed 2026-11-29, before any benchmark result):**
   - Judges: GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) and Grok 4.20 (`x-ai/grok-4.20`, xAI's
     zero-data-retention endpoint, reasoning off), through OpenRouter with one pinned endpoint each and no fallbacks.
@@ -280,7 +285,12 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     one-token preference against the `gpt4_1106_preview` answers; raw and `length_controlled_v1` win rate with its
     own cross-validation folds). MT-Bench's FastChat single-answer grading at `587d5cf` (its prompts, GPT-4's
     reference answers for math, reasoning and coding, temperature 0, at most 2,048 tokens, `[[rating]]`; unrated
-    turns are dropped).
+    turns are dropped). Arena-Hard-Auto v0.1's pairwise judging at `3071ef9` (the last commit before v2.0): two
+    games per question against `gpt-4-0314`'s answers, one with each side first, its system prompt and template,
+    temperature 0, at most 4,096 tokens, the `[[A>>B]]` labels with one follow-up turn when no label is given, a
+    strong verdict counted as 3 battles, and `show_result.py`'s Bradley-Terry win rate against `gpt-4-0314` with its
+    100-round bootstrap; a run is fitted and bootstrapped on its own, and a failed call is retried and left for the
+    next run, not judged as "$ERROR$".
   - Deviations, reported with the results: GPT-4o and Grok 4.20 replace GPT-4 Turbo (AlpacaEval) and GPT-4
     (MT-Bench), so the scores compare our runs with each other, not with the leaderboards; the LC fit still
     regularises toward AlpacaEval's GPT-4 Turbo-judged length baselines (`df_gamed.csv`); both judges get GPT-4's

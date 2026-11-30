@@ -13,7 +13,7 @@ import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import openrouter
 from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import alpaca_eval, jobs, mt_bench_eval
+from experiment_02_label_swap.eval import alpaca_eval, arena_hard, jobs, mt_bench_eval
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def unusable(job: jobs.Job, attempt: openrouter.ScoredAttempt) -> str | None:
         if not one or attempt.completion_tokens not in (None, 1):  # more tokens: the judge reasoned or wrote on
             return f"AlpacaEval wants one token and its top logprobs, got {attempt.completion_tokens} tokens"
         return None
-    return None if isinstance(attempt.text, str) and attempt.text.strip() else "MT-Bench's judgment is empty"
+    return None if isinstance(attempt.text, str) and attempt.text.strip() else "the judgment is empty"
 
 
 def logged_as(attempt: openrouter.ScoredAttempt, why: str | None, again: bool) -> openrouter.ScoredAttempt:
@@ -121,11 +121,14 @@ def send(run: str, run_jobs: list[jobs.Job], judge: str, http: httpx.Client, sto
 
 
 def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Client, stopped: threading.Event) -> None:
-    """Send every run's calls to one judge, one run after another, until a stop."""
+    """Send every run's calls to one judge, one run after another, then the second attempts they need, until a stop."""
     for run, run_jobs in all_runs.items():
         if stopped.is_set():
             return
         send(run, run_jobs, judge, http, stopped)
+        again = jobs.follow_ups(run_jobs, judge, jobs.last_attempts(jobs.read_calls(run, judge)))
+        if again and not stopped.is_set():
+            send(run, again, judge, http, stopped)
 
 
 def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
@@ -152,8 +155,9 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     for judge in config.JUDGES:
         for run, run_jobs in all_runs.items():
             calls = jobs.read_calls(run, judge)
-            last = calls.drop_duplicates(jobs.KEYS, keep="last").set_index(jobs.KEYS).status.to_dict()
-            states = [last.get(jobs.key(job, judge), "to_send") for job in run_jobs if job.messages]
+            last = jobs.last_attempts(calls)
+            sent = run_jobs + jobs.follow_ups(run_jobs, judge, last)
+            states = [jobs.state(job, judge, last)[0] for job in sent if job.messages]
             counts = {s: sum(x == s for x in states) for s in ("ok", "rejected")}
             counts["to_send"] = len(states) - counts["ok"] - counts["rejected"]
             totals = {s: totals[s] + counts[s] for s in totals}
@@ -164,14 +168,17 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
 
 
 def unscored(all_runs: dict[str, list[jobs.Job]]) -> int:
-    """Return how many ok replies give no score: AlpacaEval with no m or M in its top logprobs, MT-Bench unrated."""
+    """Return how many answered calls give no score: AlpacaEval with no m or M, MT-Bench or Arena-Hard with no label."""
     misses = 0
     for judge in config.JUDGES:
-        for run in all_runs:
-            ok = jobs.read_calls(run, judge).query("status == 'ok'")
+        for run, run_jobs in all_runs.items():
+            calls = jobs.read_calls(run, judge)
+            ok, last = calls.query("status == 'ok'"), jobs.last_attempts(calls)
             alpaca = ok[ok.benchmark == "alpaca_eval"].logprobs.map(alpaca_eval.token_logprobs)
             mt = ok[ok.benchmark == "mt_bench"].text.map(mt_bench_eval.rating)
-            misses += int(alpaca.isna().sum()) + int((mt == -1).sum())
+            games = [jobs.judgment(job, judge, last) for job in run_jobs if job.benchmark == "arena_hard"]
+            arena = [arena_hard.verdict(text)[0] for status, text, _ in games if status == "ok"]
+            misses += int(alpaca.isna().sum()) + int((mt == -1).sum()) + sum(v not in arena_hard.LABELS for v in arena)
     return misses
 
 

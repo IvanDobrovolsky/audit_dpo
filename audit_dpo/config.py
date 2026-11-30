@@ -118,13 +118,21 @@ INPUTS: dict[str, Pin] = {
             ("alpaca_eval_gamed", "df_gamed.csv"),
         ]
     },
+    # Arena-Hard-Auto v0.1's 500 questions, at the revision Experiment 2's generate.py reads them from (Apache-2.0).
+    "arena_hard_questions": Pin(
+        repo="lmarena-ai/arena-hard-auto-v0.1",
+        revision="2a69efe86cff85c593cfd4c2b4491c128e52c6f1",
+        file="data/train-00000-of-00001.parquet",
+    ),
 }
 
-# Files of other projects' repositories, at the commit in each URL: AlpacaEval's and FastChat's are Apache-2.0.
+# Files of other projects' repositories, at the commit in each URL: AlpacaEval's, FastChat's and Arena-Hard-Auto's are
+# Apache-2.0. Arena-Hard-Auto's is its last commit before the v2.0 rewrite, which still judges v0.1 as its README says.
 ALPACA_EVAL_GIT = "https://raw.githubusercontent.com/tatsu-lab/alpaca_eval/cd543a149df89434d8a54582c0151c0b945c3d20"
 MT_BENCH_GIT = (
     "https://raw.githubusercontent.com/lm-sys/FastChat/587d5cfa1609a43d192cedb8441cac3c17db105d/fastchat/llm_judge/data"
 )
+ARENA_HARD_GIT = "https://raw.githubusercontent.com/lmarena/arena-hard-auto/3071ef95d913bb5cd632641db336a3b6c7fe4bdd"
 RAW_INPUTS: dict[str, RawPin] = {
     # AlpacaEval 2.0's judge prompt (weighted_alpaca_eval_gpt4_turbo's configs.yaml names it).
     "alpaca_eval_prompt": RawPin(
@@ -144,4 +152,15 @@ RAW_INPUTS: dict[str, RawPin] = {
         url="https://huggingface.co/spaces/lmsys/mt-bench/resolve/a4b674ca573c24143824ac7f60d9173e7081e37d/"
         "data/mt_bench/model_judgment/gpt-4_single.jsonl"
     ),
+    # Arena-Hard-Auto v0.1: the judge's prompts and settings, and the baseline's (gpt-4-0314's) answers.
+    "arena_hard_judge_config": RawPin(url=f"{ARENA_HARD_GIT}/config/judge_config.yaml"),
+    "arena_hard_baseline": RawPin(url=f"{ARENA_HARD_GIT}/data/arena-hard-v0.1/model_answer/gpt-4-0314.jsonl"),
+    # Tests only: the questions the official judge fills its prompts with, and two models' answers and their published
+    # gpt-4-1106-preview judgments, to check our prompts, verdicts and win rates reproduce the official ones.
+    "arena_hard_question_file": RawPin(url=f"{ARENA_HARD_GIT}/data/arena-hard-v0.1/question.jsonl"),
+    **{
+        f"arena_hard_{kind}_{model}": RawPin(url=f"{ARENA_HARD_GIT}/data/arena-hard-v0.1/{folder}/{model}.jsonl")
+        for model in ("gpt-4-0613", "gpt-3.5-turbo-0125")
+        for kind, folder in (("answers", "model_answer"), ("check", "model_judgment/gpt-4-1106-preview"))
+    },
 }

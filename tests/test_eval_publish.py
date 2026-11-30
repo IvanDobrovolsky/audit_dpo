@@ -27,7 +27,9 @@ def item(benchmark: str, i: int) -> str:
 
 
 GENERATIONS = "".join(
-    item(name, i) + "\n" for name, n in {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 2}.items() for i in range(n)
+    item(name, i) + "\n"
+    for name, n in {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}.items()
+    for i in range(n)
 )
 
 

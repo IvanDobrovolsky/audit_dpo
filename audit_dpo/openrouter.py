@@ -101,7 +101,7 @@ def client(key_file: str) -> httpx.Client:
     key = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
     if not key:
         raise SystemExit(f"openrouter: put the OpenRouter key in {path}")
-    return httpx.Client(headers={"Authorization": f"Bearer {key}", "X-OpenRouter-Metadata": "enabled"}, timeout=120)
+    return httpx.Client(headers={"Authorization": f"Bearer {key}", "X-OpenRouter-Metadata": "enabled"}, timeout=300)
 
 
 def request_body(judge: Judge, messages: list[dict[str, str]]) -> dict[str, JsonValue]:

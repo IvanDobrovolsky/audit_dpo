@@ -89,7 +89,7 @@ make experiment2:analysis:agreement
 ```
 
 Judge the pulled benchmark replies (paid). The judges use the panel's OpenRouter key, `/etc/secrets/open-router`; set
-its credit limit first: the limit is the hard cap. Run the 12-call smoke run, then the full run;
+its credit limit first: the limit is the hard cap. Run the 16-call smoke run, then the full run;
 a rerun sends only the calls not done:
 
 ```bash
@@ -152,7 +152,7 @@ still does.
 | File | Holds |
 |---|---|
 | `results/training.json` | TODO: val loss curves, KL across length, seed nondeterminism |
-| `results/benchmarks.csv` | per model × method × seed × judge: AlpacaEval's raw, discrete and LC win rates; MT-Bench turn 1, turn 2 and average; reply length (tokens and characters, mean and sample std; MT-Bench per turn) and the share cut at the cap; the shares of replies with special tokens removed or empty; MT-Bench turns rated, unrated (an answer with no rating), unanswered and rejected; the cost of every attempt; whether every call was answered; the numpy, scikit-learn and platform the LC's folds follow |
+| `results/benchmarks.csv` | per model × method × seed × judge: AlpacaEval's raw, discrete and LC win rates; MT-Bench turn 1, turn 2 and average; Arena-Hard-Auto's win rate against gpt-4-0314 with its 95% interval and its verdict, missing, rejected and second-attempt counts; reply length (tokens and characters, mean and sample std; MT-Bench per turn) and the share cut at the cap; the shares of replies with special tokens removed or empty; MT-Bench turns rated, unrated (an answer with no rating), unanswered and rejected; the cost of every attempt; whether every call was answered; the numpy, scikit-learn and platform the LC's folds follow |
 | `results/benchmark_differences.csv` | per model × seed × judge, each Q2 and Q3 comparison (`config.COMPARISONS`): the arm minus its baseline for the raw and LC win rates and the MT-Bench average, turn 1 and turn 2, with 90% and 95% paired-bootstrap intervals over prompts, n, and whether both arms were fully answered |
 | [`results/selective_dpo_agreement.json`](results/selective_dpo_agreement.json) | agreement of our per-pair losses with Selective DPO's four released orders (Spearman's ρ; overlap, Jaccard and Cohen's κ of the hardest halves; a 95% pair-bootstrap interval for the Qwen2.5-7B order), next to Selective DPO's agreement with itself across seeds and base models |
 
@@ -176,10 +176,13 @@ packed into the tar as it is.
   length-controlled win rates), ported from its code at `cd543a1`
 - [`mt_bench_eval.py`](eval/mt_bench_eval.py): MT-Bench's single-answer grading (judge prompt per category and turn, the
   [[rating]] rule, turn-1, turn-2 and overall scores), ported from FastChat's code at `587d5cf`
+- [`arena_hard.py`](eval/arena_hard.py): Arena-Hard-Auto v0.1's pairwise judging (two games against gpt-4-0314,
+  the `[[A>>B]]` labels and a follow-up turn, the Bradley-Terry win rate and its bootstrap), ported from its code at
+  `3071ef9`
 - [`jobs.py`](eval/jobs.py): the judge calls: built from a run's pulled replies (each prompt checked against the
   pinned one), keyed by what the judge sees, and read back from their logs
 - [`judge.py`](eval/judge.py) (paid): send every pulled run's calls to both judges, logging each attempt in
-  `runs/exp2/eval/<judge>/`; a rerun sends only the calls not done (`make experiment2:eval:judge_smoke`, 12 calls on a
+  `runs/exp2/eval/<judge>/`; a rerun sends only the calls not done (`make experiment2:eval:judge_smoke`, 16 calls on a
   stand-in reply, then `make experiment2:eval:judge`)
 - [`score.py`](eval/score.py): score the logged replies into per-prompt tables
   (`runs/exp2/eval/judgments_<benchmark>.parquet`) and `results/benchmarks.csv`, per run and judge
@@ -206,5 +209,5 @@ Planned:
 3. Seeds: 3 seeds (36 runs, as in the PAP) or 1 seed first (12 runs)?
 4. Pairs over 1,024 tokens: truncate or drop?
 5. Benchmark judges: settled (team, 2026-11-29). GPT-4o (main numbers) and Grok 4.20 judge AlpacaEval 2.0 and
-   MT-Bench for all 14 runs; Arena-Hard-Auto's judging is postponed (`docs/plan.md` Step 6).
+   MT-Bench and Arena-Hard-Auto for all 14 runs; Arena-Hard-Auto is generated and judged last (`docs/plan.md` Step 6).
 6. Checkpoints: keep weights on GPU / publish from laptop, or discard weights after `generate.py`?

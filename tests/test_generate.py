@@ -163,3 +163,27 @@ def test_generate_saves_each_batch_and_a_stopped_run_resumes_without_redoing_the
     assert resumed == whole and [seed for _, _, seed in calls] == [42000, 42001, 42002, 42003]
     assert calls[0][1] == (0.7, 2048)
     assert resumed[4]["responses"] == ["r(P1)", "r(P1 / r(P1) / F1)"]  # turn 2 sees the saved turn-1 reply
+
+
+def test_a_benchmark_left_out_is_skipped_and_the_others_keep_their_batch_numbers(tmp_path, monkeypatch):
+    tcfg, gen = _load_generate(tmp_path, monkeypatch)
+    monkeypatch.setattr(tcfg, "GEN_BATCH_SIZE", 2)
+    items = [
+        {"benchmark": "alpaca_eval", "prompt_id": "a0", "category": "c", "turns": ["Q"]},
+        {"benchmark": "arena_hard", "prompt_id": "h0", "category": "c", "turns": ["H"]},
+        {"benchmark": "mt_bench", "prompt_id": "m0", "category": "writing", "turns": ["P", "F"]},
+    ]
+    seeds = {}
+
+    def fake_batch(model: object, tok: object, convs: list, setting: tuple, seed: int) -> list[dict[str, object]]:
+        seeds[convs[0][-1]["content"]] = seed
+        return [{"text": "r", "tokens": 1, "finish": "stop", "prompt_tokens": 1, "special_tokens": 0}] * len(convs)
+
+    monkeypatch.setattr(gen, "generate_batch", fake_batch)
+    monkeypatch.setattr(tcfg, "GEN_BENCHMARKS", ("alpaca_eval", "mt_bench"))
+    rows = gen.generate_for_items(None, None, items, None, 42)
+    assert [r["prompt_id"] for r in rows] == ["a0", "m0"] and "H" not in seeds
+    without = dict(seeds)
+    monkeypatch.setattr(tcfg, "GEN_BENCHMARKS", ("alpaca_eval", "arena_hard", "mt_bench"))
+    gen.generate_for_items(None, None, items, None, 42)
+    assert {k: seeds[k] for k in without} == without  # adding Arena-Hard back leaves every other batch's seed

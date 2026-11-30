@@ -13,21 +13,12 @@ from pydantic import JsonValue
 import audit_dpo.config
 import audit_dpo.log
 from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import alpaca_eval, jobs, mt_bench_eval
+from experiment_02_label_swap.eval import alpaca_eval, arena_hard, jobs, mt_bench_eval
 
 logger = logging.getLogger(__name__)
 
 Generations = dict[str, list[jobs.Generation]]
-Last = dict[tuple[str, str, int, str], dict[str, JsonValue]]  # each call's last logged attempt, by its key
 UNANSWERED = ["to_send", "error"]  # the calls with no reply yet
-
-
-def state(job: jobs.Job, judge: str, last: Last) -> tuple[str, dict[str, JsonValue] | None]:
-    """Return where a call stands, "unjudged", "to_send", or its last attempt's status, and that attempt."""
-    if job.unjudged is not None:
-        return "unjudged", None
-    line = last.get(jobs.key(job, judge))
-    return ("to_send", None) if line is None else (str(line["status"]), line)
 
 
 def reply_columns(item: jobs.Generation, turn: int) -> dict[str, JsonValue]:
@@ -41,13 +32,13 @@ def reply_columns(item: jobs.Generation, turn: int) -> dict[str, JsonValue]:
     }
 
 
-def alpaca_eval_rows(generations: Generations, judge: str, last: Last) -> pd.DataFrame:
+def alpaca_eval_rows(generations: Generations, judge: str, last: jobs.Last) -> pd.DataFrame:
     """Return one row per AlpacaEval instruction: its preference (NaN if none), both answers' lengths, its state."""
     reference = pd.read_json(audit_dpo.config.INPUTS["alpaca_eval_reference"].path)
     items, item_jobs = generations["alpaca_eval"], jobs.alpaca_eval_jobs(generations["alpaca_eval"])
     rows = []
     for i, (item, job, ref) in enumerate(zip(items, item_jobs, reference.itertuples(), strict=True)):
-        status, line = state(job, judge, last)
+        status, line = jobs.state(job, judge, last)
         switched = alpaca_eval.switched(ref.instruction)
         logprobs = alpaca_eval.token_logprobs(line["logprobs"]) if status == "ok" else None
         preference = job.unjudged if status == "unjudged" else math.nan
@@ -68,12 +59,12 @@ def alpaca_eval_rows(generations: Generations, judge: str, last: Last) -> pd.Dat
     return pd.DataFrame(rows)
 
 
-def mt_bench_rows(generations: Generations, judge: str, last: Last) -> pd.DataFrame:
+def mt_bench_rows(generations: Generations, judge: str, last: jobs.Last) -> pd.DataFrame:
     """Return one row per MT-Bench question and turn: its rating (-1 if none), the reply's length, its state."""
     items = {item.prompt_id: item for item in generations["mt_bench"]}
     rows = []
     for job in jobs.mt_bench_jobs(generations["mt_bench"]):
-        item, (status, line) = items[job.prompt_id], state(job, judge, last)
+        item, (status, line) = items[job.prompt_id], jobs.state(job, judge, last)
         rating = mt_bench_eval.rating(line["text"]) if status == "ok" else -1.0
         rows.append(
             {
@@ -87,6 +78,30 @@ def mt_bench_rows(generations: Generations, judge: str, last: Last) -> pd.DataFr
                 "judge_finish": line["finish_reason"] if line else None,
                 **reply_columns(item, job.turn),
                 "judge_model": line["model"] if line else None,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def arena_hard_rows(generations: Generations, judge: str, last: jobs.Last) -> pd.DataFrame:
+    """Return one row per Arena-Hard question and game: its verdict (None if none), its attempts, the reply's length."""
+    items = {item.prompt_id: item for item in generations["arena_hard"]}
+    rows = []
+    for i, job in enumerate(jobs.arena_hard_jobs(generations["arena_hard"])):
+        status, judgment, lines = jobs.judgment(job, judge, last)
+        label = arena_hard.verdict(judgment)[0] if status == "ok" else None
+        rows.append(
+            {
+                "prompt_id": job.prompt_id,
+                "question_index": i // 2,  # the pinned order, both games of a question in turn
+                "category": items[job.prompt_id].category,
+                "game": job.turn,
+                "status": "no_verdict" if status == "ok" and label not in arena_hard.LABELS else status,
+                "verdict": label,
+                "attempts": len(lines),
+                "judge_finish": lines[-1]["finish_reason"] if lines else None,
+                **reply_columns(items[job.prompt_id], 1),
+                "judge_model": lines[-1]["model"] if lines else None,
             }
         )
     return pd.DataFrame(rows)
@@ -109,6 +124,23 @@ def mt_bench_scores(rows: pd.DataFrame) -> dict[str, float | int]:
     counts = {f"mt_n_{status}": int((rows.status == status).sum()) for status in ("unrated", "rejected")}
     unanswered = int(rows.status.isin(UNANSWERED).sum())
     return {f"mt_{k}": v for k, v in mt_bench_eval.scores(rows).items()} | counts | {"mt_n_unanswered": unanswered}
+
+
+def arena_hard_scores(rows: pd.DataFrame) -> dict[str, float | int]:
+    """Return Arena-Hard's win rate against gpt-4-0314 and show_result's 95% interval, NaN if none, and the gaps."""
+    names = ("win_rate", "ci95_low", "ci95_high")
+    scores = {f"ah_{k}": np.nan for k in names}
+    battles = arena_hard.battles(rows.assign(model="run"))
+    if len(battles):
+        found = arena_hard.leaderboard(battles).iloc[0]
+        scores = {f"ah_{k}": found[column] for k, column in zip(names, ("win_rate", "lower", "upper"), strict=True)}
+    return scores | {
+        "ah_n_verdicts": int((rows.status == "ok").sum()),
+        "ah_n_no_verdict": int((rows.status == "no_verdict").sum()),
+        "ah_n_rejected": int((rows.status == "rejected").sum()),
+        "ah_n_unanswered": int(rows.status.isin(UNANSWERED).sum()),
+        "ah_n_second_attempts": int((rows.attempts == 2).sum()),
+    }
 
 
 def lengths(rows: pd.DataFrame, prefix: str) -> dict[str, float]:
@@ -148,30 +180,38 @@ def run_columns(run: str, judge: str) -> dict[str, str | int]:
 
 
 def summary(
-    head: dict[str, str | int], alpaca: pd.DataFrame, mt: pd.DataFrame, gamed: pd.DataFrame, cost: float
+    head: dict[str, str | int], tables: dict[str, pd.DataFrame], gamed: pd.DataFrame, cost: float
 ) -> dict[str, JsonValue]:
-    """Return one results row: the run and judge, both benchmarks' scores and replies, cost, completeness, versions."""
+    """Return one results row: the run and judge, each benchmark's scores and replies, cost, completeness, versions."""
+    alpaca, mt = tables["alpaca_eval"], tables["mt_bench"]
     scores = alpaca_eval_scores(alpaca, gamed) | mt_bench_scores(mt)
     replies = lengths(alpaca, "ae") | lengths(mt[mt.turn == 1], "mt_turn_1") | lengths(mt[mt.turn == 2], "mt_turn_2")
     replies |= reply_shares(alpaca, "ae") | reply_shares(mt, "mt")
-    complete = not pd.concat([alpaca.status, mt.status]).isin(UNANSWERED).any()  # every call answered
+    if "arena_hard" in tables:  # Arena-Hard's columns are empty for a run with no replies to it yet
+        arena = tables["arena_hard"]
+        scores |= arena_hard_scores(arena)
+        once = arena[arena.game == 1]  # both games judge the same reply
+        replies |= lengths(once, "ah") | reply_shares(once, "ah")
+    answered = not pd.concat([table.status for table in tables.values()]).isin(UNANSWERED).any()
+    complete = answered and tables.keys() == jobs.COUNTS.keys()  # every benchmark generated, every call answered
     run = {"cost_usd": cost, "complete": complete}  # the cost of every attempt, retries included
     return head | scores | replies | run | environment()
 
 
 def score_all(pulled: dict[str, Generations], gamed: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """Return the per-prompt tables of every run and judge, and the results, one row per run and judge."""
-    tables, results = {"alpaca_eval": [], "mt_bench": []}, []
+    tables, results = {name: [] for name in jobs.COUNTS}, []
+    rows = {"alpaca_eval": alpaca_eval_rows, "mt_bench": mt_bench_rows, "arena_hard": arena_hard_rows}
     for run, generations in pulled.items():
         for judge in config.JUDGES:
             calls, head = jobs.read_calls(run, judge), run_columns(run, judge)
-            last = {tuple(r[k] for k in jobs.KEYS): r for r in calls.to_dict("records")}  # the last wins
-            alpaca, mt = alpaca_eval_rows(generations, judge, last), mt_bench_rows(generations, judge, last)
-            results.append(summary(head, alpaca, mt, gamed, calls.cost_usd.astype(float).sum()))
-            tables["alpaca_eval"].append(alpaca.assign(**head))
-            tables["mt_bench"].append(mt.assign(**head))
+            last = jobs.last_attempts(calls)
+            found = {name: rows[name](generations, judge, last) for name in jobs.COUNTS if generations[name]}
+            results.append(summary(head, found, gamed, calls.cost_usd.astype(float).sum()))
+            for name, table in found.items():
+                tables[name].append(table.assign(**head))
             logger.info("%s %s: %s", run, judge, {k: v for k, v in results[-1].items() if k.endswith("rate")})
-    return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items()}, pd.DataFrame(results)
+    return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}, pd.DataFrame(results)
 
 
 def write(tables: dict[str, pd.DataFrame], results: pd.DataFrame) -> None:

@@ -132,6 +132,9 @@ MT_BENCH_TEMPERATURES = {
 GEN_MAX_NEW_TOKENS = {"alpaca_eval": 2048, "arena_hard": 4096, "mt_bench": 1024}
 GEN_TOP_P, GEN_TOP_K = 1.0, 50
 GEN_BATCH_SIZE = 16  # one decoding setting per batch; 16 keeps a 4,096-token Arena-Hard batch within one 80 GB GPU
+# Generated now (2026-11-30); Arena-Hard-Auto later. Its batches keep their numbers and seeds, so adding it only
+# generates the missing batches.
+GEN_BENCHMARKS = ("alpaca_eval", "mt_bench")
 DATASET_POINTER = Path(__file__).resolve().with_name("dataset.json")
 OUT_DIR = Path(__file__).resolve().with_name("out")
 

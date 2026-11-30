@@ -11,7 +11,7 @@ import pytest
 import audit_dpo.config
 from audit_dpo import openrouter
 from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import jobs, judge
+from experiment_02_label_swap.eval import arena_hard, jobs, judge
 
 TOP = {"content": [{"token": "M", "logprob": -0.1, "top_logprobs": [{"token": "M", "logprob": -0.1}]}]}
 RUN = "qwen3-0.6b/sft/seed42"
@@ -219,10 +219,11 @@ def test_a_call_s_key_changes_with_what_reaches_the_judge_not_with_its_routing(m
     assert (jobs.key(one, "gpt-4o") == before) is same
 
 
-def test_the_smoke_run_is_twelve_calls_on_both_orders_and_both_mt_bench_prompts():
-    pins = [audit_dpo.config.INPUTS["alpaca_eval_reference"], audit_dpo.config.RAW_INPUTS["mt_bench_questions"]]
+def test_the_smoke_run_is_sixteen_calls_on_both_orders_both_mt_bench_prompts_and_both_arena_hard_games():
+    pins = [audit_dpo.config.INPUTS[name] for name in ("alpaca_eval_reference", "arena_hard_questions")]
+    pins += [audit_dpo.config.RAW_INPUTS[name] for name in ("mt_bench_questions", "arena_hard_baseline")]
     if not all(pin.path.exists() for pin in pins):
-        pytest.skip("AlpacaEval's and MT-Bench's files not downloaded (make data)")
+        pytest.skip("the benchmarks' files not downloaded (make data)")
     smoke = judge.runs("smoke")["smoke"]
     assert [(j.prompt_id, j.turn) for j in smoke] == [
         ("alpaca_0000", 1),
@@ -231,8 +232,10 @@ def test_the_smoke_run_is_twelve_calls_on_both_orders_and_both_mt_bench_prompts(
         ("mt_81", 2),
         ("mt_101", 1),
         ("mt_101", 2),
+        ("b73a766af676460dabf4a58788c10b29", 1),
+        ("b73a766af676460dabf4a58788c10b29", 2),
     ]
-    assert len(smoke) * len(config.JUDGES) == 12
+    assert len(smoke) * len(config.JUDGES) == 16
 
 
 def test_a_call_unusable_twice_is_left_out_and_the_run_goes_on(judges):
@@ -328,3 +331,54 @@ def test_running_the_module_without_smoke_or_all_stops_before_any_call(args, mon
     monkeypatch.delitem(sys.modules, "experiment_02_label_swap.eval.judge", raising=False)
     with pytest.raises(SystemExit, match="usage: .* smoke\\|all"):
         runpy.run_module("experiment_02_label_swap.eval.judge", run_name="__main__")
+
+
+def arena_hard_calls():
+    """Return two Arena-Hard questions' games."""
+    return [job("arena_hard", question, game) for question in ("q1", "q2") for game in (1, 2)]
+
+
+def test_an_arena_hard_judgment_with_no_label_is_continued_once_and_a_rerun_sends_nothing(judges):
+    posts, serve, plan = judges
+    plan["calls"] = arena_hard_calls()
+
+    def judged(body):
+        first = len(body["messages"]) == 1
+        unlabelled = first and "q1 turn 1" in body["messages"][0]["content"]
+        return reply(body, text="Both are fine." if unlabelled else "My final verdict is [[A>B]].")
+
+    serve["answer"] = judged
+    judge.main("all")
+    assert len(posts) == (4 + 1) * 2 and {(p["max_tokens"], p["temperature"]) for p in posts} == {(4096, 0)}
+    again = [p for p in posts if len(p["messages"]) == 3]
+    assert len(again) == 2 and again[0]["messages"][1:] == [
+        {"role": "assistant", "content": "Both are fine."},
+        {"role": "user", "content": arena_hard.FOLLOW_UP},
+    ]
+    assert all(len(logged(name, "ok")) == 5 for name in config.JUDGES)
+    judge.main("all")
+    assert len(posts) == 10
+
+
+def test_a_judgment_still_unlabelled_after_its_second_attempt_fails_the_smoke_run(judges):
+    posts, serve, plan = judges
+    plan["calls"] = arena_hard_calls()
+    serve["answer"] = lambda body: reply(body, text="Both are fine.")
+    with pytest.raises(SystemExit, match="8 unscored"):  # every game, for both judges
+        judge.main("smoke")
+    assert len(posts) == 4 * 2 * 2
+
+
+def test_a_second_attempt_that_failed_is_sent_on_the_rerun(judges):
+    posts, serve, plan = judges
+    plan["calls"] = arena_hard_calls()[:1]
+
+    def flaky(body):
+        return httpx.Response(503) if len(body["messages"]) == 3 else reply(body, text="Both are fine.")
+
+    serve["answer"] = flaky
+    judge.main("all")
+    assert len(posts) == (1 + 4) * 2  # the second attempt is tried 4 times, then left
+    serve["answer"] = lambda body: reply(body, text="[[B>>A]]")
+    judge.main("all")
+    assert len(posts) == 10 + 2 and all(len(logged(name, "ok")) == 2 for name in config.JUDGES)

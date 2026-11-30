@@ -39,8 +39,9 @@ EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the per-prompt tables
 BENCHMARKS_REPO = "benchmarks"  # on huggingface.co/auditdpo: the pulled replies, the judge logs and the scored tables
 WORKERS = 16  # calls in flight per judge, as the panel
 # The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
-# (alpaca_eval.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference.
-SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101")
+# (alpaca_eval.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference, and Arena-Hard's
+# shortest question (with gpt-4-0314's answer) is judged in both games, the baseline first and then the reply first.
+SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101", "b73a766af676460dabf4a58788c10b29")
 BOOTSTRAP_REPLICATES = 2000  # resamples with replacement (pairs, or benchmark prompts), as in Experiment 1
 BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
 # The PAP's arm comparisons on the benchmarks, each an arm minus its baseline (comparison.py): Q2 sets Audit
@@ -86,4 +87,9 @@ ALPACA_EVAL_JUDGES = {
 MT_BENCH_JUDGES = {
     name: openrouter.Judge(**pin, max_tokens=2048, sampling={"temperature": 0}) for name, pin in JUDGES.items()
 }
-BENCHMARK_JUDGES = {"alpaca_eval": ALPACA_EVAL_JUDGES, "mt_bench": MT_BENCH_JUDGES}
+# Arena-Hard-Auto v0.1 answers the question itself, compares, then gives a [[verdict]] (judge_config.yaml: temperature
+# 0, at most 4,096 tokens; gen_judgment.py sends no other setting).
+ARENA_HARD_JUDGES = {
+    name: openrouter.Judge(**pin, max_tokens=4096, sampling={"temperature": 0}) for name, pin in JUDGES.items()
+}
+BENCHMARK_JUDGES = {"alpaca_eval": ALPACA_EVAL_JUDGES, "mt_bench": MT_BENCH_JUDGES, "arena_hard": ARENA_HARD_JUDGES}

@@ -49,7 +49,8 @@ experiment2\:publish: data
 experiment2\:analysis\:agreement: data
 	$(PY) -m experiment_02_label_swap.analysis.agreement
 
-# Paid: the smoke run sends 12 calls on a stand-in reply; the full run judges every pulled run.
+# Paid: the smoke run sends 16 calls on a stand-in reply (more if a judgment needs its second attempt); the full run
+# judges every pulled run.
 experiment2\:eval\:judge_smoke: data
 	$(PY) -m experiment_02_label_swap.eval.judge smoke
 
