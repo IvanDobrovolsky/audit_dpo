@@ -18,9 +18,6 @@ from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 logger = logging.getLogger(__name__)
 
-GEN_BATCH_SIZE = 32
-GEN_MAX_NEW_TOKENS = 1024
-
 
 def _render_chats(tokenizer: PreTrainedTokenizerBase, conversations: list[list[dict[str, str]]]) -> list[str]:
     """Render conversations with add_generation_prompt=True and thinking disabled."""
@@ -38,21 +35,29 @@ def _render_chats(tokenizer: PreTrainedTokenizerBase, conversations: list[list[d
 
 @torch.inference_mode()
 def generate_batch(
-    model: PreTrainedModel, tokenizer: PreTrainedTokenizerBase, conversations: list[list[dict[str, str]]]
+    model: PreTrainedModel,
+    tokenizer: PreTrainedTokenizerBase,
+    conversations: list[list[dict[str, str]]],
+    setting: tuple[float, int],
+    seed: int,
 ) -> list[dict[str, object]]:
-    """Generate greedy replies for a batch: each reply's text, tokens, why it ended, prompt length, special tokens."""
+    """Generate a batch at one (temperature, max new tokens): each reply's text, tokens, ending, prompt, special tokens."""
+    temperature, max_new_tokens = setting
     enc = tokenizer(_render_chats(tokenizer, conversations), return_tensors="pt", padding=True)
     prompt_tokens = enc["attention_mask"].sum(dim=1).tolist()
-    if max(prompt_tokens) + GEN_MAX_NEW_TOKENS > model.config.max_position_embeddings:
-        raise SystemExit(
-            f"generate: a {max(prompt_tokens)}-token prompt plus {GEN_MAX_NEW_TOKENS} new tokens is too long"
-        )
+    if max(prompt_tokens) + max_new_tokens > model.config.max_position_embeddings:
+        raise SystemExit(f"generate: a {max(prompt_tokens)}-token prompt plus {max_new_tokens} new tokens is too long")
     enc = {k: v.to(model.device) for k, v in enc.items()}
     stop_ids = common.stop_token_ids(tokenizer)
+    torch.manual_seed(seed)  # seeded per batch, so a resumed run samples what an unbroken one would
+    sampled = temperature >= 1e-4  # FastChat's rule
     out = model.generate(
         **enc,
-        max_new_tokens=GEN_MAX_NEW_TOKENS,
-        do_sample=False,
+        max_new_tokens=max_new_tokens,
+        do_sample=sampled,
+        temperature=temperature if sampled else None,
+        top_p=config.GEN_TOP_P if sampled else None,
+        top_k=config.GEN_TOP_K if sampled else None,
         pad_token_id=int(tokenizer.pad_token_id),
         eos_token_id=stop_ids,
     )
@@ -79,63 +84,91 @@ def decode_replies(
     return replies
 
 
-def _run_turn_one(
-    model: PreTrainedModel, tokenizer: PreTrainedTokenizerBase, items: list[dict[str, object]]
-) -> list[list[dict[str, object]]]:
-    """Generate Turn-1 replies for every benchmark item in batches."""
-    replies: list[list[dict[str, object]]] = [[] for _ in items]
-    for start in range(0, len(items), GEN_BATCH_SIZE):
-        convs = [[{"role": "user", "content": str(it["turns"][0])}] for it in items[start : start + GEN_BATCH_SIZE]]
-        for offset, reply in enumerate(generate_batch(model, tokenizer, convs)):
-            replies[start + offset].append(reply)
-    return replies
+def setting(item: dict[str, object]) -> tuple[float, int]:
+    """Return an item's decoding: its benchmark's (or MT-Bench category's) temperature, and its benchmark's token cap."""
+    bench = str(item["benchmark"])
+    temperature = (
+        config.MT_BENCH_TEMPERATURES[str(item["category"])] if bench == "mt_bench" else config.GEN_TEMPERATURE[bench]
+    )
+    return temperature, config.GEN_MAX_NEW_TOKENS[bench]
 
 
-def _run_turn_two(
-    model: PreTrainedModel,
-    tokenizer: PreTrainedTokenizerBase,
-    items: list[dict[str, object]],
-    replies: list[list[dict[str, object]]],
-) -> None:
-    """Generate Turn-2 replies for multi-turn (MT-Bench) items conditioned on the model's own Turn-1 reply."""
-    mt_indices = [i for i, it in enumerate(items) if len(it["turns"]) > 1]
-    for start in range(0, len(mt_indices), GEN_BATCH_SIZE):
-        idx_batch = mt_indices[start : start + GEN_BATCH_SIZE]
-        convs = [
-            [
-                {"role": "user", "content": str(items[i]["turns"][0])},
-                {"role": "assistant", "content": str(replies[i][0]["text"])},
-                {"role": "user", "content": str(items[i]["turns"][1])},
-            ]
-            for i in idx_batch
-        ]
-        for i, reply in zip(idx_batch, generate_batch(model, tokenizer, convs), strict=True):
-            replies[i].append(reply)
+def batches(items: list[dict[str, object]]) -> list[tuple[int, list[int]]]:
+    """Return every batch as (turn, item indices): turn 1, then turn 2, each batch one decoding setting, in order."""
+    found: list[tuple[int, list[int]]] = []
+    for turn in (0, 1):
+        groups: dict[tuple[float, int], list[int]] = {}
+        for i, item in enumerate(items):
+            if len(item["turns"]) > turn:
+                groups.setdefault(setting(item), []).append(i)
+        size = config.GEN_BATCH_SIZE
+        found += [(turn, group[s : s + size]) for group in groups.values() for s in range(0, len(group), size)]
+    return found
+
+
+def conversation(item: dict[str, object], turn: int, first_reply: str) -> list[dict[str, str]]:
+    """Return one item's chat for a turn: its question, or its first exchange (the model's own reply) and follow-up."""
+    if turn == 0:
+        return [{"role": "user", "content": str(item["turns"][0])}]
+    return [
+        {"role": "user", "content": str(item["turns"][0])},
+        {"role": "assistant", "content": first_reply},
+        {"role": "user", "content": str(item["turns"][1])},
+    ]
+
+
+def read_progress(path: Path | None) -> dict[tuple[str, str, int], dict[str, object]]:
+    """Return the replies a stopped run saved, by benchmark, prompt id and turn; a line a crash tore is skipped."""
+    saved: dict[tuple[str, str, int], dict[str, object]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines() if path is not None and path.exists() else []:
+        try:
+            reply = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        saved[(reply.pop("benchmark"), reply.pop("prompt_id"), reply.pop("turn"))] = reply
+    return saved
 
 
 def generate_for_items(
-    model: PreTrainedModel, tokenizer: PreTrainedTokenizerBase, items: list[dict[str, object]]
+    model: PreTrainedModel,
+    tokenizer: PreTrainedTokenizerBase,
+    items: list[dict[str, object]],
+    progress: Path | None = None,
+    seed: int = 0,
 ) -> list[dict[str, object]]:
-    """Run turn-1 (all benchmarks) and turn-2 (MT-Bench) batched generation for one checkpoint."""
-    replies = _run_turn_one(model, tokenizer, items)
-    _run_turn_two(model, tokenizer, items, replies)
-    rows: list[dict[str, object]] = []
-    for item, turns in zip(items, replies, strict=True):
-        texts = [str(r["text"]) for r in turns]
-        rows.append(
-            {
-                **item,
-                "responses": texts,
-                "response_tokens": [r["tokens"] for r in turns],
-                "finish_reasons": [r["finish"] for r in turns],
-                "prompt_tokens": [r["prompt_tokens"] for r in turns],
-                "special_tokens": [r["special_tokens"] for r in turns],
-                "response_chars": [len(text) for text in texts],
-                "total_tokens": sum(int(r["tokens"]) for r in turns),
-                "total_chars": sum(len(text) for text in texts),
-            }
-        )
-    return rows
+    """Generate every item's replies batch by batch, appending each batch to progress, and skip the batches saved."""
+    saved = read_progress(progress)
+    for number, (turn, batch) in enumerate(batches(items)):
+        keys = [(str(items[i]["benchmark"]), str(items[i]["prompt_id"]), turn) for i in batch]
+        if all(key in saved for key in keys):
+            continue
+        first = [str(saved[(*key[:2], 0)]["text"]) if turn else "" for key in keys]
+        convs = [conversation(items[i], turn, reply) for i, reply in zip(batch, first, strict=True)]
+        replies = generate_batch(model, tokenizer, convs, setting(items[batch[0]]), 1000 * seed + number)
+        saved |= dict(zip(keys, replies, strict=True))
+        if progress is not None:
+            with progress.open("a", encoding="utf-8") as handle:
+                for key, reply in zip(keys, replies, strict=True):
+                    line = {"benchmark": key[0], "prompt_id": key[1], "turn": key[2], **reply}
+                    handle.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return [row(item, saved) for item in items]
+
+
+def row(item: dict[str, object], saved: dict[tuple[str, str, int], dict[str, object]]) -> dict[str, object]:
+    """Return one item with its replies, their tokens, why each ended, prompt lengths, special tokens and lengths."""
+    turns = [saved[(str(item["benchmark"]), str(item["prompt_id"]), turn)] for turn in range(len(item["turns"]))]
+    texts = [str(r["text"]) for r in turns]
+    return {
+        **item,
+        "responses": texts,
+        "response_tokens": [r["tokens"] for r in turns],
+        "finish_reasons": [r["finish"] for r in turns],
+        "prompt_tokens": [r["prompt_tokens"] for r in turns],
+        "special_tokens": [r["special_tokens"] for r in turns],
+        "response_chars": [len(text) for text in texts],
+        "total_tokens": sum(int(r["tokens"]) for r in turns),
+        "total_chars": sum(len(text) for text in texts),
+    }
 
 
 def summarize_generations(rows: list[dict[str, object]]) -> dict[str, object]:
@@ -171,7 +204,7 @@ def _model_source(arm: str, seed: int) -> tuple[str, str | None]:
 
 
 def _weights(name: str, revision: str | None) -> str:
-    """Return a local folder holding the checkpoint, downloading a pinned published one (some arms are private)."""
+    """Return a local folder holding the checkpoint, downloading a pinned published one."""
     if revision is None:
         return name
     token_file = Path(config.HF_TOKEN_FILE)
@@ -198,18 +231,22 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     model.eval()
     if torch.cuda.is_available():
         model = model.to("cuda")
+    folder.mkdir(parents=True, exist_ok=True)
+    progress = folder / "replies.partial.jsonl"  # each finished batch, so a stopped run resumes where it was
     logger.info("generate %s seed%s: generating %s benchmark prompts", arm, seed, len(items))
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=common.use_bf16()):
-        rows = generate_for_items(model, tokenizer, items)
-    folder.mkdir(parents=True, exist_ok=True)
+        rows = generate_for_items(model, tokenizer, items, progress, seed)
     with (folder / "generations.jsonl").open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     summary = summarize_generations(rows)
     elapsed_s = round(time.monotonic() - t0, 1)
-    source_info = {"arm": arm, "seed": seed, "model": name, "revision": revision, "max_new_tokens": GEN_MAX_NEW_TOKENS}
+    decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
+    decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
+    source_info = {"arm": arm, "seed": seed, "model": name, "revision": revision, "decoding": decoding}
     common.write_json(folder / "gen_summary.json", {**source_info, "elapsed_s": elapsed_s, **summary})
     common.write_json(marker, {"arm": arm, "seed": seed, "n_prompts": len(rows), "elapsed_s": elapsed_s})
+    progress.unlink()
     logger.info("generate %s seed%s: done in %.1fs", arm, seed, elapsed_s)
     del model
     gc.collect()

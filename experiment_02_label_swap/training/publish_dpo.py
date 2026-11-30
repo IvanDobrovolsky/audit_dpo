@@ -144,7 +144,7 @@ def publish_arm(method: str, seed: int, folder: Path, *, out_dir: Path | None = 
         logger.info("publish_dpo: %s already uploaded at %s@%s; skipping", method, prev["repo"], prev["revision"])
         return str(prev["repo"]), str(prev["revision"])
     hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())
-    hub.create_repo(repo_id, repo_type="model", private=method in config.PRIVATE_METHODS, exist_ok=True)
+    hub.create_repo(repo_id, repo_type="model", private=False, exist_ok=True)
     revision = _upload_arm_files(hub, folder, repo_id, method, weights_done=weights_done, has_gens=has_gens)
     record: dict[str, object] = {
         "method": method,

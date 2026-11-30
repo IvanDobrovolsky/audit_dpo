@@ -26,7 +26,9 @@ def test_generate_strips_each_reply_and_gives_turn_two_the_stripped_turn_one(tmp
     tokenizer = types.SimpleNamespace(all_special_ids=[9], decode=lambda ids, skip_special_tokens: f"\n r{len(ids)} \n")
     seen = []
 
-    def fake_batch(model: object, tok: object, convs: list[list[dict[str, str]]]) -> list[dict[str, object]]:
+    def fake_batch(
+        model: object, tok: object, convs: list[list[dict[str, str]]], *decoding: object
+    ) -> list[dict[str, object]]:
         seen.extend(convs)
         return gen.decode_replies(tok, [[5, 6, 9, 9]] * len(convs), [3] * len(convs), [9])
 
@@ -91,3 +93,73 @@ def test_generate_runs_only_the_named_arms_and_stops_on_an_unknown_one(tmp_path,
     monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-0.6b", "ful_dpo"])
     with pytest.raises(SystemExit, match="unknown arms"):
         gen.main()
+
+
+def test_each_benchmark_decodes_as_selective_dpo_and_fastchat_do(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-1.7b"])
+    tcfg = load_training_module("config")
+    assert tcfg.GEN_TEMPERATURE == {"alpaca_eval": 0.7, "arena_hard": 0.0}
+    assert tcfg.GEN_MAX_NEW_TOKENS == {"alpaca_eval": 2048, "arena_hard": 4096, "mt_bench": 1024}
+    assert set(tcfg.MT_BENCH_TEMPERATURES) == {
+        "writing",
+        "roleplay",
+        "extraction",
+        "math",
+        "coding",
+        "reasoning",
+        "stem",
+        "humanities",
+    }
+    assert (tcfg.GEN_TOP_P, tcfg.GEN_TOP_K) == (1.0, 50)
+
+
+def test_a_batch_holds_one_decoding_setting(tmp_path, monkeypatch):
+    tcfg, gen = _load_generate(tmp_path, monkeypatch)
+    monkeypatch.setattr(tcfg, "GEN_BATCH_SIZE", 2)
+    items = [
+        {"benchmark": "alpaca_eval", "prompt_id": "a0", "category": "c", "turns": ["Q"]},
+        {"benchmark": "arena_hard", "prompt_id": "h0", "category": "c", "turns": ["Q"]},
+        {"benchmark": "mt_bench", "prompt_id": "m81", "category": "writing", "turns": ["P", "F"]},
+        {"benchmark": "mt_bench", "prompt_id": "m111", "category": "math", "turns": ["P", "F"]},
+        {"benchmark": "mt_bench", "prompt_id": "m82", "category": "writing", "turns": ["P", "F"]},
+    ]
+    assert [gen.setting(item) for item in items] == [(0.7, 2048), (0.0, 4096), (0.7, 1024), (0.0, 1024), (0.7, 1024)]
+    assert gen.batches(items) == [(0, [0]), (0, [1]), (0, [2, 4]), (0, [3]), (1, [2, 4]), (1, [3])]
+
+
+def test_generate_saves_each_batch_and_a_stopped_run_resumes_without_redoing_them(tmp_path, monkeypatch):
+    tcfg, gen = _load_generate(tmp_path, monkeypatch)
+    monkeypatch.setattr(tcfg, "GEN_BATCH_SIZE", 2)
+    items = [{"benchmark": "alpaca_eval", "prompt_id": f"a{i}", "category": "c", "turns": [f"Q{i}"]} for i in range(3)]
+    items += [
+        {"benchmark": "mt_bench", "prompt_id": f"m{i}", "category": "writing", "turns": [f"P{i}", f"F{i}"]}
+        for i in range(2)
+    ]
+    assert gen.batches(items) == [(0, [0, 1]), (0, [2]), (0, [3, 4]), (1, [3, 4])]  # turn 1 of all, then turn 2
+    calls, stop_at = [], {"n": 3}
+
+    def fake_batch(
+        model: object, tok: object, convs: list[list[dict[str, str]]], setting: tuple[float, int], seed: int
+    ) -> list[dict[str, object]]:
+        calls.append(([c[-1]["content"] for c in convs], setting, seed))
+        if len(calls) == stop_at["n"]:
+            raise RuntimeError("the instance went down")
+        reply = {"tokens": 1, "finish": "stop", "prompt_tokens": 1, "special_tokens": 0}
+        return [reply | {"text": f"r({' / '.join(m['content'] for m in c)})"} for c in convs]
+
+    monkeypatch.setattr(gen, "generate_batch", fake_batch)
+    progress = tmp_path / "replies.partial.jsonl"
+    with pytest.raises(RuntimeError):
+        gen.generate_for_items(None, None, items, progress, 42)
+    assert len(progress.read_text(encoding="utf-8").splitlines()) == 3  # the two finished batches
+    progress.write_text(progress.read_text(encoding="utf-8") + '{"benchmark": "torn', encoding="utf-8")
+    calls.clear()
+    stop_at["n"] = 0
+    resumed = gen.generate_for_items(None, None, items, progress, 42)
+    # only the batches the stopped run had not saved, at their settings and the seeds an unbroken run gives them
+    assert calls == [(["P0", "P1"], (0.7, 1024), 42002), (["F0", "F1"], (0.7, 1024), 42003)]
+    calls.clear()
+    whole = gen.generate_for_items(None, None, items, None, 42)
+    assert resumed == whole and [seed for _, _, seed in calls] == [42000, 42001, 42002, 42003]
+    assert calls[0][1] == (0.7, 2048)
+    assert resumed[4]["responses"] == ["r(P1)", "r(P1 / r(P1) / F1)"]  # turn 2 sees the saved turn-1 reply

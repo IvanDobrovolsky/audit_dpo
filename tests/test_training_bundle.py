@@ -384,7 +384,7 @@ def test_dpo_ordered_methods_puts_full_first_and_selective_second(monkeypatch):
     ]
 
 
-def test_publish_dpo_keeps_only_the_private_methods_private(tmp_path, monkeypatch):
+def test_publish_dpo_creates_every_arm_s_repo_public(tmp_path, monkeypatch):
     tcfg, pdpo, calls = _load_publish_dpo(tmp_path, monkeypatch)
     token_file = tmp_path / "hf_token"
     token_file.write_text("tok\n", encoding="utf-8")
@@ -394,10 +394,9 @@ def test_publish_dpo_keeps_only_the_private_methods_private(tmp_path, monkeypatc
         (arm_dir / "model").mkdir(parents=True)
         (arm_dir / "done.json").write_text("{}", encoding="utf-8")
         pdpo.publish_arm(method, 42, arm_dir, out_dir=tmp_path)
-    assert tcfg.PRIVATE_METHODS == ("audit_dpo",)
     assert [c for c in calls if c[0] == "create_repo"] == [
         ("create_repo", "auditdpo/qwen3-0.6b-full_dpo-seed42", "model", False),
-        ("create_repo", "auditdpo/qwen3-0.6b-audit_dpo-seed42", "model", True),
+        ("create_repo", "auditdpo/qwen3-0.6b-audit_dpo-seed42", "model", False),
     ]
 
 

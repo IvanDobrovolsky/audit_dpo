@@ -284,8 +284,15 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   - Deviations, reported with the results: GPT-4o and Grok 4.20 replace GPT-4 Turbo (AlpacaEval) and GPT-4
     (MT-Bench), so the scores compare our runs with each other, not with the leaderboards; the LC fit still
     regularises toward AlpacaEval's GPT-4 Turbo-judged length baselines (`df_gamed.csv`); both judges get GPT-4's
-    MT-Bench reference answers; every answer is generated greedily and stripped (FastChat samples writing and
-    roleplay at 0.7 and STEM and humanities at 0.1; Selective DPO samples AlpacaEval at 0.7 for Qwen-2.5).
+    MT-Bench reference answers.
+  - Decoding (changed 2026-11-30, before any judging): Selective DPO's, which follows SimPO's public configs.
+    AlpacaEval is sampled at temperature 0.7 with up to 2,048 new tokens, Arena-Hard is greedy with up to 4,096, and
+    MT-Bench uses FastChat's temperature for the question's category (0.7 writing and roleplay, 0.1 STEM and
+    humanities, greedy otherwise) with up to 1,024. Sampling keeps transformers' top-p 1 and top-k 50, batches hold one
+    setting (16 prompts), each batch is seeded by its number, and replies are stripped. Greedy decoding with a 1,024
+    cap was dropped after the 1.7B SFT replies: 46 of 805 AlpacaEval and 44 of 500 Arena-Hard replies hit the cap,
+    most of them looping (35 and 29), and Qwen3's model card warns that greedy decoding causes endless repetition.
+    Those replies are kept in `runs/exp2/greedy_1024/` and are not judged.
   - Calls: the statuses of Step 1, with a content-filter refusal `rejected`. A call that stops the run is not logged.
     Every other attempt is logged in `runs/exp2/eval/<judge>/<run>.jsonl`. A rerun sends only the calls not done, and
     a call's identity is what the judge sees: model, messages, token limit, sampling and options.

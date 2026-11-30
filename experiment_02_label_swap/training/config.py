@@ -69,6 +69,7 @@ MODELS = {
             "audit_dpo": "6731f6cb103c0160d7a7c7992959151ce62be696",
             "rand50_dpo": "48d2be9abb06795d2f7091b2a03d63f692b0d136",
             "len50_dpo": "715b0370c048dc66542e1ecea3e3f0cc9c968f74",
+            "easylen50_dpo": "42c3a95fb8907f4f112c404cecf68c621ea8276b",
         },
     ),
 }
@@ -92,8 +93,7 @@ SFT_MODEL_REPO = MODEL.sft_model_repo
 SFT_MODEL_REVISION = MODEL.sft_model_revision
 DPO_MODEL_REVISIONS = MODEL.dpo_model_revisions
 HF_ORG = "auditdpo"  # publish_sft.py uploads <HF_ORG>/<slug>-sft, publish_dpo.py <HF_ORG>/<slug>-<method>-seed<seed>
-HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload, generate.py downloads private arms
-PRIVATE_METHODS = ("audit_dpo",)  # labels flipped by a panel with Llama 3.3 70B; private until its licence is settled
+HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload with it, generate.py reads it
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).
 SFT_DATASET = "HuggingFaceH4/ultrachat_200k"
@@ -113,6 +113,25 @@ MT_BENCH_QUESTIONS = (
 )
 
 SEEDS = (42,)
+
+# Benchmark decoding (2026-11-30, before any judging), as Selective DPO follows SimPO: AlpacaEval sampled at temperature
+# 0.7 with 2,048 new tokens, Arena-Hard greedy with 4,096, MT-Bench at FastChat's temperature for the question's category
+# with 1,024 (fastchat/llm_judge at 587d5cf). Sampling keeps transformers' top-p 1 and top-k 50, as both leave them;
+# below 1e-4 FastChat decodes greedily. Greedy decoding left Qwen3 replies looping to the cap (its model card warns of it).
+GEN_TEMPERATURE = {"alpaca_eval": 0.7, "arena_hard": 0.0}  # MT-Bench's comes from MT_BENCH_TEMPERATURES
+MT_BENCH_TEMPERATURES = {
+    "writing": 0.7,
+    "roleplay": 0.7,
+    "extraction": 0.0,
+    "math": 0.0,
+    "coding": 0.0,
+    "reasoning": 0.0,
+    "stem": 0.1,
+    "humanities": 0.1,
+}
+GEN_MAX_NEW_TOKENS = {"alpaca_eval": 2048, "arena_hard": 4096, "mt_bench": 1024}
+GEN_TOP_P, GEN_TOP_K = 1.0, 50
+GEN_BATCH_SIZE = 16  # one decoding setting per batch; 16 keeps a 4,096-token Arena-Hard batch within one 80 GB GPU
 DATASET_POINTER = Path(__file__).resolve().with_name("dataset.json")
 OUT_DIR = Path(__file__).resolve().with_name("out")
 
