@@ -10,6 +10,7 @@ import config
 import pair_dpo
 import pair_metrics
 import pandas as pd
+import publish_dpo
 import torch
 from datasets import Dataset, load_dataset
 
@@ -70,6 +71,25 @@ def _pair_tables(
     return train_pairs, val_pairs
 
 
+def _publish_and_finish_wandb(
+    method: str,
+    seed: int,
+    folder: Path,
+    manifest: dict[str, object],
+    *,
+    out_dir: Path | None,
+    publish: bool,
+) -> None:
+    """Upload the finished arm to Hugging Face (if enabled), log its ref to W&B, and close the W&B run."""
+    if publish:
+        published = publish_dpo.maybe_publish_arm(method, seed, folder, out_dir=out_dir)
+        if published is not None:
+            manifest["checkpoint_hf_repo"], manifest["checkpoint_hf_revision"] = published
+            common.write_json(folder / "manifest.json", common.runtime_metadata(seed, manifest))
+            pair_dpo.log_wandb_checkpoint_ref(method, seed, *published)
+    common.finish_wandb()
+
+
 def run_dpo_arm(
     method: str,
     seed: int,
@@ -86,6 +106,7 @@ def run_dpo_arm(
     logging_steps: int = config.DPO_LOGGING_STEPS,
     precompute_ref: bool = True,
     use_wandb: bool = True,
+    publish: bool = True,
 ) -> Path:
     """Train one DPO arm and write weights, train_log.jsonl, pair_losses_{train,val}.parquet, val_metrics and done."""
     folder = common.run_dir(method, seed, out_dir)
@@ -144,7 +165,6 @@ def run_dpo_arm(
     curve = _eval_curve_from_history(list(trainer.state.log_history))
     val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve, beta=config.DPO_BETA)
     pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
-    common.finish_wandb()
     common.save_weights_only(trainer.model, tokenizer, folder)
     elapsed_s = round(time.monotonic() - t0, 1)
     manifest = {
@@ -167,6 +187,7 @@ def run_dpo_arm(
     }
     _write_arm_outputs(folder, seed, train_pairs, val_pairs, val_summary, manifest)
     common.cleanup_checkpoints(folder / "trainer_tmp")
+    _publish_and_finish_wandb(method, seed, folder, manifest, out_dir=out_dir, publish=publish)
     logger.info(
         "%s seed%s: done in %.1fs (val_loss=%s, acc=%s, train_pairs=%s)",
         method,
@@ -183,10 +204,17 @@ def run_dpo_arm(
     return folder
 
 
+def ordered_methods(methods: list[str]) -> list[str]:
+    """Return DPO methods with full_dpo first (builds ref cache), selective_dpo second, then the rest in order."""
+    priority = [m for m in ("full_dpo", "selective_dpo") if m in methods]
+    return priority + [m for m in methods if m not in priority]
+
+
 def main() -> None:
     """Run DPO for every method in dataset.json and every seed in config.SEEDS."""
     pointer = common.load_dataset_pointer()
-    repo, revision, methods = str(pointer["repo"]), str(pointer["revision"]), list(pointer["methods"])
+    repo, revision = str(pointer["repo"]), str(pointer["revision"])
+    methods = ordered_methods(list(pointer["methods"]))
     for seed in config.SEEDS:
         for method in methods:
             ds = load_dataset(repo, method, revision=revision)

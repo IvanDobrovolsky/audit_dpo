@@ -27,21 +27,23 @@ class ModelConfig:
 
 
 MODELS = {
-    # One NVIDIA L4 (24 GB) on the GCP VM; checkpoints about hourly (SFT 28.5 s/step, DPO ~23 s/step).
+    # One 80 GB H100 or A100 (or 40 GB A100) on Vast.ai; matches qwen3-1.7b's DPO settings (batch 128).
     "qwen3-0.6b": ModelConfig(
         base_model="Qwen/Qwen3-0.6B-Base",
         base_model_revision="da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
         slug="qwen3-0.6b",
-        stages=("sft", "dpo", "two_fold_hardness", "generate"),
-        sft_batch_size=4,
-        sft_grad_accum=16,  # effective batch size = 64
-        sft_save_steps=125,
-        dpo_batch_size=2,
-        dpo_grad_accum=64,  # effective batch size = 128 (small micro-batch for Qwen3's 152k-vocab logits in 24 GB VRAM)
-        dpo_save_steps=75,
-        dpo_precompute_ref_batch_size=4,
-        dataloader_num_workers=4,
-        dataset_num_proc=4,  # matches the 4-vCPU VM
+        stages=("sft", "dpo", "two_fold_hardness", "generate", "publish_dpo"),
+        sft_batch_size=8,
+        sft_grad_accum=8,  # effective batch size = 64
+        sft_save_steps=250,
+        dpo_batch_size=4,
+        dpo_grad_accum=32,  # effective batch size = 128, the same as 1.7B
+        dpo_save_steps=100,
+        dpo_precompute_ref_batch_size=16,
+        dataloader_num_workers=8,
+        dataset_num_proc=8,
+        sft_model_repo="auditdpo/qwen3-0.6b-sft",
+        sft_model_revision="110743850a1f64398f941e530b1511172a367d6d",  # the SFT run, stopping at <|im_end|> too
     ),
     # One 80 GB H100 or A100 on Vast.ai; DPO from the published SFT checkpoint pinned below.
     "qwen3-1.7b": ModelConfig(
@@ -80,8 +82,8 @@ STAGES = MODEL.stages
 
 SFT_MODEL_REPO = MODEL.sft_model_repo
 SFT_MODEL_REVISION = MODEL.sft_model_revision
-HF_ORG = "auditdpo"  # publish_sft.py uploads to <HF_ORG>/<model slug>-sft
-HF_TOKEN_FILE = "/etc/secrets/hf"  # a Hugging Face write token, needed only by publish_sft.py
+HF_ORG = "auditdpo"  # publish_sft.py and publish_dpo.py upload under <HF_ORG>/<model slug>-<arm>
+HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face write token, needed only by publish_sft.py and publish_dpo.py
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).
 SFT_DATASET = "HuggingFaceH4/ultrachat_200k"

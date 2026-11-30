@@ -1,6 +1,6 @@
 # Experiment 2 training bundle
 
-Everything the GPU host needs, unpacked from `training_bundle.tar`. It needs no repository; only `publish_sft.py` needs a key.
+Everything the GPU host needs, unpacked from `training_bundle.tar`. It needs no repository; only `publish_sft.py` and `publish_dpo.py` need `/etc/secrets/hf`.
 
 <details open>
 <summary>Files</summary>
@@ -29,6 +29,8 @@ Everything the GPU host needs, unpacked from `training_bundle.tar`. It needs no 
   e.g. `python run_all.py qwen3-1.7b`.
 - `run_all.py`: single entry point for one model's stages.
 - `publish_sft.py`: uploads a finished SFT checkpoint to `auditdpo/<model>-sft` (write token in `/etc/secrets/hf`).
+- `publish_dpo.py`: uploads each finished DPO arm checkpoint and run logs to `auditdpo/<model>-<arm>`, plus
+  post-generation outputs, 2-fold hardness, and `checkpoints.json` (write token in `/etc/secrets/hf`).
 - `run_and_stop_vast.sh`: on Vast.ai, sets up the venv and W&B and starts `run_all.py` in a detached tmux session;
   `AUTO_STOP=1` stops the instance at the end.
 - `run_and_stop_gcp.sh`: on the GCP VM, runs `run_all.py` and then powers the VM off (`AUTO_STOP=1`).

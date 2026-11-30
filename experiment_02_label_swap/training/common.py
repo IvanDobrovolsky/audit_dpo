@@ -31,9 +31,11 @@ def setup_logging() -> None:
         "dpo",
         "pair_dpo",
         "two_fold_hardness",
+        "generate",
         "smoke_test",
         "run_all",
         "publish_sft",
+        "publish_dpo",
     ):
         logging.getLogger(name).setLevel(logging.INFO)
 

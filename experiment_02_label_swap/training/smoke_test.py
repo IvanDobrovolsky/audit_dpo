@@ -50,7 +50,7 @@ def _synthetic_sft_splits() -> tuple[Dataset, Dataset]:
 def _check_resume_keeps_every_pair(seed: int, train: Dataset, val: Dataset, repo: str, revision: str) -> None:
     """Train with checkpoints, drop the last one, rerun, and check the resumed run still has every pair once."""
     kwargs = {"dataset_repo": repo, "dataset_revision": revision, "out_dir": SMOKE_OUT, "batch_size": 2}
-    kwargs |= {"grad_accum": 1, "eval_steps": 0, "logging_steps": 1, "use_wandb": False}
+    kwargs |= {"grad_accum": 1, "eval_steps": 0, "logging_steps": 1, "use_wandb": False, "publish": False}
     keep = common.cleanup_checkpoints
     common.cleanup_checkpoints = lambda folder: None
     try:
@@ -109,6 +109,7 @@ def main() -> None:
         logging_steps=1,
         precompute_ref=True,
         use_wandb=False,
+        publish=False,
     )
     _verify_pair_table(dpo_dir / "pair_losses_train.parquet", set(dpo_train["prompt_id"]))
     _verify_pair_table(dpo_dir / "pair_losses_val.parquet", set(dpo_val["prompt_id"]))

@@ -14,6 +14,12 @@ WANDB_KEY_FILE="${WANDB_KEY_FILE:-/etc/secrets/forge}"
 
 setup() {
   nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+  df -h / | tail -n 1
+  if [[ -f /etc/secrets/hf ]]; then
+    echo "[run_and_stop_vast] /etc/secrets/hf found: checkpoints will publish to Hugging Face"
+  else
+    echo "[run_and_stop_vast] WARNING: /etc/secrets/hf not found; DPO checkpoints will stay on local disk only"
+  fi
   python3 -c 'import sys; assert sys.version_info >= (3, 11), "use an image with Python 3.11 or newer"'
   if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
@@ -56,4 +62,7 @@ if [[ -z "${TRAIN_IN_TMUX:-}" ]]; then
 fi
 
 trap finish EXIT
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export CUBLAS_WORKSPACE_CONFIG=:4096:8
+export TOKENIZERS_PARALLELISM=false
 .venv/bin/python -u run_all.py "${MODEL}" 2>&1 | tee -a out/run.log

@@ -167,6 +167,27 @@ def log_wandb_val_summary(val_pairs: pd.DataFrame, val_summary: dict[str, object
     wandb.log(payload)
 
 
+def log_wandb_checkpoint_ref(method: str, seed: int, repo_id: str, revision: str) -> None:
+    """Record a published Hugging Face checkpoint revision and reference artifact on the active W&B run."""
+    try:
+        import wandb
+    except ImportError:
+        return
+    if wandb.run is None:
+        return
+    url = f"https://huggingface.co/{repo_id}/tree/{revision}"
+    wandb.run.summary["val_final/checkpoint_hf_repo"] = repo_id
+    wandb.run.summary["val_final/checkpoint_hf_revision"] = revision
+    wandb.run.summary["val_final/checkpoint_hf_url"] = url
+    artifact = wandb.Artifact(
+        name=f"{config.MODEL_SLUG}-{method}-seed{seed}",
+        type="model",
+        metadata={"repo": repo_id, "revision": revision, "method": method, "seed": seed},
+    )
+    artifact.add_reference(url, name="hf_checkpoint")
+    wandb.run.log_artifact(artifact)
+
+
 class PairLoggingDPOTrainer(DPOTrainer):
     """DPOTrainer that captures per-pair DPO loss, log-probs, rewards, completion lengths, and rich W&B metrics."""
 
