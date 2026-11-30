@@ -14,7 +14,7 @@ from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 logger = logging.getLogger(__name__)
 
 COUNTS = {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}  # the items each judged benchmark has
-LATER = "arena_hard"  # generated and judged after the others (docs/plan.md Step 6), so a run may not have it yet
+NOT_RUN = "arena_hard"  # its code is kept, but it is not generated or judged (docs/plan.md Step 6)
 
 
 class Generation(BaseModel):
@@ -87,15 +87,15 @@ def generations_path(root: Path, model: str, arm: str, seed: int) -> Path:
 
 
 def read_generations(path: Path) -> dict[str, list[Generation]]:
-    """Return a run's judged items by benchmark; stop unless each has all its items (LATER may have none), answered."""
+    """Return a run's judged items by benchmark; stop unless each has all its items (NOT_RUN may have none), answered."""
     rows = [Generation.model_validate_json(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     by_benchmark = {name: [r for r in rows if r.benchmark == name] for name in COUNTS}
     counts = {name: len(items) for name, items in by_benchmark.items()}
     answered = all(len(r.responses) == len(r.turns) == len(r.finish_reasons) for r in rows)
-    if counts not in (COUNTS, COUNTS | {LATER: 0}) or not answered:
-        raise SystemExit(f"jobs: {path} lacks items or replies; expected {COUNTS}, or no {LATER} yet")
-    if not counts[LATER]:
-        logger.warning("%s not generated yet in %s, so only the other benchmarks are judged", LATER, path)
+    if counts not in (COUNTS, COUNTS | {NOT_RUN: 0}) or not answered:
+        raise SystemExit(f"jobs: {path} lacks items or replies; expected {COUNTS}, or no {NOT_RUN}")
+    if not counts[NOT_RUN]:
+        logger.info("%s is not run, so only the other benchmarks are judged in %s", NOT_RUN, path)
     return by_benchmark
 
 

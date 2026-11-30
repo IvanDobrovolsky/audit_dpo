@@ -233,6 +233,6 @@ def test_an_arm_with_no_arena_hard_replies_yet_is_compared_on_the_rest(monkeypat
     head = {"model": "qwen3-0.6b", "seed": 42, "judge": "gpt-4o"}
     pd.concat([alpaca(arm).assign(**head) for arm in ARMS]).to_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     pd.concat([mt(arm).assign(**head) for arm in ARMS]).to_parquet(config.EVAL / "judgments_mt_bench.parquet")
-    comparison.main()  # no Arena-Hard table yet
+    comparison.main()  # no Arena-Hard table
     found = pd.read_csv(comparison.OUT)
     assert len(found) == 4 * 5 and "ah_win_rate" not in set(found.statistic)

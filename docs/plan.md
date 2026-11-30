@@ -265,15 +265,16 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   subclass), plus a 2-fold held-out DPO hardness check on `Qwen3-0.6B-SFT` to compare per-pair losses with Selective
   DPO's released learning order. Scaling to `Qwen3-1.7B` and 3 seeds remains a one-line config change for the workshop.
   Updated 2026-11-30: both `Qwen3-0.6B` and `Qwen3-1.7B` run, each as SFT and the six arms, at that one seed and with
-  no hyperparameter search. The evaluation is not downscoped: all three benchmarks are judged by both judges,
-  Arena-Hard-Auto last.
+  no hyperparameter search. Both judges judge AlpacaEval 2.0 and MT-Bench for every run.
+- **Arena-Hard-Auto not run (team decision, 2026-11-30, budget):** a deviation from the PAP's evaluation [PAP §3.6].
+  Its generation, judging and scoring code stays and is tested; no run generates or judges it. The estimate for the
+  seven 1.7B models was $67–119 of judging and 6.5–9.8 H100 hours of generation, and about as much again for 0.6B
+  [agent-reported, from the 1.7B judge logs and generation times].
 - **Compute:** on-demand GCP `g2-standard-4` (1× NVIDIA L4 24 GB, ~$0.71/hr; ~5–8 GPU hours for the downscoped 1-seed
   sweep, auto-stopped on completion); never on a laptop. Since 2026-11-29: Vast.ai H100 instances, one for
   `Qwen3-1.7B` (SFT, the six arms and the 2-fold check, seed 42) and one for the `Qwen3-0.6B` arms.
-- **Benchmarks:** AlpacaEval 2.0 (805 prompts), Arena-Hard-Auto (500) and MT-Bench (80). AlpacaEval and MT-Bench are
-  generated and judged first for all 14 runs; Arena-Hard-Auto is generated and judged after them, with the same
-  decoding (deviation in order only, 2026-11-30: its greedy 4,096-token batches are slow, as one looping reply holds a
-  batch). Batches keep their numbers and seeds, so adding Arena-Hard-Auto generates only its own batches.
+- **Benchmarks:** AlpacaEval 2.0 (805 prompts) and MT-Bench (80), for all 14 runs. Arena-Hard-Auto (500) is not run
+  (above). Batches keep their numbers and seeds, so adding Arena-Hard-Auto later would generate only its own batches.
 - **Benchmark judging (fixed 2026-11-29, before any benchmark result):**
   - Judges: GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) gives the main numbers; DeepSeek V3.1
     (`deepseek/deepseek-chat-v3.1`, CoreWeave endpoint, non-thinking mode) is outside OpenAI, the panel's families

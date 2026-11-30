@@ -8,9 +8,9 @@ reporting increased performance. However, a high DPO loss can also indicate exam
 or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using a
 judge panel. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
 sampling matching Selective DPO’s length distribution) and Easy-Len-50 (Selective DPO difficulty filtering within each
-length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0, Arena-Hard-Auto, and
-MT-Bench. Our results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and
-investigate if Selective DPO’s gains are indeed from length bias.
+length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0 and MT-Bench. Our
+results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and investigate if
+Selective DPO’s gains are indeed from length bias.
 
 ## Questions
 
@@ -28,7 +28,7 @@ flowchart LR
     panel -- "auditdpo/panel" --> train["train<br/>6 training sets, GPU bundle"]
     length -- "auditdpo/length-subsets" --> train
     train -- "auditdpo/dpo-training-sets" --> gpu["train/gpu (GPU host)<br/>SFT, 6 DPO methods, 2-fold check, replies"]
-    gpu --> eval["eval<br/>AlpacaEval 2.0, MT-Bench, Arena-Hard-Auto judges"]
+    gpu --> eval["eval<br/>AlpacaEval 2.0 and MT-Bench judges"]
     eval -- "auditdpo/label-swap" --> analysis["analysis<br/>method differences, agreement, composition"]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
@@ -114,6 +114,14 @@ To rerun the paid and GPU steps and republish the datasets, add these secrets.
   [verified: |w| · 2⁻⁸ > update, counted over the pinned weights on 2026-11-28].
 - Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. A tie is a pair where GPT-4
   gave both answers the same score.
+
+## Future work
+
+- More random seeds: the PAP plans three per model; we ran one (seed 42).
+- Hyperparameter tuning: every method uses Selective DPO's recipe for Qwen2.5-7B (β 0.01, learning rate 8e-7,
+  batch 128), with no search for Qwen3.
+- Arena-Hard-Auto: its generation, judging and scoring code is in the repository and tested, but not run.
+- Larger models, beyond Qwen3 0.6B and 1.7B.
 
 ## Project structure
 

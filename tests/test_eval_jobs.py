@@ -132,9 +132,7 @@ def test_a_game_with_no_label_gets_one_second_attempt_and_its_judgment_joins_bot
     assert jobs.judgment(job, "gpt-4o", labelled) == ("ok", "\n[[A=B]]", [labelled[jobs.key(job, "gpt-4o")]])
 
 
-def test_a_run_with_no_arena_hard_replies_yet_is_judged_on_the_rest_and_a_part_of_them_stops(
-    pinned, monkeypatch, tmp_path
-):
+def test_a_run_with_no_arena_hard_replies_is_judged_on_the_rest_and_a_part_of_them_stops(pinned, monkeypatch, tmp_path):
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
     path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     path.parent.mkdir(parents=True)

@@ -184,7 +184,7 @@ def test_a_judge_with_no_calls_yet_gets_no_scores(pulled):
     assert (results.mt_n_rated == 0).all()
 
 
-def test_a_run_with_no_arena_hard_replies_yet_is_scored_on_the_rest_and_not_complete(pulled, monkeypatch):
+def test_a_run_with_no_arena_hard_replies_is_scored_on_the_rest_and_complete(pulled, monkeypatch):
     path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("".join(line + "\n" for line in lines if '"arena_hard"' not in line), encoding="utf-8")
@@ -192,7 +192,7 @@ def test_a_run_with_no_arena_hard_replies_yet_is_scored_on_the_rest_and_not_comp
     judge.main("all")
     score.main()
     results = pd.read_csv(score.OUT)
-    assert results.ae_win_rate.notna().all() and (results.mt_n_rated == 160).all() and not results.complete.any()
+    assert results.ae_win_rate.notna().all() and (results.mt_n_rated == 160).all() and results.complete.all()
     assert "ah_win_rate" not in results and not (config.EVAL / "judgments_arena_hard.parquet").exists()
 
 

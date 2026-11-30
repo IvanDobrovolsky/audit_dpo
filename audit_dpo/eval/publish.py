@@ -32,12 +32,11 @@ reproduce` recomputes `results/eval_benchmarks.csv` and the `analysis_*` files f
 length-controlled win rate depends on numpy, scikit-learn and the platform, which `eval_benchmarks.csv` records.
 
 The replies repeat each benchmark's prompts under its own licence: AlpacaEval 2.0 (`tatsu-lab/alpaca_eval`,
-CC BY-NC 4.0), MT-Bench (`lm-sys/FastChat`, Apache-2.0) and Arena-Hard-Auto v0.1 (`lmarena-ai/arena-hard-auto-v0.1`,
-Apache-2.0), at the revisions the repository pins.
+CC BY-NC 4.0) and MT-Bench (`lm-sys/FastChat`, Apache-2.0), at the revisions the repository pins.
 
 | File | One line or row per | Holds |
 |---|---|---|
-| `<model>/<arm>/seed<k>/generations.jsonl` | benchmark item (AlpacaEval 2.0, MT-Bench, Arena-Hard) | its prompts, the run's replies, how each reply ended and its tokens |
+| `<model>/<arm>/seed<k>/generations.jsonl` | benchmark item (AlpacaEval 2.0, MT-Bench) | its prompts, the run's replies, how each reply ended and its tokens |
 | `<model>/<arm>/seed<k>/gen_summary.json` | run | the checkpoint that answered, the token cap and the reply lengths |
 | `<model>/full_dpo/seed<k>/pair_losses_train.parquet` | training pair | its DPO loss when DPO first met it, with the log-probs and reward margin |
 | `<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` | training pair | its DPO loss under the 2-fold check's model that did not train on it |

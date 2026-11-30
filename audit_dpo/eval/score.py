@@ -189,13 +189,15 @@ def summary(
     scores = alpaca_eval_scores(alpaca, gamed) | mt_bench_scores(mt)
     replies = lengths(alpaca, "ae") | lengths(mt[mt.turn == 1], "mt_turn_1") | lengths(mt[mt.turn == 2], "mt_turn_2")
     replies |= reply_shares(alpaca, "ae") | reply_shares(mt, "mt")
-    if "arena_hard" in tables:  # Arena-Hard's columns are empty for a run with no replies to it yet
+    if "arena_hard" in tables:  # Arena-Hard's columns are empty for a run with no replies to it
         arena = tables["arena_hard"]
         scores |= arena_hard_scores(arena)
         once = arena[arena.game == 1]  # both games judge the same reply
         replies |= lengths(once, "ah") | reply_shares(once, "ah")
     answered = not pd.concat([table.status for table in tables.values()]).isin(UNANSWERED).any()
-    complete = answered and tables.keys() == jobs.COUNTS.keys()  # every benchmark generated, every call answered
+    complete = answered and tables.keys() >= jobs.COUNTS.keys() - {
+        jobs.NOT_RUN
+    }  # every benchmark run, every call answered
     run = {"cost_usd": cost, "complete": complete}  # the cost of every attempt, retries included
     return head | scores | replies | run | environment()
 
