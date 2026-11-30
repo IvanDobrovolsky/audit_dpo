@@ -175,13 +175,14 @@ def unscored(all_runs: dict[str, list[jobs.Job]]) -> int:
     misses = 0
     for judge in config.JUDGES:
         for run, run_jobs in all_runs.items():
-            calls = jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)
-            ok, last = calls.query("status == 'ok'"), jobs.last_attempts(calls)
-            alpaca = ok[ok.benchmark == "alpaca_eval"].logprobs.map(alpaca_eval.token_logprobs)
-            mt = ok[ok.benchmark == "mt_bench"].text.map(mt_bench.rating)
+            last = jobs.last_attempts(jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge))
+            now = [last.get(jobs.key(job, judge)) for job in run_jobs if job.messages]  # the current calls' last tries
+            ok = [line for line in now if line is not None and line["status"] == "ok"]
+            alpaca = [alpaca_eval.token_logprobs(x["logprobs"]) for x in ok if x["benchmark"] == "alpaca_eval"]
+            mt = [mt_bench.rating(x["text"]) for x in ok if x["benchmark"] == "mt_bench"]
             games = [jobs.judgment(job, judge, last) for job in run_jobs if job.benchmark == "arena_hard"]
             arena = [arena_hard.verdict(text)[0] for status, text, _ in games if status == "ok"]
-            misses += int(alpaca.isna().sum()) + int((mt == -1).sum()) + sum(v not in arena_hard.LABELS for v in arena)
+            misses += sum(v is None for v in alpaca) + mt.count(-1) + sum(v not in arena_hard.LABELS for v in arena)
     return misses
 
 

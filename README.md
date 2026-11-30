@@ -149,6 +149,9 @@ GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
   [verified: |w| · 2⁻⁸ > update, counted over the pinned weights on 2026-11-28].
 - Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. A tie is a pair where GPT-4
   gave both answers the same score.
+- `make reproduce` matches byte for byte on macOS arm64, where the results were computed. `eval_benchmarks.csv`
+  and `analysis_comparison.csv` record numpy, scikit-learn and the platform, because the LC win rate's GroupKFold
+  breaks ties by numpy's argsort, which can vary by platform; elsewhere those two files report `[differs]`.
 
 ## Future work
 

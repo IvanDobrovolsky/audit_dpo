@@ -174,6 +174,15 @@ def test_a_stuck_judge_does_not_hold_up_the_others(panel_env, monkeypatch):
     assert all(len(judge.done_jobs(judge.read_answers(j))) == N_JOBS for j in config.JUDGES)
 
 
+def test_every_call_gets_the_stop_so_a_stop_cuts_its_retries_short(panel_env, monkeypatch):
+    panel_env.append(make_pairs())
+    fake_judges(monkeypatch)
+    stops = []
+    monkeypatch.setattr(openrouter, "attempts", lambda http, pin, user, stopped=None: stops.append(stopped) or iter(()))
+    judge.main()
+    assert len(stops) == N_JOBS * 3 and all(isinstance(s, threading.Event) for s in stops)
+
+
 def test_a_rejected_job_is_done(panel_env, monkeypatch):
     panel_env.append(make_pairs())
     fake_judges(monkeypatch, lambda judge, user: httpx.Response(400, text="too long") if judge == "llama" else None)

@@ -71,7 +71,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
             return
         try:
             user = [{"role": "user", "content": render(texts, job[0], job[1])}]
-            for attempt in openrouter.attempts(http, config.JUDGES[judge], user):
+            for attempt in openrouter.attempts(http, config.JUDGES[judge], user, stopped):
                 line = dict(zip(JOB, job, strict=True)) | attempt.model_dump(include=ATTEMPT)
                 with lock:
                     openrouter.append(config.NEW_ANSWERS / f"{judge}.jsonl", line)

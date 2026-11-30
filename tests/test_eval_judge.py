@@ -316,6 +316,18 @@ def test_a_smoke_run_fails_if_a_judgment_has_no_rating(judges):
         judge.main("smoke")
 
 
+def test_unscored_counts_only_the_last_try_of_each_call_under_the_current_settings(judges, monkeypatch):
+    _, serve, plan = judges
+    serve["answer"] = lambda body: reply(body, text="It is a fine answer.")  # MT-Bench judgments with no rating
+    judge.main("all")
+    assert judge.unscored({RUN: plan["calls"]}) == 4  # two turns for each judge
+    for name, pin in config.MT_BENCH_JUDGES.items():
+        monkeypatch.setitem(config.MT_BENCH_JUDGES, name, pin.model_copy(update={"max_tokens": 2000}))
+    serve["answer"] = reply
+    judge.main("all")  # judged again under the new settings, now rated
+    assert judge.unscored({RUN: plan["calls"]}) == 0
+
+
 def test_a_retry_wait_ends_at_a_stop(monkeypatch):
     naps, stopped = [], judge.threading.Event()
     monkeypatch.setattr(openrouter.time, "sleep", naps.append)
