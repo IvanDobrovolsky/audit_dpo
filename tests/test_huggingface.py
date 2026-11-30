@@ -84,7 +84,7 @@ def test_upload_logs_the_commit_to_pin(hub, logs):
 def test_a_file_with_the_account_id_stops_before_any_call(hub):
     leaked = json.dumps({"error": json.dumps({"user_id": "user_2abc"})}) + "\n"
     with pytest.raises(SystemExit, match="account user id"):
-        huggingface.upload("ds", {"eval/gpt-4o/smoke.jsonl": leaked})
+        huggingface.upload("ds", {"eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": leaked})
     assert hub.calls == [] and hub.tokens == []
     huggingface.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark
 

@@ -216,7 +216,9 @@ def score_all(
             results.append(summary(head, found, gamed, calls.cost_usd.astype(float).sum()))
             for name, table in found.items():
                 tables[name].append(table.assign(**head))
-            logger.info("%s %s: %s", run, judge, {k: v for k, v in results[-1].items() if k.endswith("rate")})
+            logger.info(
+                "%s %s: %s", run, judge, {k: round(float(v), 2) for k, v in results[-1].items() if k.endswith("rate")}
+            )
     return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}, pd.DataFrame(results)
 
 

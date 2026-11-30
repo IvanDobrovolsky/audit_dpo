@@ -14,7 +14,7 @@ from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 logger = logging.getLogger(__name__)
 
 COUNTS = {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}  # the items each judged benchmark has
-NOT_RUN = "arena_hard"  # its code is kept, but it is not generated or judged (docs/plan.md Step 6)
+NOT_RUN = "arena_hard"  # its code is kept, but it is not generated or judged (docs/overview.md Step 6)
 
 
 class Generation(BaseModel):
@@ -59,7 +59,7 @@ def key(job: Job, judge: str) -> tuple[str, str, int, str]:
 
 
 def log_path(root: Path, run: str, judge: str) -> Path:
-    """Return a run's log for one judge under a runs folder: eval/<judge>/<model>_<arm>_seed<k>.jsonl, or smoke.jsonl."""
+    """Return a run's log for one judge under a runs folder: eval/<judge>/<model>_<arm>_seed<k>.jsonl."""
     return root / "eval" / judge / f"{run.replace('/', '_')}.jsonl"
 
 
@@ -217,42 +217,3 @@ def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
 def pulled_runs(root: Path) -> dict[str, list[Job]]:
     """Return the judge calls of every run under a runs folder, by model/arm/seed."""
     return {run: jobs(generations) for run, generations in pulled(root).items()}
-
-
-def stand_in(reply: str) -> dict[str, list[Generation]]:
-    """Return the pinned prompts with every reply set to one text, to bound costs before any reply exists."""
-    reference = pd.read_json(audit_dpo.config.INPUTS["alpaca_eval_reference"].path)
-    alpaca = [
-        Generation(
-            benchmark="alpaca_eval",
-            prompt_id=f"alpaca_{i:04d}",
-            category=r.dataset,
-            turns=[r.instruction],
-            responses=[reply],
-            finish_reasons=["length"],
-        )
-        for i, r in enumerate(reference.itertuples())
-    ]
-    mt = [
-        Generation(
-            benchmark="mt_bench",
-            prompt_id=f"mt_{q['question_id']}",
-            category=q["category"],
-            turns=q["turns"],
-            responses=[reply, reply],
-            finish_reasons=["length", "length"],
-        )
-        for q in pinned_lines("mt_bench_questions")
-    ]
-    arena = [
-        Generation(
-            benchmark="arena_hard",
-            prompt_id=q.question_id,
-            category=q.cluster,
-            turns=q.turns,
-            responses=[reply],
-            finish_reasons=["length"],
-        )
-        for q in arena_hard_questions().itertuples()
-    ]
-    return {"alpaca_eval": alpaca, "mt_bench": mt, "arena_hard": arena}

@@ -1,5 +1,11 @@
 # Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization
 
+<p align="center">
+  <a href="https://web.stanford.edu/class/cs329h/">Stanford CS329H</a> ·
+  <a href="docs/overview.md">Overview</a> ·
+  <a href="docs/references.bib">References</a>
+</p>
+
 ## Abstract
 
 Data selection methods for Direct Preference Optimization (DPO) often drop a large amount of costly and scarce
@@ -14,39 +20,30 @@ Selective DPO’s gains are indeed from length bias.
 
 ## Research Questions
 
-- **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
-  many are actually hard?
-- **Q2:** Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
-- **Q3:** How much of the ranking, and of the gain, comes from response length?
+1. How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
+   many are actually hard?
+2. Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
+3. How much of the ranking, and of the gain, comes from response length?
 
 ## Pipeline
 
 ```mermaid
 flowchart LR
-    inputs[("Pinned inputs<br/>UltraFeedback, Selective DPO's scores, HelpSteer3")] --> panel["panel<br/>3 LLM judges, 100-pair author audit"]
-    inputs --> length["length<br/>length vs hardness, 4 training subsets"]
-    panel -- "auditdpo/panel" --> train["train<br/>6 training sets, GPU bundle"]
-    length -- "auditdpo/length-subsets" --> train
-    train -- "auditdpo/dpo-training-sets" --> gpu["train/gpu (GPU host)<br/>SFT, 6 DPO methods, 2-fold check, replies"]
-    gpu --> eval["eval<br/>AlpacaEval 2.0 and MT-Bench judges"]
-    eval -- "auditdpo/label-swap" --> analysis["analysis<br/>method differences, agreement, composition"]
+    data[("UltraFeedback pairs,<br/>ranked by difficulty")]
+    panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
+    length["<b>length</b><br/>Answer length vs Selective DPO's hardness,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
+    train["<b>train</b><br/>SFT, then DPO on 6 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO"]
+    eval["<b>eval</b><br/>GPT-4o and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
+    analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
+    data --> panel --> train --> eval --> analysis
+    data --> length --> train
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
-    class inputs,panel,length,train,gpu,eval,analysis step
+    class data,panel,length,train,eval,analysis step
     linkStyle default stroke:#B1040E
 ```
 
-| Step | Answers | Make targets | Results in [`results/`](results/) |
-|---|---|---|---|
-| [`panel`](audit_dpo/panel/) | Q1 | `panel-judge` ($), `panel-audit`, `panel-rater`, `panel-score`, `panel-publish` | `panel_summary.json`, `panel_reliability.json`, `panel_audit.json` |
-| [`length`](audit_dpo/length/) | Q3 (ranking) | `length-hardness`, `length-subsets`, `length-publish` | `length_hardness.json`, `length_subsets.json` |
-| [`train`](audit_dpo/train/) | Q2, Q3 | `train-publish`, `train-bundle`; on the GPU host `run_all.py <model>` | |
-| [`eval`](audit_dpo/eval/) | Q2, Q3 | `eval-smoke` ($), `eval-judge` ($), `eval-score`, `eval-publish` | `eval_benchmarks.csv` |
-| [`analysis`](audit_dpo/analysis/) | Q2, Q3 (gain) | `analysis-comparison`, `analysis-agreement`, `analysis-composition` | `analysis_comparison.csv`, `analysis_agreement.json`, `analysis_composition.csv` |
-
-($) spends money through the OpenRouter key; every `*-publish` target uploads to Hugging Face.
-
-## Setup
+## Setup and results
 
 Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the exact package versions in `uv.lock`.
 
@@ -60,6 +57,28 @@ outputs of those experiments are published on [huggingface.co/auditdpo](https://
 ```bash
 make reproduce
 ```
+
+Reproduce every experiment and result individually:
+
+| Step | Command | Output | What |
+|---|---|---|---|
+| panel | `make panel-judge` | `runs/panel/<judge>.jsonl` | Claude, Gemini and Llama judge answer (paid) |
+|  | `make panel-audit` | `annotations/` | 100 audit pairs for human annotation |
+|  | `make panel-rater` | `annotations/<rater>.csv` | labelling page in a browser. Prompt, Answer A and answer B|
+|  | `make panel-score` | [`panel_summary.json`](results/panel_summary.json), [`panel_reliability.json`](results/panel_reliability.json), [`panel_audit.json`](results/panel_audit.json) | class shares, agreement, audit |
+|  | `make panel-publish` | [`auditdpo/panel`](https://huggingface.co/datasets/auditdpo/panel) | answers and tables exported to Hugging Face |
+| length | `make length-hardness` | [`length_hardness.json`](results/length_hardness.json) | length vs hardness split |
+|  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
+|  | `make length-publish` | [`auditdpo/length-subsets`](https://huggingface.co/datasets/auditdpo/length-subsets) | subset table exported to Hugging Face |
+| train | `make train-publish` | [`auditdpo/dpo-training-sets`](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | the six training sets |
+|  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
+|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold hardness and replies on the GPU host |
+| eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
+|  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
+|  | `make eval-publish` | [`auditdpo/label-swap`](https://huggingface.co/datasets/auditdpo/label-swap) | replies and judge calls |
+| analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
+|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
+|  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
 
 ## Datasets and Models
 
@@ -131,6 +150,7 @@ make reproduce
 | GPU | Vast.ai, 1× H100 NVL | 1.7B benchmark replies, 7 models | about 6 h | ? | done |
 | GPU | Vast.ai, 1× A100 | 0.6B SFT, DPO, 2-fold check, replies | ? | ? | in progress |
 | Tracking | W&B | training curves | | ? | |
+| CPU | laptop, Apple M1 Max, 32 GB | `make reproduce`: every result recomputed | 3.7 min | free | done |
 | Storage | Hugging Face | 14 models (70.9 GB), 5 datasets (0.6 GB) | | free (public repos) | |
 
 GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
@@ -140,26 +160,6 @@ GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
 | OpenRouter API key | `/etc/secrets/open-router` |
 | Hugging Face token | `/etc/secrets/hf` |
 | W&B API key | `/etc/secrets/forge` |
-
-## Notes
-
-- 70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.
-- DPO's policy and reference keep fp32 weights with bf16 compute: in bf16 an update of 5e-6 (more than the DPO learning
-  rate of 8e-7) cannot change 96.7% of Qwen3-1.7B-Base's weight-matrix entries, and one of 2e-5 cannot change 87.0%
-  [verified: |w| · 2⁻⁸ > update, counted over the pinned weights on 2026-11-28].
-- Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. A tie is a pair where GPT-4
-  gave both answers the same score.
-- `make reproduce` matches byte for byte on macOS arm64, where the results were computed. `eval_benchmarks.csv`
-  and `analysis_comparison.csv` record numpy, scikit-learn and the platform, because the LC win rate's GroupKFold
-  breaks ties by numpy's argsort, which can vary by platform; elsewhere those two files report `[differs]`.
-
-## Future work
-
-- More random seeds: the PAP plans three per model; we ran one (seed 42).
-- Hyperparameter tuning: every method uses Selective DPO's recipe for Qwen2.5-7B (β 0.01, learning rate 8e-7,
-  batch 128), with no search for Qwen3.
-- Arena-Hard-Auto: its generation, judging and scoring code is in the repository and tested, but not run.
-- Larger models, beyond Qwen3 0.6B and 1.7B.
 
 ## Project structure
 
@@ -173,11 +173,11 @@ GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
   - [`eval/`](audit_dpo/eval/): benchmark judges and scores
   - [`analysis/`](audit_dpo/analysis/): method comparisons
 - [`annotations/`](annotations/): authors' audit labels and the audit draw
-- [`results/`](results/): experiments result
+- [`results/`](results/): results
 - [`tests/`](tests/): testing coverage for all methods
 - [`docs/`](docs/): documentation and references
-- `data/` downloated datasets (git-ignored)
-- `runs/` experiment outputs (git-ignored)
+- `data/` downloaded datasets (git-ignored)
+- `runs/` run outputs (git-ignored)
 </details>
 
 

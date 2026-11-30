@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import sklearn
+from eval_fakes import stand_in
 
 import audit_dpo.config
 from audit_dpo import openrouter
@@ -30,7 +31,7 @@ def pulled(monkeypatch, tmp_path):
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
     monkeypatch.setattr(score, "OUT", tmp_path / "results" / "eval_benchmarks.csv")
-    generations = jobs.stand_in(REPLY)
+    generations = stand_in(REPLY)
     reference = json.loads(audit_dpo.config.INPUTS["alpaca_eval_reference"].path.read_text(encoding="utf-8"))
     alpaca = [
         g.model_copy(update={"response_tokens": [5], "finish_reasons": ["stop"], "special_tokens": [i % 5 // 4]})
@@ -106,7 +107,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
         return fake_judge(body)
 
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
-    judge.main("all")
+    judge.main()
     assert len(posts) == (804 + 160 + 1000 + 2) * 2  # instruction 1 is a tie with no call; SLOW needs 2 more
     score.main()
     results = pd.read_csv(score.OUT)
@@ -148,13 +149,13 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
             return httpx.Response(200, json=reply)
         return fake_judge(body)
 
-    generations = jobs.stand_in(REPLY)
+    generations = stand_in(REPLY)
     unanswered = sum("poem" in g.turns[0] for g in generations["alpaca_eval"])
     unrated = sum("poem" in j.messages[-1]["content"] for j in jobs.mt_bench_jobs(generations["mt_bench"]))
     nap = openrouter.time.sleep
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
     monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: nap(0.0005))  # retries and polling, made short
-    judge.main("all")
+    judge.main()
     score.main()
     results = pd.read_csv(score.OUT).set_index("judge")
     assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v3.1", "complete"]
@@ -189,7 +190,7 @@ def test_a_run_with_no_arena_hard_replies_is_scored_on_the_rest_and_complete(pul
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("".join(line + "\n" for line in lines if '"arena_hard"' not in line), encoding="utf-8")
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(answer)))
-    judge.main("all")
+    judge.main()
     score.main()
     results = pd.read_csv(score.OUT)
     assert results.ae_win_rate.notna().all() and (results.mt_n_rated == 160).all() and results.complete.all()

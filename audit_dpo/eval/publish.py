@@ -40,7 +40,7 @@ CC BY-NC 4.0) and MT-Bench (`lm-sys/FastChat`, Apache-2.0), at the revisions the
 | `<model>/<arm>/seed<k>/gen_summary.json` | run | the checkpoint that answered, the token cap and the reply lengths |
 | `<model>/full_dpo/seed<k>/pair_losses_train.parquet` | training pair | its DPO loss when DPO first met it, with the log-probs and reward margin |
 | `<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` | training pair | its DPO loss under the 2-fold check's model that did not train on it |
-| `eval/<judge>/<model>_<arm>_seed<k>.jsonl` | call attempt | every attempt logged; a call's last line counts; `smoke.jsonl` is the smoke run on a stand-in reply; the account's user id is removed |
+| `eval/<judge>/<model>_<arm>_seed<k>.jsonl` | call attempt | every attempt logged; a call's last line counts; the account's user id is removed |
 
 {table}
 """
@@ -64,8 +64,8 @@ def loss_files() -> list[Path]:
 
 
 def eval_files() -> list[Path]:
-    """Return every judge log, runs/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
-    return sorted(config.EVAL.glob("*/*.jsonl"))
+    """Return the two judges' logs, runs/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
+    return sorted(path for judge in config.JUDGES for path in (config.EVAL / judge).glob("*.jsonl"))
 
 
 def card(runs: list[str]) -> str:

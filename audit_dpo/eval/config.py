@@ -1,14 +1,10 @@
-"""Settings of the eval step: the benchmark judges, their logs, the smoke run and where the outputs are published."""
+"""Settings of the eval step: the benchmark judges and where their logs go."""
 
 import audit_dpo.config
 from audit_dpo import openrouter
 
 EVAL = audit_dpo.config.RUNS_DIR / "eval"  # the judge calls' logs and the per-prompt tables
 WORKERS = 16  # calls in flight per judge, as the panel
-# The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
-# (alpaca_eval.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference, and Arena-Hard's
-# shortest question (with gpt-4-0314's answer) is judged in both games, the baseline first and then the reply first.
-SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101", "b73a766af676460dabf4a58788c10b29")
 
 # The benchmark judges: GPT-4o gives the main numbers; DeepSeek V3.1 is outside OpenAI, the panel's families and Qwen.
 JUDGES = {

@@ -2,7 +2,7 @@ PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-hardness \
-	length-subsets length-publish train-publish train-bundle eval-smoke eval-judge eval-score eval-publish \
+	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
 	analysis-agreement analysis-comparison analysis-composition
 
 # Downloads every input pinned in audit_dpo/config.py that is not in data/ yet; needs no token.
@@ -53,13 +53,9 @@ train-publish: data
 train-bundle: data
 	$(PY) -m audit_dpo.train.bundle
 
-# Paid: the smoke run sends 16 calls on a stand-in reply (more if a judgment needs its second attempt); eval-judge
-# judges every pulled run.
-eval-smoke: data
-	$(PY) -m audit_dpo.eval.judge smoke
-
+# Paid: judges every pulled run.
 eval-judge: data
-	$(PY) -m audit_dpo.eval.judge all
+	$(PY) -m audit_dpo.eval.judge
 
 eval-score: data
 	$(PY) -m audit_dpo.eval.score

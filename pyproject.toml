@@ -34,6 +34,8 @@ exclude-newer = "2026-10-02T00:00:00Z"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# scikit-learn 1.5.2 passes an option the pinned scipy no longer lists; the fit is unaffected
+filterwarnings = ["ignore:Unknown solver options:scipy.optimize.OptimizeWarning"]
 
 [tool.ruff]
 line-length = 120

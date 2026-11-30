@@ -100,7 +100,7 @@ SFT_DATASET = "HuggingFaceH4/ultrachat_200k"
 SFT_DATASET_REVISION = "8049631c405ae6576f93f445c6b8166f76f5505a"
 SFT_TRAIN_SPLIT = "train_sft"
 SFT_EVAL_SPLIT = "test_sft"
-SFT_MAX_SAMPLES: int | None = None  # None trains 1 full epoch (about 24 h for 0.6B on the L4)
+SFT_MAX_SAMPLES: int | None = None  # None trains 1 full epoch
 SFT_EVAL_MAX_SAMPLES = 2000
 
 # Benchmark prompts for generate.py, pinned: AlpacaEval 2.0, Arena-Hard-Auto v0.1, and MT-Bench from FastChat's own

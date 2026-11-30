@@ -2,7 +2,7 @@
 
 "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization", a Stanford
 CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadline about 2027-02-01). The submitted
-pre-analysis plan (PAP) is the design. `docs/plan.md`, the one study plan, turns it into steps with their rules; read
+pre-analysis plan (PAP) is the design. `docs/overview.md`, the one study plan, turns it into steps with their rules; read
 it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 
 ## Layout
@@ -14,7 +14,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
   step imports only `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
-- `tests/`; `docs/plan.md` and `docs/references.bib`.
+- `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
 ## Rules
@@ -49,7 +49,7 @@ Agents must not:
   that point to a problem without rewriting it;
 - fabricate or alter data, results, quotes or citations, or present a number, quote or reference they have not
   checked;
-- change an analysis after seeing results to get a better number; `docs/plan.md` is fixed before results, and any
+- change an analysis after seeing results to get a better number; `docs/overview.md` is fixed before results, and any
   deviation is reported as one;
 - drop or hide failed runs, errors or unfavourable results;
 - present others' ideas or text without attribution;
@@ -108,4 +108,4 @@ checks, review).
   another paper from its own paper and repository.
 - Before calling anything new, search adjacent fields too: noisy-label learning, data pruning, psychometrics,
   crowdsourcing.
-- Brainstorm each step's rules and review them adversarially before the step runs; record them in `docs/plan.md`.
+- Brainstorm each step's rules and review them adversarially before the step runs; record them in `docs/overview.md`.
