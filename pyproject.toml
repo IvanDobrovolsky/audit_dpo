@@ -12,6 +12,7 @@ dependencies = [
     "pandas",
     "pyarrow",
     "pydantic>=2.13.5",
+    "scikit-learn==1.5.2",
     "scipy",
 ]
 

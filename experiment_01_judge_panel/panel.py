@@ -1,24 +1,22 @@
 """Send every H50 and E20 pair to the three judges in both orders (PAID); a rerun sends only the jobs not done yet."""
 
 import itertools
-import json
 import logging
-import os
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
 
 import audit_dpo.log
-from audit_dpo import ultrafeedback
-from experiment_01_judge_panel import config, openrouter
+from audit_dpo import call_log, openrouter, ultrafeedback
+from experiment_01_judge_panel import config
 
 logger = logging.getLogger(__name__)
 
 JOB = ["item_key", "order", "prompt"]  # one job: a pair (its prompt_id), an answer order and a prompt name
+ATTEMPT = set(openrouter.Attempt.model_fields)  # what the panel logs of an attempt, without the scoring fields
 FIELDS = [*JOB, *openrouter.Attempt.model_fields]  # one answer: a job and one call attempt
 TABLE = pa.schema([("judge", pa.string()), *((f, pa.float64() if f == "cost_usd" else pa.string()) for f in FIELDS)])
 Job = tuple[str, str, str]
@@ -49,10 +47,7 @@ def render(texts: Texts, item_key: str, order: str) -> str:
 def read_answers(judge: str) -> pd.DataFrame:
     """Return a judge's answers, oldest first: the published table, then the lines logged after its newest one."""
     published = pd.read_parquet(config.ANSWERS, columns=FIELDS, filters=[("judge", "==", judge)])
-    path = config.NEW_ANSWERS / f"{judge}.jsonl"
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    lines = [line for line in lines if line.endswith("}")]  # a line torn by a crash is skipped; its job is sent again
-    logged = pd.DataFrame([json.loads(line) for line in lines], columns=FIELDS)
+    logged = pd.DataFrame(call_log.read_lines(config.NEW_ANSWERS / f"{judge}.jsonl"), columns=FIELDS)
     if published.empty:
         return logged
     newer = logged[logged.t_utc > published.t_utc.max()]  # the table holds every line up to its newest
@@ -61,18 +56,7 @@ def read_answers(judge: str) -> pd.DataFrame:
 
 def done_jobs(answers: pd.DataFrame) -> set[Job]:
     """Return the jobs whose last line is ok or rejected."""
-    last = answers.drop_duplicates(JOB, keep="last")
-    return set(last.loc[last.status.isin(["ok", "rejected"]), JOB].itertuples(index=False, name=None))
-
-
-def end_torn_line(path: Path) -> None:
-    """End a last line a crash left without its newline, so the next answer starts a line of its own."""
-    if not path.exists() or path.stat().st_size == 0:
-        return
-    with open(path, "rb+") as f:
-        f.seek(-1, os.SEEK_END)
-        if f.read(1) != b"\n":
-            f.write(b"\n")
+    return call_log.done(answers, JOB)
 
 
 def send(jobs: list[Job], texts: Texts) -> None:
@@ -85,16 +69,18 @@ def send(jobs: list[Job], texts: Texts) -> None:
         if stopped.is_set():
             return
         try:
-            for attempt in openrouter.attempts(http, config.JUDGES[judge], render(texts, job[0], job[1])):
-                with lock, open(config.NEW_ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
-                    f.write(json.dumps(dict(zip(JOB, job, strict=True)) | attempt.model_dump()) + "\n")
+            user = [{"role": "user", "content": render(texts, job[0], job[1])}]
+            for attempt in openrouter.attempts(http, config.JUDGES[judge], user):
+                line = dict(zip(JOB, job, strict=True)) | attempt.model_dump(include=ATTEMPT)
+                with lock:
+                    call_log.append(config.NEW_ANSWERS / f"{judge}.jsonl", line)
         except SystemExit:
             stopped.set()
             raise
 
     def run(judge: str) -> None:
         """Send a judge's jobs that are not done, config.WORKERS at a time."""
-        end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
+        call_log.end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
         done = done_jobs(read_answers(judge))
         todo = [job for job in jobs if job not in done]
         logger.info("%s: sending %s jobs", judge, f"{len(todo):,}")
@@ -102,7 +88,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
             for batch in itertools.batched(todo, 1000):
                 list(pool.map(lambda job: ask(judge, job), batch))
 
-    with openrouter.client() as http, ThreadPoolExecutor(len(config.JUDGES)) as pool:
+    with openrouter.client(config.KEY_FILE) as http, ThreadPoolExecutor(len(config.JUDGES)) as pool:
         list(pool.map(run, config.JUDGES))
 
 

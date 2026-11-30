@@ -17,6 +17,15 @@ CLASS_OF |= {"mute": "Missing", "mute_rev": "Missing"}
 N_JOBS = 28 * 3 * 2  # H50 and E20 pairs x judges x orders
 
 
+@pytest.mark.parametrize(
+    "text,letter",
+    [("A", "A"), ("B", "B"), (" A. ", "A"), ("B.\n", "B"), ("a", None), ("A or B", None), ("**A**", None)]
+    + [("Answer: A", None), ("A)", None), ("", None), (None, None), (["A"], None), ("AB", None), ("A..", None)],
+)
+def test_the_verdict_rule_is_strict(text, letter):
+    assert score.verdict_from_text(text) == letter
+
+
 @pytest.fixture
 def judged(exp1, monkeypatch):
     """Run the fake panel on the synthetic pairs; return the items, the job table and the pair table."""

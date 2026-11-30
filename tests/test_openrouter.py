@@ -1,4 +1,4 @@
-"""Tests of openrouter.py with a mock HTTP transport: the pinned bodies, the verdict rule, statuses, stops, retries."""
+"""Tests of audit_dpo/openrouter.py with a mock HTTP transport: the pinned bodies, statuses, stops, retries, the key."""
 
 import json
 import socket
@@ -7,9 +7,11 @@ import httpx
 import pydantic
 import pytest
 
-from experiment_01_judge_panel import config, openrouter
+from audit_dpo import openrouter
+from experiment_01_judge_panel import config
 
 CLAUDE = config.JUDGES["claude"]
+USER = [{"role": "user", "content": "u"}]  # the one user message every Experiment 1 call sends
 BLOCKED = "Gemini blocked the request: PROHIBITED_CONTENT. The prompt could not be submitted."
 KEY_LIMIT = {"message": "Key limit exceeded (total limit). $11.02 of $11.00 used", "code": 403}
 SETTINGS = '"plugins": [{"id": "context-compression", "enabled": false}], "usage": {"include": true}'
@@ -71,16 +73,7 @@ def test_no_test_can_open_a_network_connection():
 
 @pytest.mark.parametrize("judge", list(config.JUDGES))
 def test_each_body_is_exactly_the_pinned_one(judge):
-    assert json.dumps(openrouter.request_body(config.JUDGES[judge], "u")) == BODIES[judge]
-
-
-@pytest.mark.parametrize(
-    "text,letter",
-    [("A", "A"), ("B", "B"), (" A. ", "A"), ("B.\n", "B"), ("a", None), ("A or B", None), ("**A**", None)]
-    + [("Answer: A", None), ("A)", None), ("", None), (None, None), (["A"], None), ("AB", None), ("A..", None)],
-)
-def test_the_verdict_rule_is_strict(text, letter):
-    assert openrouter.verdict_from_text(text) == letter
+    assert json.dumps(openrouter.request_body(config.JUDGES[judge], USER)) == BODIES[judge]
 
 
 @pytest.mark.parametrize(
@@ -88,6 +81,15 @@ def test_the_verdict_rule_is_strict(text, letter):
     [(answer(), "ok"), (answer("I prefer A"), "ok"), (httpx.ReadTimeout("slow"), "error")]
     + [(httpx.Response(s, text="refused"), "rejected") for s in (400, 413, 422)]
     + [(httpx.Response(403, json={"error": {"message": BLOCKED, "code": 403}}), "rejected")]
+    + [
+        (
+            httpx.Response(
+                403, json={"error": {"code": 403, "message": "m", "error_type": "content_policy_violation"}}
+            ),
+            "rejected",
+        )
+    ]
+    + [(httpx.Response(403, json={"error": {"code": 403, "message": "m", "error_type": "refusal"}}), "rejected")]
     + [(httpx.Response(403, json={"error": {"message": "x", "metadata": {"flagged_input": "..."}}}), "rejected")]
     + [(httpx.Response(s, text="busy"), "error") for s in (408, 429, 500, 502, 503)]
     + [(httpx.Response(200, text="<html>bad gateway</html>"), "error"), (choice_error(), "error")]
@@ -95,14 +97,31 @@ def test_the_verdict_rule_is_strict(text, letter):
 )
 def test_each_reply_becomes_one_line(reply, status):
     http, sent = mock(reply)
-    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
+    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, USER))
     assert line.status == status
-    assert list(line.model_dump()) == ["status", "text", "model", "cost_usd", "error", "t_utc"]
-    assert sent == [openrouter.request_body(CLAUDE, "u")]
+    assert list(openrouter.Attempt.model_fields) == ["status", "text", "model", "cost_usd", "error", "t_utc"]
+    assert list(line.model_dump())[6:] == ["finish_reason", "logprobs", "prompt_tokens", "completion_tokens"]
+    assert sent == [openrouter.request_body(CLAUDE, USER)]
     if status == "ok":
         assert line.model == CLAUDE.served_models[1] and line.cost_usd == 0.0001 and line.error is None
     else:
         assert line.text is None and line.cost_usd == 0 and line.error
+
+
+def test_an_ok_reply_keeps_its_logprobs_and_token_counts():
+    logprobs = {"content": [{"token": "M", "logprob": -0.1, "top_logprobs": [{"token": "M", "logprob": -0.1}]}]}
+    body = {"model": CLAUDE.served_models[1], "provider": CLAUDE.served_provider}
+    body |= {"choices": [{"message": {"content": "M"}, "logprobs": logprobs, "finish_reason": "length"}]}
+    body |= {"usage": {"cost": 0.002, "prompt_tokens": 1503, "completion_tokens": 1}}
+    http, _ = mock(httpx.Response(200, json=body))
+    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, USER))
+    assert (line.text, line.logprobs, line.prompt_tokens, line.completion_tokens) == ("M", logprobs, 1503, 1)
+    assert line.finish_reason == "length"
+
+
+def test_the_messages_are_sent_as_given():
+    messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+    assert openrouter.request_body(CLAUDE, messages)["messages"] == messages
 
 
 def malformed(**fields):
@@ -121,7 +140,7 @@ def malformed(**fields):
 def test_a_bad_key_no_credit_a_malformed_reply_or_an_unpinned_model_stops_the_run(reply):
     http, _ = mock(reply)
     with pytest.raises(SystemExit, match="stopped: anthropic/claude-haiku-5.5 replied HTTP"):
-        openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
+        openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, USER))
 
 
 @pytest.mark.parametrize(
@@ -131,7 +150,7 @@ def test_a_bad_key_no_credit_a_malformed_reply_or_an_unpinned_model_stops_the_ru
 )
 def test_a_judge_with_a_misspelled_or_mistyped_setting_is_refused(change):
     with pytest.raises(pydantic.ValidationError):
-        config.Judge(**CLAUDE.model_dump() | change)
+        openrouter.Judge(**CLAUDE.model_dump() | change)
 
 
 def test_the_account_user_id_never_reaches_the_log():
@@ -139,7 +158,7 @@ def test_the_account_user_id_never_reaches_the_log():
         '{"error":{"message":"Provider returned error","code":502},"user_id":"user_3CkNLpf","openrouter_metadata":{}}'
     )
     http, _ = mock(httpx.Response(502, text=body))
-    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, "u"))
+    line = openrouter.attempt(http, CLAUDE, openrouter.request_body(CLAUDE, USER))
     assert "user_3CkNLpf" not in line.error and '"user_id":"[removed]"' in line.error
     assert openrouter.clip('x "user_id":"user_abc') == 'x "user_id":"[removed]"'  # cut inside the id
 
@@ -148,27 +167,25 @@ def test_an_error_is_retried_after_2_8_and_32_seconds_then_left(monkeypatch):
     waits = []
     monkeypatch.setattr(openrouter.time, "sleep", waits.append)
     http, sent = mock(httpx.Response(429), httpx.ReadTimeout("slow"), answer("B"))
-    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["error", "error", "ok"]
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, USER)] == ["error", "error", "ok"]
     assert waits == [0, 2, 8] and len(sent) == 3
     http, sent = mock(*[httpx.Response(503)] * 5)
-    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["error"] * 4 and len(sent) == 4
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, USER)] == ["error"] * 4 and len(sent) == 4
     http, sent = mock(httpx.Response(400))
-    assert [x.status for x in openrouter.attempts(http, CLAUDE, "u")] == ["rejected"] and len(sent) == 1
+    assert [x.status for x in openrouter.attempts(http, CLAUDE, USER)] == ["rejected"] and len(sent) == 1
 
 
 def test_the_client_reads_the_key_only_from_the_secrets_file(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-from-env")
-    monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "key"))
     (tmp_path / "key").write_text("test-key-from-file\n")
-    assert openrouter.client().headers["authorization"] == "Bearer test-key-from-file"
+    assert openrouter.client(str(tmp_path / "key")).headers["authorization"] == "Bearer test-key-from-file"
 
 
 @pytest.mark.parametrize("content", [None, "", " \n"])
 def test_a_missing_or_empty_key_file_stops_before_any_call(monkeypatch, tmp_path, content):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-from-env")
-    monkeypatch.setattr(config, "KEY_FILE", str(tmp_path / "key"))
     if content is not None:
         (tmp_path / "key").write_text(content)
     with pytest.raises(SystemExit, match="put the OpenRouter key in") as stop:
-        openrouter.client()
+        openrouter.client(str(tmp_path / "key"))
     assert "test-key" not in str(stop.value)

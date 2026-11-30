@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+import audit_dpo.config
 from experiment_02_label_swap import bundle, config
 
 
@@ -176,6 +177,9 @@ def test_training_config_pins_valid_40_char_shas(monkeypatch):
     assert len(tcfg.BASE_MODEL_REVISION) == 40
     assert len(tcfg.SFT_DATASET_REVISION) == 40
     assert len(tcfg.ALPACA_EVAL[1]) == len(tcfg.ARENA_HARD[1]) == 40
+    pin = audit_dpo.config.INPUTS["alpaca_eval_reference"]  # the reference answers, at the instructions' revision
+    assert (pin.repo, pin.revision) == tcfg.ALPACA_EVAL
+    assert audit_dpo.config.RAW_INPUTS["mt_bench_questions"].url == tcfg.MT_BENCH_QUESTIONS  # the same 80 questions
     assert len(tcfg.MT_BENCH_QUESTIONS.split("/FastChat/")[1].split("/")[0]) == 40
     assert len(tcfg.MODELS["qwen3-0.6b"].sft_model_revision) == 40
     assert len(tcfg.MODELS["qwen3-1.7b"].sft_model_revision) == 40

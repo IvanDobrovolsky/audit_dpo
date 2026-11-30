@@ -91,7 +91,7 @@ Rules:
   message, no system message, no criteria; no scores, model names, ids or dataset names.
 - **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. The "must pick one" line was added after a
   test on 50 middle-ranked pairs (not H50 or E20) in both orders: without it Gemini answered A or B 94 times in 100,
-  with it 100 in 100, as did Claude and Llama. `openrouter.verdict_from_text` reads the
+  with it 100 in 100, as did Claude and Llama. `score.verdict_from_text` reads the
   verdict: A or B when the stripped answer is exactly A, B, A. or B.; anything else is a missing verdict.
 - **Both orders** [TA]: every pair goes once with UF-chosen in slot A and once in slot B. A judge whose two verdicts
   differ followed the position; each judge's order consistency is the position-bias check.
@@ -156,7 +156,7 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
 `score.py` prints one line and stops while any label is empty; then it writes `results/`.
 
 **Verdicts.** Each pair has 6 verdicts (3 judges × 2 orders), each coded by the UF answer it prefers, so the slot
-drops out. Every verdict is read from the logged text by `openrouter.verdict_from_text`. A missing verdict is an answer
+drops out. Every verdict is read from the logged text by `score.verdict_from_text`. A missing verdict is an answer
 other than A or B, or a rejected request.
 
 | Class | Rule | Q1 reading in H50 | Audit DPO training data |

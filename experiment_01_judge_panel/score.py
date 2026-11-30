@@ -4,6 +4,7 @@ import json
 import logging
 import sys
 from itertools import combinations
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -12,7 +13,7 @@ from pydantic import JsonValue
 import audit_dpo.log
 from audit_dpo import huggingface
 from audit_dpo.config import E20, H50
-from experiment_01_judge_panel import active_ppi, config, openrouter, panel, reliability
+from experiment_01_judge_panel import active_ppi, config, panel, reliability
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,11 @@ def json_text(obj: JsonValue) -> str:
     return json.dumps(rounded(obj), indent=1, ensure_ascii=False) + "\n"
 
 
+def verdict_from_text(text: JsonValue) -> Literal["A", "B"] | None:
+    """Return "A" or "B" if the stripped text is exactly A, B, A. or B.; anything else is a missing verdict (None)."""
+    return {"A": "A", "B": "B", "A.": "A", "B.": "B"}.get(text.strip()) if isinstance(text, str) else None
+
+
 def job_table(items: pd.DataFrame) -> pd.DataFrame:
     """Return one row per pair, judge and order: its last line's status (not_sent if none) and its verdict code."""
     lines = pd.concat([panel.read_answers(j).assign(judge=j) for j in config.JUDGES])
@@ -46,7 +52,7 @@ def job_table(items: pd.DataFrame) -> pd.DataFrame:
     names = ["item_key", "judge", "order"]
     grid = pd.MultiIndex.from_product([items.item_key, list(config.JUDGES), config.ORDERS], names=names)
     jobs = grid.to_frame(index=False).merge(last, how="left", on=names)
-    letter = jobs.text.map(openrouter.verdict_from_text)
+    letter = jobs.text.map(verdict_from_text)
     v = np.select([letter == np.where(jobs.order == config.CHOSEN_FIRST, "A", "B"), letter.notna()], [C, R], X)
     return jobs.assign(status=jobs.status.fillna("not_sent"), v=v)[[*names, "status", "v"]]
 
