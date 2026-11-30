@@ -1,4 +1,4 @@
-"""Tests of compare_benchmark_arms.py: paired differences of the arms' scores, with bootstrap intervals."""
+"""Tests of comparison.py: paired differences of the arms' scores, with bootstrap intervals."""
 
 from types import SimpleNamespace
 
@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from experiment_02_label_swap import alpaca_eval_protocol, compare_benchmark_arms, config, mt_bench_protocol
+from experiment_02_label_swap import config
+from experiment_02_label_swap.analysis import comparison
+from experiment_02_label_swap.eval import alpaca_eval, mt_bench_eval
 
 N, QUESTIONS = 40, 6
 ARMS = ("full_dpo", "selective_dpo", "audit_dpo", "len50_dpo", "easylen50_dpo")
@@ -62,7 +64,7 @@ def mt(arm, shift=0.0, seed=2):
 
 
 def picks():
-    return compare_benchmark_arms.draws({"alpaca_eval": N, "mt_bench": QUESTIONS})
+    return comparison.draws({"alpaca_eval": N, "mt_bench": QUESTIONS})
 
 
 def test_the_draws_are_fixed_by_the_seed_and_shared_by_every_benchmark():
@@ -74,13 +76,13 @@ def test_the_draws_are_fixed_by_the_seed_and_shared_by_every_benchmark():
 
 def test_the_point_estimates_are_the_protocols_full_data_scores():
     rows, gamed = alpaca("audit_dpo"), fake_gamed()
-    scores = compare_benchmark_arms.alpaca_eval_scores(rows, gamed, picks()["alpaca_eval"])
-    assert scores["ae_win_rate"][0] == alpaca_eval_protocol.win_rates(rows.preference)["win_rate"]
-    assert scores["ae_lc_win_rate"][0] == alpaca_eval_protocol.lc_win_rate(rows, gamed)[0]
+    scores = comparison.alpaca_eval_scores(rows, gamed, picks()["alpaca_eval"])
+    assert scores["ae_win_rate"][0] == alpaca_eval.win_rates(rows.preference)["win_rate"]
+    assert scores["ae_lc_win_rate"][0] == alpaca_eval.lc_win_rate(rows, gamed)[0]
     assert {k: v[2] for k, v in scores.items()} == {"ae_win_rate": N, "ae_lc_win_rate": N}
     rated = mt("audit_dpo")
-    found = compare_benchmark_arms.mt_bench_scores(rated, picks()["mt_bench"])
-    expected = mt_bench_protocol.scores(rated)
+    found = comparison.mt_bench_scores(rated, picks()["mt_bench"])
+    expected = mt_bench_eval.scores(rated)
     assert {k: v[0] for k, v in found.items()} == pytest.approx(
         {"mt_average": expected["average"], "mt_turn_1": expected["turn_1"], "mt_turn_2": expected["turn_2"]}
     )
@@ -88,10 +90,10 @@ def test_the_point_estimates_are_the_protocols_full_data_scores():
 
 def test_a_resample_of_every_prompt_once_gives_the_full_data_scores():
     rows, gamed = alpaca("audit_dpo").sample(frac=1, random_state=0), fake_gamed()
-    scores = compare_benchmark_arms.alpaca_eval_scores(rows, gamed, np.arange(N)[None])
+    scores = comparison.alpaca_eval_scores(rows, gamed, np.arange(N)[None])
     assert scores["ae_lc_win_rate"][1][0] == scores["ae_lc_win_rate"][0]  # the fit at the chosen C is the CV refit
     assert scores["ae_win_rate"][1][0] == pytest.approx(scores["ae_win_rate"][0])
-    found = compare_benchmark_arms.mt_bench_scores(mt("audit_dpo"), np.arange(QUESTIONS)[None])
+    found = comparison.mt_bench_scores(mt("audit_dpo"), np.arange(QUESTIONS)[None])
     assert all(v[1][0] == pytest.approx(v[0]) for v in found.values())
 
 
@@ -100,7 +102,7 @@ def compare(**changed):
     tables = {arm: (alpaca(arm), mt(arm)) for arm in ARMS} | changed
     tables = {arm: pair for arm, pair in tables.items() if pair is not None}
     return pd.DataFrame(
-        compare_benchmark_arms.compared(
+        comparison.compared(
             pd.concat([a for a, _ in tables.values()]),
             pd.concat([m for _, m in tables.values()]),
             fake_gamed(),
@@ -162,13 +164,28 @@ def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monk
     config.EVAL.mkdir()
     pd.concat([a for a, _ in parts]).to_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     pd.concat([m for _, m in parts]).to_parquet(config.EVAL / "judgments_mt_bench.parquet")
-    compare_benchmark_arms.main()
+    comparison.main()
     rows = pd.read_csv(config.RESULTS / "benchmark_differences.csv")
     assert len(rows) == 2 * 2 * 4 * 5 and (rows.difference == 0).all() and rows.complete.all()
     assert rows.groupby(["model", "seed", "judge"]).size().tolist() == [20] * 4
+    assert {"numpy", "scikit_learn", "platform"} <= set(rows.columns)  # what the LC's folds follow
 
 
 def test_comparing_stops_without_the_per_prompt_tables(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "EVAL", tmp_path)
-    with pytest.raises(SystemExit, match="run score_benchmarks first"):
-        compare_benchmark_arms.main()
+    with pytest.raises(SystemExit, match="run make experiment2:eval:score first"):
+        comparison.main()
+
+
+def test_an_arm_with_no_answered_alpaca_eval_call_is_not_compared(logs):
+    unjudged = alpaca("full_dpo").assign(status="to_send", preference=np.nan)
+    rows = compare(full_dpo=(unjudged, mt("full_dpo")))
+    assert "full_dpo" not in set(rows.arm) | set(rows.baseline)
+    assert any("full_dpo" in line for line in logs())
+
+
+def test_the_gamed_baselines_are_resampled_with_the_instructions():
+    by_model = [part.set_index("index") for _, part in fake_gamed().groupby("model", sort=False)]
+    picked = comparison.gamed_at(by_model, np.array([3, 3, 0]))
+    assert picked["index"].tolist() == [3, 3, 0, 3, 3, 0]
+    assert picked.model.tolist() == ["verbose"] * 3 + ["concise"] * 3

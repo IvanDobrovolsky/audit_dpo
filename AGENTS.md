@@ -11,7 +11,8 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - `experiment_01_judge_panel/`, `experiment_02_label_swap/`, `experiment_03_length_vs_hardness/`: one folder per
   experiment, with its `config.py`, one script per step and its tracked `results/`. Experiment 1 also tracks
   `labelling/` (the labelling page, the authors' label files and `audit_draw.csv`); its judge answers are one table on Hugging Face
-  (`auditdpo/panel`).
+  (`auditdpo/panel`). Experiment 2 groups its steps in `training/` (the GPU host's bundle), `eval/` (judging and
+  scoring the benchmark replies) and `analysis/` (comparisons of the results).
 - `tests/`; `docs/plan.md` and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
@@ -63,8 +64,9 @@ checks, review).
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules, each with a `make experimentN:<script>` target
-  (`make experiment1:panel`). Settings live in the experiment's `config.py`; a script may take a command-line argument
-  that picks one of the configurations defined there (Experiment 2's training: `python run_all.py qwen3-1.7b`).
+  (`make experiment1:panel`), or `make experimentN:<folder>:<script>` in a subfolder (`make experiment2:eval:judge`).
+  Settings live in the experiment's `config.py`; a script may take a command-line argument that picks one of the
+  configurations defined there (Experiment 2's training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.
@@ -73,7 +75,7 @@ checks, review).
 - Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
   `audit_dpo.config` by full name.
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
-  Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS` (`audit_dpo/raw_files.py`). Published data lives on
+  Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`. Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
@@ -91,7 +93,7 @@ checks, review).
   audit draw in memory, and fails if any differs from its file.
 - Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
   label-file ids and orders use a random generator, apart from AlpacaEval's own seeded rules, ported unchanged in
-  `experiment_02_label_swap/alpaca_eval_protocol.py`. On GPU, turn on deterministic algorithms and measure what
+  `experiment_02_label_swap/eval/alpaca_eval.py`. On GPU, turn on deterministic algorithms and measure what
   nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 

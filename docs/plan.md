@@ -291,14 +291,13 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     a call's identity is what the judge sees: model, messages, token limit, sampling and options.
   - One machine (Ivan's) judges and scores every run, so the LC's fold order, which follows numpy's sort ties, is the
     same for all of them; `results/benchmarks.csv` records numpy, scikit-learn and the platform.
-    `publish_benchmarks.py` publishes the generations and the judge logs to `auditdpo/benchmarks`.
-  - Arm differences (`compare_benchmark_arms.py`), per size and judge: Q2 is Audit DPO against DPO and against
+    `eval/publish.py` publishes the generations and the judge logs to `auditdpo/benchmarks`.
+  - Arm differences (`analysis/comparison.py`), per size and judge: Q2 is Audit DPO against DPO and against
     Selective DPO, Q3 is Len-50 and Easy-Len-50 against Selective DPO. Each reports the raw and LC win-rate
     difference and the MT-Bench score difference with 90% and 95% paired-bootstrap intervals over prompts (2,000
     resamples, seed 20261129; each LC refit keeps the arm's full-data regularisation). The decision rule is still
     open question 1.
-  - Key: `/etc/secrets/open-router`, shared with the panel. Its credit limit is the cap; `estimate_judging_cost.py`
-    estimates the run.
+  - Key: `/etc/secrets/open-router`, shared with the panel. Its credit limit is the cap.
 - **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
   MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two
   sizes.

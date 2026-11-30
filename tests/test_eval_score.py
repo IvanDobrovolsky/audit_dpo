@@ -2,6 +2,8 @@
 
 import json
 import math
+import platform
+import sys
 
 import httpx
 import numpy as np
@@ -11,14 +13,8 @@ import sklearn
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_02_label_swap import (
-    alpaca_eval_protocol,
-    benchmark_jobs,
-    config,
-    judge_benchmarks,
-    mt_bench_protocol,
-    score_benchmarks,
-)
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import alpaca_eval, jobs, judge, mt_bench_eval, score
 
 REPLY = "A reply of our model."
 
@@ -32,7 +28,7 @@ def pulled(monkeypatch, tmp_path):
         pytest.skip("AlpacaEval's and MT-Bench's files not downloaded (make data)")
     for name, folder in (("RUNS_DIR", "runs"), ("EVAL", "runs/eval"), ("RESULTS", "results")):
         monkeypatch.setattr(config, name, tmp_path / folder)
-    generations = benchmark_jobs.stand_in(REPLY)
+    generations = jobs.stand_in(REPLY)
     reference = json.loads(audit_dpo.config.INPUTS["alpaca_eval_reference"].path.read_text(encoding="utf-8"))
     alpaca = [
         g.model_copy(update={"response_tokens": [5], "finish_reasons": ["stop"], "special_tokens": [i % 5 // 4]})
@@ -47,12 +43,12 @@ def pulled(monkeypatch, tmp_path):
     ]
     blank = next(i for i, g in enumerate(mt) if g.prompt_id == "mt_81")
     mt[blank] = mt[blank].model_copy(update={"responses": [REPLY, " \n"]})
-    path = benchmark_jobs.generations_path("qwen3-0.6b", "sft", 42)
+    path = jobs.generations_path("qwen3-0.6b", "sft", 42)
     path.parent.mkdir(parents=True)
     path.write_text("".join(g.model_dump_json() + "\n" for g in [*alpaca, *mt]), encoding="utf-8")
 
 
-def judge(body):
+def fake_judge(body):
     """Answer as a fake judge: AlpacaEval prefers our reply at 0.9 wherever it is, MT-Bench rates turns 7 and 5."""
     pin = next(j for j in config.JUDGES.values() if j["model"] == body["model"])
     user = body["messages"][-1]["content"]
@@ -73,12 +69,12 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     def handle(request):
         body = json.loads(request.content)
         posts.append(body)
-        return judge(body)
+        return fake_judge(body)
 
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
-    judge_benchmarks.main("all")
+    judge.main("all")
     assert len(posts) == (804 + 160) * 2  # instruction 1 is a tie with no call
-    score_benchmarks.main()
+    score.main()
     results = pd.read_csv(config.RESULTS / "benchmarks.csv")
     assert list(results.judge) == list(config.JUDGES) and results.complete.all()
     row = results.iloc[0]
@@ -92,15 +88,16 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     assert row.mt_turn_1_reply_chars_mean == len(REPLY) > row.mt_turn_2_reply_chars_mean
     assert (row.ae_share_special_tokens, row.mt_share_special_tokens) == (161 / 805, 0.5)
     assert (row.ae_share_empty, row.mt_share_empty) == (0, 1 / 160)
-    assert {row.numpy, row.scikit_learn} == {np.__version__, sklearn.__version__} and "-" in row.platform
+    assert (row.numpy, row.scikit_learn) == (np.__version__, sklearn.__version__)
+    assert row.platform == f"{sys.platform}-{platform.machine()}"
     alpaca = pd.read_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     assert len(alpaca) == 805 * 2 and alpaca.loc[alpaca.alpaca_index == 1, "status"].eq("unjudged").all()
     assert set(alpaca[["model", "arm", "seed"]].itertuples(index=False, name=None)) == {("qwen3-0.6b", "sft", 42)}
     mine = alpaca[alpaca.judge == "gpt-4o"]  # the tables give the results again, as the Q3 analysis will use them
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
-    assert alpaca_eval_protocol.lc_win_rate(mine, gamed)[0] == pytest.approx(row.ae_lc_win_rate, abs=1e-5)
+    assert alpaca_eval.lc_win_rate(mine, gamed)[0] == pytest.approx(row.ae_lc_win_rate, abs=1e-5)
     mt = pd.read_parquet(config.EVAL / "judgments_mt_bench.parquet")
-    assert mt_bench_protocol.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
+    assert mt_bench_eval.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
     assert mt.reply_empty.sum() == 2 and set(mt.reply_special_tokens) == {0, 2}  # one blank reply, for each judge
 
 
@@ -111,19 +108,19 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
         if poem and body["model"] == config.JUDGES["gpt-4o"]["model"]:
             return httpx.Response(503)
         if poem and body["max_tokens"] > 1:  # Grok answers MT-Bench's poem turn with no rating
-            reply = judge(body).json()
+            reply = fake_judge(body).json()
             reply["choices"][0]["message"]["content"] = "Fine."
             return httpx.Response(200, json=reply)
-        return judge(body)
+        return fake_judge(body)
 
-    generations = benchmark_jobs.stand_in(REPLY)
+    generations = jobs.stand_in(REPLY)
     unanswered = sum("poem" in g.turns[0] for g in generations["alpaca_eval"])
-    unrated = sum("poem" in j.messages[-1]["content"] for j in benchmark_jobs.mt_bench_jobs(generations["mt_bench"]))
+    unrated = sum("poem" in j.messages[-1]["content"] for j in jobs.mt_bench_jobs(generations["mt_bench"]))
     nap = openrouter.time.sleep
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
     monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: nap(0.0005))  # retries and polling, made short
-    judge_benchmarks.main("all")
-    score_benchmarks.main()
+    judge.main("all")
+    score.main()
     results = pd.read_csv(config.RESULTS / "benchmarks.csv").set_index("judge")
     assert not results.loc["gpt-4o", "complete"] and results.loc["grok-4.20", "complete"]
     assert 0 < unanswered == results.loc["gpt-4o", "ae_n_missing"] and results.loc["grok-4.20", "ae_n_missing"] == 0
@@ -135,11 +132,11 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
 def test_scoring_stops_with_no_pulled_replies(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
     with pytest.raises(SystemExit, match="no pulled replies"):
-        score_benchmarks.main()
+        score.main()
 
 
 def test_a_judge_with_no_calls_yet_gets_no_scores(pulled):
-    score_benchmarks.main()  # nothing judged: only the tie has a preference
+    score.main()  # nothing judged: only the tie has a preference
     results = pd.read_csv(config.RESULTS / "benchmarks.csv")
     assert results.ae_win_rate.isna().all() and results.ae_lc_win_rate.isna().all() and not results.complete.any()
     assert (results.mt_n_rated == 0).all()

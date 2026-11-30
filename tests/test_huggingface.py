@@ -1,10 +1,11 @@
-"""Tests of audit_dpo/huggingface.py with a fake HfApi; conftest.py blocks the network."""
+"""Tests of audit_dpo/huggingface.py with a fake HfApi and fake raw-file server; conftest.py blocks the network."""
 
 import io
 import logging
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pandas as pd
 import pyarrow as pa
 import pydantic
@@ -95,13 +96,16 @@ def test_main_downloads_only_the_missing_pins(tmp_path, monkeypatch, logs):
     )
     config.INPUTS["a"].folder.mkdir(parents=True)
     config.INPUTS["a"].path.write_text("x\n")
+    monkeypatch.setattr(config, "RAW_INPUTS", {"c": config.RawPin(url=URL)})
     fetched = []
     monkeypatch.setattr(huggingface, "download", lambda pin: fetched.append(pin.file) or pin.path)
+    monkeypatch.setattr(huggingface, "download_raw", lambda http, pin: fetched.append(pin.url) or pin.path)
     huggingface.main()
-    assert fetched == ["b.csv"]
+    assert fetched == ["b.csv", URL]
     assert logs() == [
         f"downloaded b: data/hf/datasets/org/ds/{REV}/b.csv",
-        "2 pinned inputs in data/, 1 downloaded now",
+        f"downloaded c: data/raw/{URL.removeprefix('https://')}",
+        "3 pinned inputs in data/, 2 downloaded now",
     ]
 
 
@@ -126,3 +130,59 @@ def test_a_card_table_is_github_markdown():
         huggingface.markdown_table(rows)
         == "| Judge | Cost (USD) |\n| --- | --- |\n| claude | 9.82 |\n| llama | 12.70 |"
     )
+
+
+URL = "https://raw.githubusercontent.com/owner/repo/0123456789abcdef0123456789abcdef01234567/src/a_b.txt"
+
+
+SPACE = "https://huggingface.co/spaces/owner/space/resolve/0123456789abcdef0123456789abcdef01234567/data/x.jsonl"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [URL.replace("0123456789abcdef0123456789abcdef01234567", "main"), SPACE.replace("/spaces", ""), "https://x.org/a"]
+    + [
+        URL.replace("/src/", "/../main/"),
+        URL.replace("/src/", "/./"),
+        URL.replace("/src/", "//"),
+        URL.replace("owner", "é"),
+    ]
+    + [SPACE.replace("/data/", "/../main/")],
+)
+def test_a_raw_pin_must_name_a_commit_of_github_or_a_space(url):
+    with pytest.raises(pydantic.ValidationError):
+        config.RawPin(url=url)
+
+
+def test_a_raw_pin_downloads_under_data_raw_by_host():
+    data = config.REPO_ROOT / "data" / "raw"
+    assert config.RawPin(url=URL).path == data / URL.removeprefix("https://")
+    assert (
+        config.RawPin(url=SPACE).path == data / "huggingface.co/spaces/owner/space/resolve" / SPACE.split("resolve/")[1]
+    )
+
+
+def client(gets, status=200):
+    """Return a client that answers every get with the status and the text "file", recording the URLs."""
+
+    def handle(request):
+        gets.append(str(request.url))
+        return httpx.Response(status, text="file")
+
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+def test_a_download_writes_the_file_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    pin, gets = config.RawPin(url=URL), []
+    assert huggingface.download_raw(client(gets), pin).read_text() == "file"
+    huggingface.download_raw(client(gets), pin)
+    assert gets == [URL] and [p.name for p in pin.path.parent.iterdir()] == ["a_b.txt"]
+
+
+def test_a_failed_download_leaves_no_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    pin = config.RawPin(url=URL)
+    with pytest.raises(httpx.HTTPStatusError):
+        huggingface.download_raw(client([], status=404), pin)
+    assert not pin.path.exists()

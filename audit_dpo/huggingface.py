@@ -5,6 +5,7 @@ import logging
 from collections.abc import Mapping
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -19,6 +20,18 @@ def download(pin: config.Pin) -> Path:
     """Download a pinned dataset file into ``pin.folder`` unless it is already there; return its path."""
     if not pin.path.exists():
         HfApi().hf_hub_download(pin.repo, pin.file, repo_type="dataset", revision=pin.revision, local_dir=pin.folder)
+    return pin.path
+
+
+def download_raw(http: httpx.Client, pin: config.RawPin) -> Path:
+    """Download a file pinned by a commit's raw GitHub or Space URL unless it is there, whole or not at all."""
+    if not pin.path.exists():
+        response = http.get(pin.url)
+        response.raise_for_status()
+        pin.path.parent.mkdir(parents=True, exist_ok=True)
+        partial = pin.path.with_name(pin.path.name + ".part")
+        partial.write_bytes(response.content)
+        partial.replace(pin.path)
     return pin.path
 
 
@@ -45,11 +58,16 @@ def markdown_table(rows: pd.DataFrame) -> str:
 
 
 def main() -> None:
-    """Download every input pinned in ``config.INPUTS`` that is not in data/ yet, one log line per download."""
+    """Download every input in ``config.INPUTS`` and ``config.RAW_INPUTS`` not in data/ yet, one log line each."""
     missing = {name: pin for name, pin in config.INPUTS.items() if not pin.path.exists()}
     for name, pin in missing.items():
         logger.info("downloaded %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
-    logger.info("%s pinned inputs in data/, %s downloaded now", len(config.INPUTS), len(missing))
+    missing_raw = {name: pin for name, pin in config.RAW_INPUTS.items() if not pin.path.exists()}
+    with httpx.Client(timeout=120, follow_redirects=True) as http:  # a Space file redirects to its store
+        for name, pin in missing_raw.items():
+            logger.info("downloaded %s: %s", name, download_raw(http, pin).relative_to(config.REPO_ROOT).as_posix())
+    total = len(config.INPUTS) + len(config.RAW_INPUTS)
+    logger.info("%s pinned inputs in data/, %s downloaded now", total, len(missing) + len(missing_raw))
 
 
 if __name__ == "__main__":

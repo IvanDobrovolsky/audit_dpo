@@ -1,74 +1,51 @@
 """Send the benchmark replies to both judges (PAID): smoke or all pulled runs; a rerun sends only the calls not done."""
 
 import itertools
-import json
 import logging
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import httpx
-import pandas as pd
 
 import audit_dpo.config
 import audit_dpo.log
-from audit_dpo import call_log, openrouter, sampling
-from experiment_02_label_swap import alpaca_eval_protocol, benchmark_jobs, config, mt_bench_protocol
+from audit_dpo import openrouter
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import alpaca_eval, jobs, mt_bench_eval
 
 logger = logging.getLogger(__name__)
 
-# One call: a benchmark item's turn and what reaches the judge: a new reply or new judge settings are judged again,
-# a new price cap or route is not.
-KEYS = ["benchmark", "prompt_id", "turn", "request"]
-FIELDS = [*KEYS, *openrouter.ScoredAttempt.model_fields]
 REFUSED = ("HTTP 400", "HTTP 413", "HTTP 422")  # refused: the settings did not hold, unless a content filter said so
 UNUSABLE = "unusable: "  # how an unusable reply's error starts, so a second one on the same call is told apart
-
-
-def key(job: benchmark_jobs.Job, judge: str) -> tuple[str, str, int, str]:
-    """Return a call's key: its benchmark, prompt id, turn and a fingerprint of the request fields the judge reads."""
-    pin = config.BENCHMARK_JUDGES[job.benchmark][judge]
-    asked = {"model": pin.model, "messages": job.messages, "max_tokens": pin.max_tokens, **pin.sampling, **pin.options}
-    return job.benchmark, job.prompt_id, job.turn, sampling.hash_hex("judge request", json.dumps(asked, sort_keys=True))
 
 
 def configuration(args: list[str]) -> str:
     """Return the configuration the command line names, smoke or all; stop with the usage otherwise."""
     if args not in (["smoke"], ["all"]):
-        raise SystemExit("usage: python -m experiment_02_label_swap.judge_benchmarks smoke|all (both are paid)")
+        raise SystemExit("usage: python -m experiment_02_label_swap.eval.judge smoke|all (both are paid)")
     return args[0]
 
 
 def warn_missing() -> None:
     """Log at WARNING each expected run, a trained model's arm and seed, whose replies are not pulled."""
     for model, arm, seed in itertools.product(config.TRAINED_MODELS, config.ARMS, config.SEEDS):
-        path = benchmark_jobs.generations_path(model, arm, seed)
+        path = jobs.generations_path(model, arm, seed)
         if not path.exists():
             logger.warning("not pulled, so not judged: %s", path)
 
 
-def runs(name: str) -> dict[str, list[benchmark_jobs.Job]]:
+def runs(name: str) -> dict[str, list[jobs.Job]]:
     """Return the runs a configuration judges and their calls: "smoke", or "all" the pulled runs."""
     if name == "smoke":
-        stand_in = benchmark_jobs.jobs(benchmark_jobs.stand_in("The answer is 4. Paris is the capital of France."))
+        stand_in = jobs.jobs(jobs.stand_in("The answer is 4. Paris is the capital of France."))
         return {"smoke": [job for job in stand_in if job.prompt_id in config.SMOKE]}
     warn_missing()
-    pulled = benchmark_jobs.pulled_runs()
+    pulled = jobs.pulled_runs()
     if not pulled:
-        raise SystemExit("judge_benchmarks: no replies pulled into runs/exp2; run smoke, or all once they are")
+        raise SystemExit("judge: no replies pulled into runs/exp2; run smoke, or all once they are")
     return pulled
-
-
-def log_path(run: str, judge: str) -> Path:
-    """Return a run's log for one judge: runs/exp2/eval/<judge>/<model>_<arm>_seed<k>.jsonl, or smoke.jsonl."""
-    return config.EVAL / judge / f"{run.replace('/', '_')}.jsonl"
-
-
-def read_calls(run: str, judge: str) -> pd.DataFrame:
-    """Return every logged attempt of a run's calls to a judge, oldest first."""
-    return pd.DataFrame(call_log.read_lines(log_path(run, judge)), columns=FIELDS)
 
 
 def filtered(attempt: openrouter.ScoredAttempt) -> bool:
@@ -78,7 +55,7 @@ def filtered(attempt: openrouter.ScoredAttempt) -> bool:
     )
 
 
-def unusable(job: benchmark_jobs.Job, attempt: openrouter.ScoredAttempt) -> str | None:
+def unusable(job: jobs.Job, attempt: openrouter.ScoredAttempt) -> str | None:
     """Return why a reply shows the judge's settings did not hold, or None if it can be scored."""
     if filtered(attempt):
         return None
@@ -104,18 +81,20 @@ def logged_as(attempt: openrouter.ScoredAttempt, why: str | None, again: bool) -
     return attempt.model_copy(update={"status": "rejected" if again else "error", "error": UNUSABLE + why})
 
 
-def send(run: str, jobs: list[benchmark_jobs.Job], judge: str, http: httpx.Client, stopped: threading.Event) -> None:
+def send(run: str, run_jobs: list[jobs.Job], judge: str, http: httpx.Client, stopped: threading.Event) -> None:
     """Send a run's calls the judge has not done, config.WORKERS at a time, logging every attempt."""
-    path, lock = log_path(run, judge), threading.Lock()
+    path, lock = jobs.log_path(run, judge), threading.Lock()
     path.parent.mkdir(parents=True, exist_ok=True)
-    call_log.end_torn_line(path)
-    calls = read_calls(run, judge)
-    done = call_log.done(calls, KEYS)
-    failed = set(calls.loc[calls.error.fillna("").str.startswith(UNUSABLE), KEYS].itertuples(index=False, name=None))
-    todo = [job for job in jobs if job.messages and key(job, judge) not in done]
+    openrouter.end_torn_line(path)
+    calls = jobs.read_calls(run, judge)
+    done = openrouter.done(calls, jobs.KEYS)
+    failed = set(
+        calls.loc[calls.error.fillna("").str.startswith(UNUSABLE), jobs.KEYS].itertuples(index=False, name=None)
+    )
+    todo = [job for job in run_jobs if job.messages and jobs.key(job, judge) not in done]
     logger.info("%s %s: sending %s calls", judge, run, f"{len(todo):,}")
 
-    def ask(job: benchmark_jobs.Job) -> None:
+    def ask(job: jobs.Job) -> None:
         """Send one call, logging each attempt; a first unusable reply stops every pool, a second one is rejected."""
         if stopped.is_set():
             return
@@ -123,11 +102,12 @@ def send(run: str, jobs: list[benchmark_jobs.Job], judge: str, http: httpx.Clien
             for attempt in openrouter.attempts(
                 http, config.BENCHMARK_JUDGES[job.benchmark][judge], job.messages, stopped
             ):
-                why, again = unusable(job, attempt), key(job, judge) in failed
+                why, again = unusable(job, attempt), jobs.key(job, judge) in failed
                 with lock:
-                    call_log.append(
+                    openrouter.append(
                         path,
-                        dict(zip(KEYS, key(job, judge), strict=True)) | logged_as(attempt, why, again).model_dump(),
+                        dict(zip(jobs.KEYS, jobs.key(job, judge), strict=True))
+                        | logged_as(attempt, why, again).model_dump(),
                     )
                 if why and not again:  # the second time it is this prompt, not the settings: it is left out
                     raise SystemExit(f"stopped: {judge} {job.prompt_id} turn {job.turn}: {why}; fix it and run again")
@@ -140,17 +120,15 @@ def send(run: str, jobs: list[benchmark_jobs.Job], judge: str, http: httpx.Clien
             list(pool.map(ask, batch))
 
 
-def judge_runs(
-    judge: str, all_runs: dict[str, list[benchmark_jobs.Job]], http: httpx.Client, stopped: threading.Event
-) -> None:
+def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Client, stopped: threading.Event) -> None:
     """Send every run's calls to one judge, one run after another, until a stop."""
-    for run, jobs in all_runs.items():
+    for run, run_jobs in all_runs.items():
         if stopped.is_set():
             return
-        send(run, jobs, judge, http, stopped)
+        send(run, run_jobs, judge, http, stopped)
 
 
-def send_all(all_runs: dict[str, list[benchmark_jobs.Job]]) -> None:
+def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
     """Send the runs' calls to both judges at once; a stop from any call, or Ctrl-C, ends both."""
     stopped = threading.Event()
     with (
@@ -168,14 +146,14 @@ def send_all(all_runs: dict[str, list[benchmark_jobs.Job]]) -> None:
             future.result()  # raises a judge's stop
 
 
-def status(all_runs: dict[str, list[benchmark_jobs.Job]]) -> dict[str, int]:
+def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     """Log, per judge and run, the calls done, rejected and still to send, and the cost; return the totals."""
     totals = {"ok": 0, "rejected": 0, "to_send": 0}
     for judge in config.JUDGES:
-        for run, jobs in all_runs.items():
-            calls = read_calls(run, judge)
-            last = calls.drop_duplicates(KEYS, keep="last").set_index(KEYS).status.to_dict()
-            states = [last.get(key(job, judge), "to_send") for job in jobs if job.messages]
+        for run, run_jobs in all_runs.items():
+            calls = jobs.read_calls(run, judge)
+            last = calls.drop_duplicates(jobs.KEYS, keep="last").set_index(jobs.KEYS).status.to_dict()
+            states = [last.get(jobs.key(job, judge), "to_send") for job in run_jobs if job.messages]
             counts = {s: sum(x == s for x in states) for s in ("ok", "rejected")}
             counts["to_send"] = len(states) - counts["ok"] - counts["rejected"]
             totals = {s: totals[s] + counts[s] for s in totals}
@@ -185,14 +163,14 @@ def status(all_runs: dict[str, list[benchmark_jobs.Job]]) -> dict[str, int]:
     return totals
 
 
-def unscored(all_runs: dict[str, list[benchmark_jobs.Job]]) -> int:
+def unscored(all_runs: dict[str, list[jobs.Job]]) -> int:
     """Return how many ok replies give no score: AlpacaEval with no m or M in its top logprobs, MT-Bench unrated."""
     misses = 0
     for judge in config.JUDGES:
         for run in all_runs:
-            ok = read_calls(run, judge).query("status == 'ok'")
-            alpaca = ok[ok.benchmark == "alpaca_eval"].logprobs.map(alpaca_eval_protocol.token_logprobs)
-            mt = ok[ok.benchmark == "mt_bench"].text.map(mt_bench_protocol.rating)
+            ok = jobs.read_calls(run, judge).query("status == 'ok'")
+            alpaca = ok[ok.benchmark == "alpaca_eval"].logprobs.map(alpaca_eval.token_logprobs)
+            mt = ok[ok.benchmark == "mt_bench"].text.map(mt_bench_eval.rating)
             misses += int(alpaca.isna().sum()) + int((mt == -1).sum())
     return misses
 

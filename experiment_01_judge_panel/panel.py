@@ -11,7 +11,7 @@ import pyarrow as pa
 
 import audit_dpo.config
 import audit_dpo.log
-from audit_dpo import call_log, openrouter, ultrafeedback
+from audit_dpo import openrouter, ultrafeedback
 from experiment_01_judge_panel import config
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ def render(texts: Texts, item_key: str, order: str) -> str:
 def read_answers(judge: str) -> pd.DataFrame:
     """Return a judge's answers, oldest first: the published table, then the lines logged after its newest one."""
     published = pd.read_parquet(config.ANSWERS, columns=FIELDS, filters=[("judge", "==", judge)])
-    logged = pd.DataFrame(call_log.read_lines(config.NEW_ANSWERS / f"{judge}.jsonl"), columns=FIELDS)
+    logged = pd.DataFrame(openrouter.read_lines(config.NEW_ANSWERS / f"{judge}.jsonl"), columns=FIELDS)
     if published.empty:
         return logged
     newer = logged[logged.t_utc > published.t_utc.max()]  # the table holds every line up to its newest
@@ -57,7 +57,7 @@ def read_answers(judge: str) -> pd.DataFrame:
 
 def done_jobs(answers: pd.DataFrame) -> set[Job]:
     """Return the jobs whose last line is ok or rejected."""
-    return call_log.done(answers, JOB)
+    return openrouter.done(answers, JOB)
 
 
 def send(jobs: list[Job], texts: Texts) -> None:
@@ -74,14 +74,14 @@ def send(jobs: list[Job], texts: Texts) -> None:
             for attempt in openrouter.attempts(http, config.JUDGES[judge], user):
                 line = dict(zip(JOB, job, strict=True)) | attempt.model_dump(include=ATTEMPT)
                 with lock:
-                    call_log.append(config.NEW_ANSWERS / f"{judge}.jsonl", line)
+                    openrouter.append(config.NEW_ANSWERS / f"{judge}.jsonl", line)
         except SystemExit:
             stopped.set()
             raise
 
     def run(judge: str) -> None:
         """Send a judge's jobs that are not done, config.WORKERS at a time."""
-        call_log.end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
+        openrouter.end_torn_line(config.NEW_ANSWERS / f"{judge}.jsonl")
         done = done_jobs(read_answers(judge))
         todo = [job for job in jobs if job not in done]
         logger.info("%s: sending %s jobs", judge, f"{len(todo):,}")

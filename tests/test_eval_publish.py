@@ -1,11 +1,12 @@
-"""Tests of publish_benchmarks.py on a fake runs/exp2 tree with a fake upload; conftest.py blocks the network."""
+"""Tests of publish.py on a fake runs/exp2 tree with a fake upload; conftest.py blocks the network."""
 
 import json
 
 import pytest
 
 from audit_dpo import huggingface
-from experiment_02_label_swap import config, publish_benchmarks
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import publish
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -66,7 +67,6 @@ def test_main_uploads_the_replies_and_the_judge_logs_and_nothing_else(runs, sent
         "qwen3-1.7b/hardness_2fold/seed42/generations.jsonl",  # not an arm
         "qwen3-4b/sft/seed42/generations.jsonl",  # not a trained model
         "data/full_dpo.parquet",
-        "eval/cost_estimate.json",
         "eval/judgments_alpaca_eval.parquet",  # recomputed from the logs
         "eyeball/qwen3-1.7b-sft.json",
     ]
@@ -74,7 +74,7 @@ def test_main_uploads_the_replies_and_the_judge_logs_and_nothing_else(runs, sent
         runs(path, text)
     for path in left_out:
         runs(path, GENERATIONS)
-    publish_benchmarks.main()
+    publish.main()
     ((repo, files),) = sent
     assert repo == config.BENCHMARKS_REPO == "benchmarks"
     assert sorted(files) == sorted(["README.md", *published])
@@ -87,7 +87,7 @@ def test_main_uploads_the_replies_and_the_judge_logs_and_nothing_else(runs, sent
 
 
 def test_the_card_names_both_judges_and_every_kind_of_file(runs):
-    card = publish_benchmarks.card([])
+    card = publish.card([])
     assert card.startswith("---\nlicense: other\nconfigs:\n- config_name: replies\n")
     assert 'data_files: "eval/*/*.jsonl"' in card and "CC BY-NC 4.0" in card
     for name, pin in config.JUDGES.items():
@@ -98,27 +98,27 @@ def test_the_card_names_both_judges_and_every_kind_of_file(runs):
 
 def test_judge_logs_alone_are_published(runs, sent):
     runs("eval/gpt-4o/smoke.jsonl")
-    publish_benchmarks.main()
+    publish.main()
     assert sorted(sent[0][1]) == ["README.md", "eval/gpt-4o/smoke.jsonl"]
 
 
 def test_nothing_to_publish_stops_before_any_upload(runs, sent):
     runs("data/full_dpo.parquet")
     with pytest.raises(SystemExit, match="no pulled replies or judge logs"):
-        publish_benchmarks.main()
+        publish.main()
     assert sent == []
 
 
 def test_a_run_whose_replies_lack_items_stops_before_any_upload(runs, sent):
     runs("qwen3-0.6b/sft/seed42/generations.jsonl", GENERATIONS.split("\n", 1)[1])
     with pytest.raises(SystemExit, match="lacks items"):
-        publish_benchmarks.main()
+        publish.main()
     assert sent == []
 
 
 def test_a_judge_log_with_the_account_id_stops_before_any_upload(runs, sent):
     runs("eval/gpt-4o/smoke.jsonl", json.dumps({"error": json.dumps({"user_id": "user_2abc"})}) + "\n")
     with pytest.raises(SystemExit, match="account user id"):
-        publish_benchmarks.main()
+        publish.main()
     assert sent == []
-    publish_benchmarks.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark
+    publish.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark

@@ -9,7 +9,8 @@ import pandas as pd
 import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import huggingface
-from experiment_02_label_swap import benchmark_jobs, config, judge_benchmarks
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import jobs
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ configs:
 The benchmark replies of Experiment 2 in https://github.com/IvanDobrovolsky/audit_dpo and every call to its judges:
 {judges}. A run is a trained model, an arm (the SFT model or a DPO method) and a seed. The files keep their paths
 under `runs/exp2/` on the machine that judged them: downloaded into `runs/exp2/`, they let
-`make experiment2:score_benchmarks` recompute `experiment_02_label_swap/results/benchmarks.csv`, whose rows record the
+`make experiment2:eval:score` recompute `experiment_02_label_swap/results/benchmarks.csv`, whose rows record the
 numpy, scikit-learn and platform the length-controlled win rate depends on.
 
 The replies repeat each benchmark's prompts under its own licence: AlpacaEval 2.0 (`tatsu-lab/alpaca_eval`,
@@ -59,23 +60,23 @@ def check_no_account_id(files: dict[str, bytes]) -> None:
     """Stop before a public upload if any judge log still holds the OpenRouter account's user id."""
     leaked = [path for path, data in files.items() if re.search(rb"user_id\W+user_", data)]  # quoted or escaped
     if leaked:
-        raise SystemExit(f"publish_benchmarks: an account user id in {leaked}; remove it before publishing")
+        raise SystemExit(f"publish: an account user id in {leaked}; remove it before publishing")
 
 
 def card(runs: list[str]) -> str:
     """Return the dataset card: the judges, the files, and per pulled run the attempts each judge logged."""
     judges = " and ".join(f"`{name}` ({pin['model']})" for name, pin in config.JUDGES.items())
-    rows = [[run, *(len(judge_benchmarks.read_calls(run, judge)) for judge in config.JUDGES)] for run in runs]
+    rows = [[run, *(len(jobs.read_calls(run, judge)) for judge in config.JUDGES)] for run in runs]
     table = pd.DataFrame(rows, columns=["Run", *(f"{judge} attempts" for judge in config.JUDGES)])
     return CARD.format(judges=judges, table=huggingface.markdown_table(table))
 
 
 def main() -> None:
     """Upload the replies, the judge logs and the card in one commit; run it only while no judge writes."""
-    runs = list(benchmark_jobs.pulled())  # stops on a run whose replies lack items
+    runs = list(jobs.pulled())  # stops on a run whose replies lack items
     paths = run_files(runs) + eval_files()
     if not paths:
-        raise SystemExit(f"publish_benchmarks: no pulled replies or judge logs under {config.RUNS_DIR} to publish")
+        raise SystemExit(f"publish: no pulled replies or judge logs under {config.RUNS_DIR} to publish")
     files = {path.relative_to(config.RUNS_DIR).as_posix(): path.read_bytes() for path in paths}
     check_no_account_id(files)
     commit = huggingface.upload(config.BENCHMARKS_REPO, {"README.md": card(runs), **files})

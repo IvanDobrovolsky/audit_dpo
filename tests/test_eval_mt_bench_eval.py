@@ -1,4 +1,4 @@
-"""Tests of mt_bench_protocol.py: the prompt for each turn, the rating rule and the scores, against FastChat's own."""
+"""Tests of mt_bench_eval.py: the prompt for each turn, the rating rule and the scores, against FastChat's own."""
 
 import json
 import re
@@ -9,9 +9,10 @@ import pytest
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_02_label_swap import config, mt_bench_protocol
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import mt_bench_eval
 
-PROMPT = mt_bench_protocol.JudgePrompt(
+PROMPT = mt_bench_eval.JudgePrompt(
     name="single-math-v1-multi-turn",
     system_prompt="Judge.",
     prompt_template="Q1 {question_1} A1 {answer_1} R1 {ref_answer_1} Q2 {question_2} A2 {answer_2} R2 {ref_answer_2}",
@@ -25,11 +26,11 @@ PROMPT = mt_bench_protocol.JudgePrompt(
     + [("reasoning", 2, "single-math-v1-multi-turn"), ("stem", 2, "single-v1-multi-turn")],
 )
 def test_the_reference_categories_and_turn_2_pick_their_prompts(category, turn, name):
-    assert mt_bench_protocol.template_name(category, turn) == name
+    assert mt_bench_eval.template_name(category, turn) == name
 
 
 def test_turn_2_shows_both_turns_and_both_references():
-    sent = mt_bench_protocol.messages({PROMPT.name: PROMPT}, "math", 2, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
+    sent = mt_bench_eval.messages({PROMPT.name: PROMPT}, "math", 2, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
     assert sent == [
         {"role": "system", "content": "Judge."},
         {"role": "user", "content": "Q1 q1 A1 a1 R1 r1 Q2 q2 A2 a2 R2 r2"},
@@ -43,9 +44,9 @@ def test_turn_1_fills_the_question_and_its_answer_and_only_the_reference_categor
             update={"name": "single-math-v1", "prompt_template": "{answer} {ref_answer_1}"}
         ),
     }
-    sent = mt_bench_protocol.messages(prompts, "writing", 1, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
+    sent = mt_bench_eval.messages(prompts, "writing", 1, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
     assert sent[1]["content"] == "[q1] [a1]"
-    sent = mt_bench_protocol.messages(prompts, "math", 1, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
+    sent = mt_bench_eval.messages(prompts, "math", 1, ["q1", "q2"], ["a1", "a2"], ["r1", "r2"])
     assert sent[1]["content"] == "a1 r1"
 
 
@@ -55,12 +56,12 @@ def test_turn_1_fills_the_question_and_its_answer_and_only_the_reference_categor
     + [("Rating: [5] and [[6]]", 6.0), ("Rating: 8/10", -1.0), ("[[eight]]", -1.0), (None, -1.0)],
 )
 def test_the_rating_is_the_first_double_bracketed_number_else_the_first_bracketed_one(judgment, expected):
-    assert mt_bench_protocol.rating(judgment) == expected
+    assert mt_bench_eval.rating(judgment) == expected
 
 
 def test_the_scores_are_turn_means_without_the_unrated():
     rated = pd.DataFrame({"turn": [1, 1, 2, 2, 2], "rating": [8.0, 6.0, 9.0, -1.0, 5.0]})
-    assert mt_bench_protocol.scores(rated) == {
+    assert mt_bench_eval.scores(rated) == {
         "turn_1": 7.0,
         "turn_2": 7.0,
         "average": 7.0,
@@ -113,29 +114,29 @@ def answers_in(prompt, user_prompt, known):
 
 def test_our_prompts_are_fastchat_s_for_every_published_judgment():
     questions = {q["question_id"]: q for q in pinned("mt_bench_questions")}  # skips without the files
-    prompts = mt_bench_protocol.judge_prompts(audit_dpo.config.RAW_INPUTS["mt_bench_prompts"].path.read_text("utf-8"))
+    prompts = mt_bench_eval.judge_prompts(audit_dpo.config.RAW_INPUTS["mt_bench_prompts"].path.read_text("utf-8"))
     references = {r["question_id"]: r["choices"][0]["turns"] for r in pinned("mt_bench_reference")}
     judged = pinned("mt_bench_check")
     for row in judged:
         q = questions[row["question_id"]]
-        name = mt_bench_protocol.template_name(q["category"], row["turn"])
+        name = mt_bench_eval.template_name(q["category"], row["turn"])
         assert row["judge"] == ["gpt-4", name]
         reference = references.get(row["question_id"])
         known = {"question": q["turns"][0], "question_1": q["turns"][0], "question_2": q["turns"][1]}
         known |= {"ref_answer_1": reference[0], "ref_answer_2": reference[1]} if reference else {}
         slots = answers_in(prompts[name], row["user_prompt"], known)
         answers = [slots["answer"]] if row["turn"] == 1 else [slots["answer_1"], slots["answer_2"]]
-        sent = mt_bench_protocol.messages(prompts, q["category"], row["turn"], q["turns"], answers, reference)
+        sent = mt_bench_eval.messages(prompts, q["category"], row["turn"], q["turns"], answers, reference)
         assert sent[1]["content"] == row["user_prompt"] and sent[0]["content"] == prompts[name].system_prompt
     assert len(judged) == 5440
 
 
 def test_our_ratings_and_scores_are_fastchat_s():
     judged = pd.DataFrame(pinned("mt_bench_check"))
-    ours = judged.judgment.map(mt_bench_protocol.rating)
+    ours = judged.judgment.map(mt_bench_eval.rating)
     assert (ours == judged.score.astype(float)).all()
     gpt4 = judged.assign(rating=ours)[judged.model == "gpt-4"]
     # gpt-4's MT-Bench scores, computed the same way from the pinned judgments' own score column
-    assert mt_bench_protocol.scores(gpt4) == pytest.approx(
+    assert mt_bench_eval.scores(gpt4) == pytest.approx(
         {"turn_1": 8.95625, "turn_2": 9.025, "average": 8.990625, "n_rated": 160}
     )

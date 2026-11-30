@@ -4,6 +4,7 @@ import json
 import socket
 
 import httpx
+import pandas as pd
 import pydantic
 import pytest
 
@@ -189,3 +190,27 @@ def test_a_missing_or_empty_key_file_stops_before_any_call(monkeypatch, tmp_path
     with pytest.raises(SystemExit, match="put the OpenRouter key in") as stop:
         openrouter.client(str(tmp_path / "key"))
     assert "test-key" not in str(stop.value)
+
+
+def test_a_torn_line_is_skipped_even_when_it_ends_in_a_brace_and_the_next_line_starts_clean(tmp_path):
+    path = tmp_path / "log.jsonl"
+    whole = {"job": "a", "status": "ok", "logprobs": {"content": [{"token": "m"}]}}
+    openrouter.append(path, whole)
+    torn = json.dumps({"job": "b", "status": "ok", "logprobs": {"content": [{"token": "M"}]}})[:-3]
+    assert torn.endswith("}")
+    path.write_text(path.read_text(encoding="utf-8") + torn, encoding="utf-8")
+    openrouter.end_torn_line(path)
+    openrouter.append(path, {"job": "c", "status": "error"})
+    assert [line["job"] for line in openrouter.read_lines(path)] == ["a", "c"]
+    assert openrouter.read_lines(tmp_path / "missing.jsonl") == []
+
+
+def test_a_job_is_done_when_its_last_line_is_ok_or_rejected():
+    lines = pd.DataFrame(
+        {
+            "job": ["a", "a", "b", "c", "c"],
+            "turn": [1, 1, 1, 1, 1],
+            "status": ["error", "ok", "rejected", "ok", "error"],
+        }
+    )
+    assert openrouter.done(lines, ["job", "turn"]) == {("a", 1), ("b", 1)}

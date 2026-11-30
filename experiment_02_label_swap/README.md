@@ -9,7 +9,7 @@ flowchart TD
     data[("ultrafeedback_binarized (train_prefs, test_prefs): full_dpo, validation<br/>auditdpo/panel (pairs.parquet): audit_dpo<br/>auditdpo/length-subsets: selective_dpo, rand50_dpo, len50_dpo, easylen50_dpo")] --> bundle["publish.py and bundle.py (laptop)<br/>auditdpo/dpo-training-sets, and the tar of training/"]
     bundle --> setup["GPU host: unpack, venv, pip install -r requirements.txt"]
     setup --> train["GPU host (paid): SFT, then DPO for each method from the SFT checkpoint, then generation"]
-    train --> eval["judge_benchmarks.py (laptop, paid) and score_benchmarks.py<br/>rsync outputs back; judge and score AlpacaEval 2.0 and MT-Bench"]
+    train --> eval["eval/ (laptop): judge.py (paid) and score.py<br/>rsync outputs back; judge and score AlpacaEval 2.0 and MT-Bench"]
     eval --> results[("results/<br/>training.json, benchmarks.csv")]
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
@@ -85,19 +85,22 @@ Pull outputs back to your machine (no weights), compare the per-pair losses with
 
 ```bash
 rsync -avz --exclude='*.safetensors' gpu:~/training_bundle/out/ runs/exp2/
-make experiment2:agreement_with_selective_dpo
+make experiment2:analysis:agreement
 ```
 
 Judge the pulled benchmark replies (paid). The judges use the panel's OpenRouter key, `/etc/secrets/open-router`; set
-its credit limit first: the limit is the hard cap. Estimate the cost, run the 12-call smoke run, then the full run;
+its credit limit first: the limit is the hard cap. Run the 12-call smoke run, then the full run;
 a rerun sends only the calls not done:
 
 ```bash
-make experiment2:estimate_judging_cost
-make experiment2:judge_smoke
-make experiment2:judge_benchmarks
-make experiment2:score_benchmarks
+make experiment2:eval:judge_smoke
+make experiment2:eval:judge
+make experiment2:eval:score
+make experiment2:analysis:comparison
 ```
+
+One machine judges and scores every run. It then publishes the replies and judge logs as one revision of
+`auditdpo/benchmarks`, with the team's go-ahead (`make experiment2:eval:publish`).
 
 ## Methods
 
@@ -149,7 +152,8 @@ still does.
 | File | Holds |
 |---|---|
 | `results/training.json` | TODO: val loss curves, KL across length, seed nondeterminism |
-| `results/benchmarks.csv` | per model × method × seed × judge: AlpacaEval's raw, discrete and LC win rates; MT-Bench turn 1, turn 2 and average; reply length per benchmark (tokens and characters, mean and sample std; MT-Bench per turn) and the share cut at the cap; calls missing or rejected; the cost of every attempt; whether every call was answered |
+| `results/benchmarks.csv` | per model × method × seed × judge: AlpacaEval's raw, discrete and LC win rates; MT-Bench turn 1, turn 2 and average; reply length (tokens and characters, mean and sample std; MT-Bench per turn) and the share cut at the cap; the shares of replies with special tokens removed or empty; MT-Bench turns rated, unrated (an answer with no rating), unanswered and rejected; the cost of every attempt; whether every call was answered; the numpy, scikit-learn and platform the LC's folds follow |
+| `results/benchmark_differences.csv` | per model × seed × judge, each Q2 and Q3 comparison (`config.COMPARISONS`): the arm minus its baseline for the raw and LC win rates and the MT-Bench average, turn 1 and turn 2, with 90% and 95% paired-bootstrap intervals over prompts, n, and whether both arms were fully answered |
 | [`results/selective_dpo_agreement.json`](results/selective_dpo_agreement.json) | agreement of our per-pair losses with Selective DPO's four released orders (Spearman's ρ; overlap, Jaccard and Cohen's κ of the hardest halves; a 95% pair-bootstrap interval for the Qwen2.5-7B order), next to Selective DPO's agreement with itself across seeds and base models |
 
 **Findings:** TODO.
@@ -159,30 +163,38 @@ still does.
 <details open>
 <summary>Files</summary>
 
-- [`config.py`](config.py): the methods, where the training files go, and the benchmark judges
+Training sets (laptop):
+- [`config.py`](config.py): the methods, where the files go, the benchmark judges and the comparisons
 - [`publish.py`](publish.py): build the training sets and publish them, one config per method
 - [`bundle.py`](bundle.py): pack `training/` and the pointer to the published sets into the tar
-- [`agreement_with_selective_dpo.py`](agreement_with_selective_dpo.py): compare the pulled per-pair losses with
-  Selective DPO's scores
-- [`training/`](training/): everything that runs on the GPU host, packed into the tar as it is
-- [`alpaca_eval_protocol.py`](alpaca_eval_protocol.py): AlpacaEval 2.0's judging rules (prompt, answer order,
-  preference, raw and length-controlled win rates), ported from its code at `cd543a1`
-- [`benchmark_jobs.py`](benchmark_jobs.py): turn a run's pulled replies into its AlpacaEval and MT-Bench judge calls,
-  checking each prompt against the pinned one
-- [`estimate_judging_cost.py`](estimate_judging_cost.py): estimate the judges' cost with no call: one run with every
-  reply at the 1,024-token cap, then each pulled run (`make experiment2:estimate_judging_cost`)
-- [`judge_benchmarks.py`](judge_benchmarks.py) (paid): send every pulled run's calls to both judges, logging each
-  attempt in `runs/exp2/eval/<judge>/`; a rerun sends only the calls not done (`make experiment2:judge_smoke`,
-  12 calls on a stand-in reply, then `make experiment2:judge_benchmarks`)
-- [`score_benchmarks.py`](score_benchmarks.py): score the logged replies into per-prompt tables
+
+[`training/`](training/) (GPU host): SFT, DPO for each method, the 2-fold hardness check and benchmark generation,
+packed into the tar as it is.
+
+[`eval/`](eval/) (laptop): judge and score the generated replies.
+- [`alpaca_eval.py`](eval/alpaca_eval.py): AlpacaEval 2.0's rules (prompt, answer order, preference, raw and
+  length-controlled win rates), ported from its code at `cd543a1`
+- [`mt_bench_eval.py`](eval/mt_bench_eval.py): MT-Bench's single-answer grading (judge prompt per category and turn, the
+  [[rating]] rule, turn-1, turn-2 and overall scores), ported from FastChat's code at `587d5cf`
+- [`jobs.py`](eval/jobs.py): the judge calls: built from a run's pulled replies (each prompt checked against the
+  pinned one), keyed by what the judge sees, and read back from their logs
+- [`judge.py`](eval/judge.py) (paid): send every pulled run's calls to both judges, logging each attempt in
+  `runs/exp2/eval/<judge>/`; a rerun sends only the calls not done (`make experiment2:eval:judge_smoke`, 12 calls on a
+  stand-in reply, then `make experiment2:eval:judge`)
+- [`score.py`](eval/score.py): score the logged replies into per-prompt tables
   (`runs/exp2/eval/judgments_<benchmark>.parquet`) and `results/benchmarks.csv`, per run and judge
-  (`make experiment2:score_benchmarks`)
-- [`mt_bench_protocol.py`](mt_bench_protocol.py): MT-Bench's single-answer grading (judge prompt per category and
-  turn, the [[rating]] rule, turn-1, turn-2 and overall scores), ported from FastChat's code at `587d5cf`
+  (`make experiment2:eval:score`)
+- [`publish.py`](eval/publish.py) (publishing): upload the replies and judge logs to `auditdpo/benchmarks`,
+  stopping if a log still holds the account's user id (`make experiment2:eval:publish`)
+
+[`analysis/`](analysis/) (laptop): compare the results.
+- [`agreement.py`](analysis/agreement.py): our per-pair losses against Selective DPO's scores
+  (`make experiment2:analysis:agreement`)
+- [`comparison.py`](analysis/comparison.py): the Q2 and Q3 differences with paired-bootstrap intervals
+  (`make experiment2:analysis:comparison`); the decision rule is open question 1 of `docs/plan.md`
 
 Planned:
 - `training/requirements.txt`: the training packages, installed with pip into a venv on the GPU host
-- `training/` code (Python): SFT, DPO for each method and seed, and benchmark generation
 - `reproduce.py`: recompute and check `results/`
 
 </details>
@@ -193,6 +205,6 @@ Planned:
 2. Trainer: off-the-shelf first (TRL) then from-scratch PyTorch, or both?
 3. Seeds: 3 seeds (36 runs, as in the PAP) or 1 seed first (12 runs)?
 4. Pairs over 1,024 tokens: truncate or drop?
-5. Benchmark judge model: GPT-4o and Grok 4.20 for AlpacaEval 2.0 and MT-Bench (team, 2026-11-29); which one gives
-   the main numbers is still to be fixed in `docs/plan.md` before any result. Arena-Hard-Auto: not run for now.
+5. Benchmark judges: settled (team, 2026-11-29). GPT-4o (main numbers) and Grok 4.20 judge AlpacaEval 2.0 and
+   MT-Bench for all 14 runs; Arena-Hard-Auto's judging is postponed (`docs/plan.md` Step 6).
 6. Checkpoints: keep weights on GPU / publish from laptop, or discard weights after `generate.py`?

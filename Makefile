@@ -7,7 +7,6 @@ RUFF := .venv/bin/ruff
 # Every experiment target runs it first.
 data:
 	$(PY) -m audit_dpo.huggingface
-	$(PY) -m audit_dpo.raw_files
 
 check:
 	$(RUFF) check .
@@ -47,28 +46,25 @@ experiment2\:bundle: data
 experiment2\:publish: data
 	$(PY) -m experiment_02_label_swap.publish
 
-experiment2\:agreement_with_selective_dpo: data
-	$(PY) -m experiment_02_label_swap.agreement_with_selective_dpo
-
-experiment2\:estimate_judging_cost: data
-	$(PY) -m experiment_02_label_swap.estimate_judging_cost
+experiment2\:analysis\:agreement: data
+	$(PY) -m experiment_02_label_swap.analysis.agreement
 
 # Paid: the smoke run sends 12 calls on a stand-in reply; the full run judges every pulled run.
-experiment2\:judge_smoke: data
-	$(PY) -m experiment_02_label_swap.judge_benchmarks smoke
+experiment2\:eval\:judge_smoke: data
+	$(PY) -m experiment_02_label_swap.eval.judge smoke
 
-experiment2\:judge_benchmarks: data
-	$(PY) -m experiment_02_label_swap.judge_benchmarks all
+experiment2\:eval\:judge: data
+	$(PY) -m experiment_02_label_swap.eval.judge all
 
-experiment2\:score_benchmarks: data
-	$(PY) -m experiment_02_label_swap.score_benchmarks
+experiment2\:eval\:score: data
+	$(PY) -m experiment_02_label_swap.eval.score
 
-experiment2\:compare_benchmark_arms: data
-	$(PY) -m experiment_02_label_swap.compare_benchmark_arms
+experiment2\:analysis\:comparison: data
+	$(PY) -m experiment_02_label_swap.analysis.comparison
 
-# Publishes to Hugging Face (needs the team lead's go-ahead): the pulled replies, the judge logs and the scored tables.
-experiment2\:publish_benchmarks: data
-	$(PY) -m experiment_02_label_swap.publish_benchmarks
+# Publishes to Hugging Face (needs the team lead's go-ahead): the pulled replies and the judge logs.
+experiment2\:eval\:publish: data
+	$(PY) -m experiment_02_label_swap.eval.publish
 
 experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness

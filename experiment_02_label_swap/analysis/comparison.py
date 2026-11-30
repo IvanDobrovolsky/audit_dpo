@@ -1,12 +1,12 @@
 """Measure the PAP's arm differences on AlpacaEval and MT-Bench, with paired-bootstrap intervals (no call).
 
-Reads the per-prompt tables score_benchmarks.py writes. Per model, seed and judge, each comparison in
+Reads the per-prompt tables score.py writes. Per model, seed and judge, each comparison in
 config.COMPARISONS is an arm minus its baseline: the raw and LC win rates, and MT-Bench's mean rating over all turns,
 turn 1 and turn 2. One generator seeded with config.BOOTSTRAP_SEED draws config.BOOTSTRAP_REPLICATES resamples, with
 replacement, of the instructions and of the questions (a question with both its turns); every arm, model and judge
 uses the same draws, so each difference is paired. A replicate's LC refits the GLM on the resampled rows, with each
 gamed baseline's df_gamed rows resampled by the same instructions, at the C the arm's full-data cross-validation chose,
-rather than cross-validating each replicate (51 fits instead of one). The intervals are percentiles of the replicate
+rather than cross-validating each replicate. An arm with no answered AlpacaEval call is not compared. The intervals are percentiles of the replicate
 differences; the point estimates are the full-data scores, as in results/benchmarks.csv.
 """
 
@@ -18,7 +18,8 @@ from pydantic import JsonValue
 
 import audit_dpo.config
 import audit_dpo.log
-from experiment_02_label_swap import alpaca_eval_protocol, benchmark_jobs, config, score_benchmarks
+from experiment_02_label_swap import config
+from experiment_02_label_swap.eval import alpaca_eval, jobs, score
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +42,11 @@ def alpaca_eval_scores(rows: pd.DataFrame, gamed: pd.DataFrame, picks: np.ndarra
     """Return an arm's raw and LC win rates on every instruction and on each resample, at the C the full fit chose."""
     rows = rows.sort_values("alpaca_index", ignore_index=True)
     wins = rows.preference.astype(float).replace({0.0: 1.5}).to_numpy() - 1  # as win_rates reads a preference
-    lc, _, c = alpaca_eval_protocol.lc_win_rate(rows, gamed)
+    lc, _, c = alpaca_eval.lc_win_rate(rows, gamed)
     by_model = [part.set_index("index") for _, part in gamed.groupby("model", sort=False)]
     instructions = rows.alpaca_index.to_numpy()
-    drawn = [alpaca_eval_protocol.lc_win_rate(rows.iloc[p], gamed_at(by_model, instructions[p]), c)[0] for p in picks]
-    raw = alpaca_eval_protocol.win_rates(rows.preference)["win_rate"]
+    drawn = [alpaca_eval.lc_win_rate(rows.iloc[p], gamed_at(by_model, instructions[p]), c)[0] for p in picks]
+    raw = alpaca_eval.win_rates(rows.preference)["win_rate"]
     return {
         "ae_win_rate": (raw, np.nanmean(wins[picks], axis=1) * 100, len(rows)),
         "ae_lc_win_rate": (lc, np.array(drawn), len(rows)),
@@ -90,7 +91,7 @@ def compared(
 ) -> list[dict[str, JsonValue]]:
     """Return one model, seed and judge's comparison rows, scoring once each arm the comparisons name."""
     named = {arm for pairs in config.COMPARISONS.values() for pair in pairs for arm in pair}
-    arms = sorted(named & set(alpaca.arm) & set(mt.arm))
+    arms = sorted(named & set(alpaca.arm[alpaca.status == "ok"]) & set(mt.arm))  # an LC needs answered calls
     if named - set(arms):
         logger.warning("not scored, so not compared: %s", sorted(named - set(arms)))
     scores = {
@@ -99,7 +100,7 @@ def compared(
         for arm in arms
     }
     both = pd.concat([alpaca, mt])
-    complete = (~both.status.isin(score_benchmarks.UNANSWERED)).groupby(both.arm).all()  # every call answered
+    complete = (~both.status.isin(score.UNANSWERED)).groupby(both.arm).all()  # every call answered
     return differences(scores, {arm: bool(complete[arm]) for arm in arms})
 
 
@@ -117,11 +118,12 @@ def compare_all(tables: dict[str, pd.DataFrame], gamed: pd.DataFrame) -> pd.Data
 
 def main() -> None:
     """Compare the arms of every scored run and write results/benchmark_differences.csv."""
-    paths = {name: config.EVAL / f"judgments_{name}.parquet" for name in benchmark_jobs.COUNTS}
+    paths = {name: config.EVAL / f"judgments_{name}.parquet" for name in jobs.COUNTS}
     if not all(path.exists() for path in paths.values()):
-        raise SystemExit("compare_benchmark_arms: no per-prompt tables in runs/exp2/eval; run score_benchmarks first")
+        raise SystemExit("comparison: no per-prompt tables in runs/exp2/eval; run make experiment2:eval:score first")
     tables = {name: pd.read_parquet(path) for name, path in paths.items()}
     found = compare_all(tables, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
+    found = found.assign(**score.environment())  # the LC points and each arm's C follow GroupKFold
     config.RESULTS.mkdir(parents=True, exist_ok=True)
     found.round(6).to_csv(config.RESULTS / "benchmark_differences.csv", index=False, lineterminator="\n")
 

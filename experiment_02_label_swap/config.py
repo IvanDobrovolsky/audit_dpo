@@ -20,7 +20,7 @@ METHODS = {
     "easylen50_dpo": "in_easylen50",
 }
 FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
-# Agreement with Selective DPO's released difficulty scores (agreement_with_selective_dpo.py).
+# Agreement with Selective DPO's released difficulty scores (agreement.py).
 SELECTIVE_DPO_ORDERS = {  # base model -> its pin in audit_dpo.config.INPUTS; Qwen2.5-7B's is the one Easy-50 uses
     "qwen-2.5-7b": "selector",
     "gemma": "selector_gemma",
@@ -35,15 +35,15 @@ PER_PAIR_LOSSES = {  # under RUNS_DIR/<model>/: the 2-fold held-out loss is Sele
 TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # generate.py answers the benchmarks with the SFT model and every method's
 SEEDS = (42,)  # as training/config.py
-EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the cost estimate
+EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the per-prompt tables
 BENCHMARKS_REPO = "benchmarks"  # on huggingface.co/auditdpo: the pulled replies, the judge logs and the scored tables
 WORKERS = 16  # calls in flight per judge, as the panel
 # The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
-# (alpaca_eval_protocol.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference.
+# (alpaca_eval.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference.
 SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101")
-BOOTSTRAP_REPLICATES = 2000  # pairs resampled with replacement, as in Experiment 1
+BOOTSTRAP_REPLICATES = 2000  # resamples with replacement (pairs, or benchmark prompts), as in Experiment 1
 BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
-# The PAP's arm comparisons on the benchmarks, each an arm minus its baseline (compare_benchmark_arms.py): Q2 sets Audit
+# The PAP's arm comparisons on the benchmarks, each an arm minus its baseline (comparison.py): Q2 sets Audit
 # DPO against DPO and against Selective DPO, Q3 Len-50 and Easy-Len-50 against Selective DPO.
 COMPARISONS = {
     "Q2": (("audit_dpo", "full_dpo"), ("audit_dpo", "selective_dpo")),
