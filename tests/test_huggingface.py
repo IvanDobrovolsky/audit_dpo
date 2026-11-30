@@ -96,11 +96,34 @@ def test_upload_never_prints_or_logs_the_token(hub, capsys, caplog):
     assert TOKEN not in out + err + caplog.text
 
 
-def test_upload_without_a_token_file_stops_before_any_call(hub, monkeypatch, tmp_path):
+def test_upload_without_a_token_file_stops_with_one_line_before_any_call(hub, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "HF_TOKEN_FILE", str(tmp_path / "missing"))
-    with pytest.raises(FileNotFoundError, match="missing"):
+    with pytest.raises(SystemExit, match="no Hugging Face write token in .*missing"):
         huggingface.upload("ds", {"t.csv": "x\n"})
     assert hub.calls == [] and hub.tokens == []
+
+
+def test_an_upload_the_hub_refuses_stops_with_one_line(hub, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise ConnectionError("no route to host")
+
+    monkeypatch.setattr(hub, "create_commit", refuse, raising=False)
+    with pytest.raises(SystemExit, match="/ds not updated, nothing was committed: no route to host"):
+        huggingface.upload("ds", {"t.csv": "x\n"})
+
+
+def test_a_download_that_fails_stops_make_data_with_one_line(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(config, "INPUTS", {"b": config.Pin(repo="org/ds", revision=REV, file="b.csv")})
+    monkeypatch.setattr(config, "RAW_INPUTS", {})
+    monkeypatch.setattr(config, "REVISIONS", {})
+
+    def offline(pin):
+        raise FileNotFoundError("cannot reach the Hub")
+
+    monkeypatch.setattr(huggingface, "download", offline)
+    with pytest.raises(SystemExit, match="could not download b .FileNotFoundError.; check the network"):
+        huggingface.main()
 
 
 def test_main_downloads_only_the_missing_pins(tmp_path, monkeypatch, logs):

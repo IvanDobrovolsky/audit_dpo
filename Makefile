@@ -5,16 +5,19 @@ RUFF := .venv/bin/ruff
 	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
 	analysis-agreement analysis-comparison analysis-composition
 
+.venv/bin/python:
+	@echo "make: no .venv here; run uv sync first" && exit 1
+
 # Downloads every input pinned in audit_dpo/config.py that is not in data/ yet; needs no token.
-data:
+data: .venv/bin/python
 	$(PY) -m audit_dpo.huggingface
 
-check:
+check: .venv/bin/python
 	$(RUFF) check .
 	$(RUFF) format --check .
 	$(PY) -m pytest -q -p no:cacheprovider
 
-format:
+format: .venv/bin/python
 	$(RUFF) format .
 	$(RUFF) check --fix .
 

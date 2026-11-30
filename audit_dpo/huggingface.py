@@ -3,7 +3,8 @@
 import io
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -54,11 +55,17 @@ def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
     """Upload ``{path in repo: text or bytes}`` in one commit to the public dataset HF_ORG/repo; return the commit id."""
     data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
     check_no_account_id(data)
-    hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())
+    token = Path(config.HF_TOKEN_FILE)
+    if not token.is_file():
+        raise SystemExit(f"publish: no Hugging Face write token in {token}; publishing needs one there")
+    hub = HfApi(token=token.read_text(encoding="utf-8").strip())
     repo_id = f"{config.HF_ORG}/{repo}"
-    hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
     added = [CommitOperationAdd(path, x) for path, x in data.items()]
-    commit = hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
+    try:
+        hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
+        commit = hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
+    except OSError as error:  # requests' errors, the Hub's HTTP errors included, are OSErrors
+        raise SystemExit(f"publish: {repo_id} not updated, nothing was committed: {error}") from None
     logger.info(
         'published %s at commit %s: pin revision="%s" in audit_dpo/config.py, then make data', repo_id, commit, commit
     )
@@ -78,18 +85,29 @@ def markdown_table(rows: pd.DataFrame) -> str:
     return "\n".join("| " + " | ".join(cells) + " |" for cells in lines)
 
 
+def fetch(name: str, get: Callable[[], Path]) -> None:
+    """Download one pinned input and log where it went; stop with one line if it cannot be downloaded."""
+    try:
+        path = get()
+    except (OSError, httpx.HTTPError) as error:  # no network, a moved file, or an HTTP error
+        raise SystemExit(
+            f"data: could not download {name} ({type(error).__name__}); check the network and run make data again"
+        ) from None
+    logger.info("downloaded %s: %s", name, path.relative_to(config.REPO_ROOT).as_posix())
+
+
 def main() -> None:
     """Download every input in ``config.INPUTS``, ``RAW_INPUTS`` and ``REVISIONS`` not in data/ yet, one log line each."""
     missing = {name: pin for name, pin in config.INPUTS.items() if not pin.path.exists()}
     for name, pin in missing.items():
-        logger.info("downloaded %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
+        fetch(name, partial(download, pin))
     missing_raw = {name: pin for name, pin in config.RAW_INPUTS.items() if not pin.path.exists()}
     with httpx.Client(timeout=120, follow_redirects=True) as http:  # a Space file redirects to its store
         for name, pin in missing_raw.items():
-            logger.info("downloaded %s: %s", name, download_raw(http, pin).relative_to(config.REPO_ROOT).as_posix())
+            fetch(name, partial(download_raw, http, pin))
     missing_revisions = {name: pin for name, pin in config.REVISIONS.items() if not pin.folder.exists()}
     for name, pin in missing_revisions.items():
-        logger.info("downloaded %s: %s", name, download_revision(pin).relative_to(config.REPO_ROOT).as_posix())
+        fetch(name, partial(download_revision, pin))
     total = len(config.INPUTS) + len(config.RAW_INPUTS) + len(config.REVISIONS)
     downloaded = len(missing) + len(missing_raw) + len(missing_revisions)
     logger.info("%s pinned inputs in data/, %s downloaded now", total, downloaded)

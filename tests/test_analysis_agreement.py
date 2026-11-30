@@ -108,3 +108,11 @@ def test_our_runs_reads_each_pulled_file_and_adds_step_bins_for_the_online_loss(
     assert online["spearman_within_step_bins"] == pytest.approx(1.0)
     assert "spearman_within_step_bins" not in report["m heldout_2fold"][config.PRIMARY_ORDER]
     assert "vs_learning_order_95ci" not in report["m heldout_2fold"]["gemma"]
+
+
+def test_main_stops_before_writing_when_no_per_pair_losses_are_pulled(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(agreement, "OUT", tmp_path / "results" / "analysis_agreement.json")
+    with pytest.raises(SystemExit, match="no per-pair losses pulled into runs/"):
+        agreement.main()
+    assert not agreement.OUT.exists()

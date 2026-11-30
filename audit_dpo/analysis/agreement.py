@@ -164,7 +164,10 @@ def report_text(root: Path) -> str:
 
 
 def main() -> None:
-    """Write results/analysis_agreement.json."""
+    """Write results/analysis_agreement.json, unless no per-pair losses are pulled into runs/."""
+    root, losses = audit_dpo.config.RUNS_DIR, audit_dpo.train.config.PER_PAIR_LOSSES.values()
+    if not any((root / model / relative).exists() for model in audit_dpo.config.TRAINED_MODELS for relative in losses):
+        raise SystemExit("agreement: no per-pair losses pulled into runs/ yet; make reproduce reads the published ones")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(report_text(audit_dpo.config.RUNS_DIR), encoding="utf-8")
     logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
