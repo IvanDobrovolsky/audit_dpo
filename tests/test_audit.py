@@ -7,7 +7,7 @@ from test_panel import fake_judges, make_pairs
 
 import audit_dpo.config
 from audit_dpo import sampling
-from experiment_01_judge_panel import active_ppi, audit, config, panel, reproduce
+from audit_dpo.panel import active_ppi, audit, config, judge
 
 H50, E20 = audit_dpo.config.H50, audit_dpo.config.E20
 F_OF = {"rev": 1.0, "conf": 0.0, "pos": 0.5, "split": 1 / 3}
@@ -76,12 +76,12 @@ def test_the_audit_always_has_100_distinct_pairs(n_reversed):
     assert (key.pi[key.part == "F"] == 1).all() == (n_reversed <= config.N_FLIP_CHECK)
 
 
-def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1, monkeypatch, logs):
+def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(panel_env, monkeypatch, logs):
     monkeypatch.setattr(config, "N_FLIP_CHECK", 4)
     monkeypatch.setattr(config, "N_AUDIT", 10)
-    exp1.append(make_pairs())
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch)
-    panel.main()
+    judge.main()
     logs()
     audit.main()
     files = {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS}
@@ -93,7 +93,7 @@ def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1
     rows = pd.read_csv(config.LABELS / "rater1.csv", dtype=str, keep_default_na=False)
     assert list(key.columns) == KEY_COLUMNS and list(rows.columns) == SHEET_COLUMNS
     assert list(rows.id) == list(key.id) and set(rows.label) == {""} and (key.part == "F").sum() == 4
-    texts = panel.texts_of(panel.panel_pairs())
+    texts = judge.texts_of(judge.panel_pairs())
     for row, item_key, order in zip(rows.itertuples(), key.item_key, key.order, strict=True):
         instruction, chosen, rejected = texts[item_key]
         expected = (chosen, rejected) if order == config.CHOSEN_FIRST else (rejected, chosen)
@@ -103,8 +103,8 @@ def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1
     assert {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS} == files
 
 
-def test_the_audit_waits_for_a_complete_panel_run(exp1):
-    exp1.append(make_pairs())
+def test_the_audit_waits_for_a_complete_panel_run(panel_env):
+    panel_env.append(make_pairs())
     with pytest.raises(SystemExit, match="panel run is not complete"):
         audit.main()
     assert score_labels_are_empty()
@@ -117,4 +117,4 @@ def score_labels_are_empty():
 def test_reproduce_reads_a_label_file_byte_exact(tmp_path):
     path = tmp_path / "sheet.csv"
     pd.DataFrame({"id": ["x1"], "text": ["a\r\nb\rc\n"]}).to_csv(path, index=False, lineterminator="\n")
-    assert reproduce.read_text_csv(path).text[0] == "a\r\nb\rc\n"
+    assert audit.read_text_csv(path).text[0] == "a\r\nb\rc\n"

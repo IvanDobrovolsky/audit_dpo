@@ -4,8 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from experiment_02_label_swap import config
-from experiment_02_label_swap.analysis import agreement
+import audit_dpo.config
+import audit_dpo.train.config
+from audit_dpo.analysis import agreement, config
 
 
 def _ids(n: int) -> np.ndarray:
@@ -93,15 +94,14 @@ def test_own_agreement_compares_seeds_within_and_orders_across_models():
 
 def test_our_runs_reads_each_pulled_file_and_adds_step_bins_for_the_online_loss(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 20)
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    monkeypatch.setattr(config, "TRAINED_MODELS", ("m",))
+    monkeypatch.setattr(audit_dpo.config, "TRAINED_MODELS", ("m",))
     rng = np.random.default_rng(3)
     scores = _scores(300, rng)
     losses = pd.DataFrame({"prompt_id": scores.index, "dpo_loss": scores["learning_order"], "step": np.arange(300)})
-    for relative in config.PER_PAIR_LOSSES.values():
+    for relative in audit_dpo.train.config.PER_PAIR_LOSSES.values():
         (tmp_path / "m" / relative).parent.mkdir(parents=True)
         losses.to_parquet(tmp_path / "m" / relative, index=False)
-    report = agreement.our_runs({config.PRIMARY_ORDER: scores, "gemma": scores})
+    report = agreement.our_runs(tmp_path, {config.PRIMARY_ORDER: scores, "gemma": scores})
     assert set(report) == {"m heldout_2fold", "m online_full_dpo"}
     online = report["m online_full_dpo"][config.PRIMARY_ORDER]
     assert online["vs_learning_order"]["spearman"] == pytest.approx(1.0)

@@ -1,10 +1,11 @@
 PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
-.PHONY: data check format reproduce
+.PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-hardness \
+	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
+	analysis-agreement analysis-comparison analysis-composition
 
 # Downloads every input pinned in audit_dpo/config.py that is not in data/ yet; needs no token.
-# Every experiment target runs it first.
 data:
 	$(PY) -m audit_dpo.huggingface
 
@@ -17,71 +18,56 @@ format:
 	$(RUFF) format .
 	$(RUFF) check --fix .
 
-# Make cannot list a target with a colon as a prerequisite, so reproduce calls them.
-reproduce:
-	@$(MAKE) --no-print-directory experiment3:reproduce
-	@$(MAKE) --no-print-directory experiment1:reproduce
-	@$(MAKE) --no-print-directory experiment2:reproduce
+reproduce: data
+	$(PY) -m audit_dpo.reproduce
 
-experiment1\:panel: data
-	$(PY) -m experiment_01_judge_panel.panel
+# Paid: the judge panel on every H50 and E20 pair.
+panel-judge: data
+	$(PY) -m audit_dpo.panel.judge
 
-experiment1\:publish: data
-	$(PY) -m experiment_01_judge_panel.publish
+panel-audit: data
+	$(PY) -m audit_dpo.panel.audit
 
-experiment1\:audit: data
-	$(PY) -m experiment_01_judge_panel.audit
+panel-rater: data
+	$(PY) -m audit_dpo.panel.rater
 
-experiment1\:rater: data
-	$(PY) -m experiment_01_judge_panel.labelling.rater
+panel-score: data
+	$(PY) -m audit_dpo.panel.score
 
-experiment1\:score: data
-	$(PY) -m experiment_01_judge_panel.score
+# Publishes to Hugging Face (needs the team lead's go-ahead), as every *-publish target.
+panel-publish: data
+	$(PY) -m audit_dpo.panel.publish
 
-experiment1\:reproduce: data
-	$(PY) -m experiment_01_judge_panel.reproduce
+length-hardness: data
+	$(PY) -m audit_dpo.length.hardness
 
-experiment2\:reproduce: data
-	$(PY) -m experiment_02_label_swap.reproduce
+length-subsets: data
+	$(PY) -m audit_dpo.length.subsets
 
-experiment2\:bundle: data
-	$(PY) -m experiment_02_label_swap.bundle
+length-publish: data
+	$(PY) -m audit_dpo.length.publish
 
-experiment2\:publish: data
-	$(PY) -m experiment_02_label_swap.publish
+train-publish: data
+	$(PY) -m audit_dpo.train.publish
 
-experiment2\:analysis\:agreement: data
-	$(PY) -m experiment_02_label_swap.analysis.agreement
+train-bundle: data
+	$(PY) -m audit_dpo.train.bundle
 
-# Paid: the smoke run sends 16 calls on a stand-in reply (more if a judgment needs its second attempt); the full run
-# judges every pulled run.
-experiment2\:eval\:judge_smoke: data
-	$(PY) -m experiment_02_label_swap.eval.judge smoke
+# Paid: judges every pulled run.
+eval-judge: data
+	$(PY) -m audit_dpo.eval.judge
 
-experiment2\:eval\:judge: data
-	$(PY) -m experiment_02_label_swap.eval.judge all
+eval-score: data
+	$(PY) -m audit_dpo.eval.score
 
-experiment2\:eval\:score: data
-	$(PY) -m experiment_02_label_swap.eval.score
+eval-publish: data
+	$(PY) -m audit_dpo.eval.publish
 
-experiment2\:analysis\:comparison: data
-	$(PY) -m experiment_02_label_swap.analysis.comparison
+analysis-agreement: data
+	$(PY) -m audit_dpo.analysis.agreement
 
-experiment2\:analysis\:training_sets: data
-	$(PY) -m experiment_02_label_swap.analysis.training_sets
+analysis-comparison: data
+	$(PY) -m audit_dpo.analysis.comparison
 
-# Publishes to Hugging Face (needs the team lead's go-ahead): the pulled replies and the judge logs.
-experiment2\:eval\:publish: data
-	$(PY) -m experiment_02_label_swap.eval.publish
-
-experiment3\:length_vs_hardness: data
-	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness
-
-experiment3\:build_subsets: data
-	$(PY) -m experiment_03_length_vs_hardness.build_subsets
-
-experiment3\:publish_subsets: data
-	$(PY) -m experiment_03_length_vs_hardness.publish_subsets
-
-experiment3\:reproduce: data
-	$(PY) -m experiment_03_length_vs_hardness.reproduce
+analysis-composition: data
+	$(PY) -m audit_dpo.analysis.composition

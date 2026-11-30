@@ -1,0 +1,18 @@
+"""Settings of the analysis step: Selective DPO's difficulty orders, the bootstrap and the arm comparisons."""
+
+# Agreement with Selective DPO's released difficulty scores (agreement.py).
+SELECTIVE_DPO_ORDERS = {  # base model -> its pin in audit_dpo.config.INPUTS; Qwen2.5-7B's is the one Easy-50 uses
+    "qwen-2.5-7b": "selector",
+    "gemma": "selector_gemma",
+    "llama": "selector_llama",
+    "mistral": "selector_mistral",
+}
+PRIMARY_ORDER = "qwen-2.5-7b"
+BOOTSTRAP_REPLICATES = 2000  # resamples with replacement (pairs, or benchmark prompts), as in the panel
+BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
+# The PAP's arm comparisons on the benchmarks, each an arm minus its baseline (comparison.py): Q2 sets Audit
+# DPO against DPO and against Selective DPO, Q3 Len-50 and Easy-Len-50 against Selective DPO.
+COMPARISONS = {
+    "Q2": (("audit_dpo", "full_dpo"), ("audit_dpo", "selective_dpo")),
+    "Q3": (("len50_dpo", "selective_dpo"), ("easylen50_dpo", "selective_dpo")),
+}

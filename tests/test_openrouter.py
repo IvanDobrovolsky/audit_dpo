@@ -9,10 +9,10 @@ import pydantic
 import pytest
 
 from audit_dpo import openrouter
-from experiment_01_judge_panel import config
+from audit_dpo.panel import config
 
 CLAUDE = config.JUDGES["claude"]
-USER = [{"role": "user", "content": "u"}]  # the one user message every Experiment 1 call sends
+USER = [{"role": "user", "content": "u"}]  # the one user message every panel call sends
 BLOCKED = "Gemini blocked the request: PROHIBITED_CONTENT. The prompt could not be submitted."
 KEY_LIMIT = {"message": "Key limit exceeded (total limit). $11.02 of $11.00 used", "code": 403}
 SETTINGS = '"plugins": [{"id": "context-compression", "enabled": false}], "usage": {"include": true}'

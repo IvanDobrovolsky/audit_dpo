@@ -1,4 +1,4 @@
-"""Settings every experiment shares: the seed, the slice names, the pair count, the token path and the pinned inputs."""
+"""Settings more than one step shares: the seed, the slices, the methods, the folders, the keys and the pinned inputs."""
 
 from pathlib import Path
 
@@ -12,6 +12,22 @@ N_PAIRS = 60679  # UF-binarized pairs with a unique prompt_id that Selective DPO
 HF_ORG = "auditdpo"  # the team's Hugging Face organization, which holds the published data
 HF_TOKEN_FILE = "/etc/secrets/hf"  # a write token for HF_ORG, read only when publishing
 OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the benchmark judges; no environment variable
+
+RESULTS = REPO_ROOT / "results"  # every step's small final outputs, named <step>_<what>
+RUNS_DIR = REPO_ROOT / "runs"  # the GPU runs' outputs pulled from the hosts, the bundle and the judge logs
+# The length-subsets column each DPO method keeps; None keeps every pair.
+METHODS = {
+    "full_dpo": None,
+    "selective_dpo": "in_easy50",
+    "audit_dpo": None,
+    "rand50_dpo": "in_rand50",
+    "len50_dpo": "in_len50",
+    "easylen50_dpo": "in_easylen50",
+}
+FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
+TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
+ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
+SEEDS = (42,)  # as train/gpu/config.py
 
 
 class Pin(BaseModel):
@@ -74,7 +90,7 @@ INPUTS: dict[str, Pin] = {
         revision="3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
         file="data/train_prefs-00000-of-00001.parquet",
     ),
-    "uf_test": Pin(  # Experiment 2's validation set
+    "uf_test": Pin(  # the DPO validation set
         repo="HuggingFaceH4/ultrafeedback_binarized",
         revision="3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
         file="data/test_prefs-00000-of-00001.parquet",
@@ -108,13 +124,19 @@ INPUTS: dict[str, Pin] = {
         )
         for source in ["evol_instruct", "false_qa", "flan", "sharegpt", "truthful_qa", "ultrachat"]
     },
+    # The DPO training sets' manifest (train/publish.py): the rows of each set and the pins they are built from.
+    "training_sets": Pin(
+        repo="auditdpo/dpo-training-sets",
+        revision="170c3d02551571b22eea2c667e5f73d2b1eb18e0",
+        file="manifest.json",
+    ),
     "length_subsets": Pin(
         repo="auditdpo/length-subsets",
         revision="552b529b59fc72c6bae9fc668c860fc1fe0ef713",
         file="length_subsets.csv",
     ),
-    # Experiment 1's judge panel: every answer, the pair table and the audit table, which
-    # experiment_01_judge_panel/publish.py publishes together as one revision.
+    # The judge panel: every answer, the pair table and the audit table, which
+    # panel/publish.py publishes together as one revision.
     **{
         name: Pin(repo="auditdpo/panel", revision="48c8ae4c9f23ff1331289541922fd9d4a9f2cb61", file=file)
         for name, file in [
@@ -124,7 +146,7 @@ INPUTS: dict[str, Pin] = {
         ]
     },
     # AlpacaEval 2.0's reference answers (gpt4_1106_preview) and the rows its length-controlled win rate fits with,
-    # at the revision Experiment 2's generate.py reads the 805 instructions from (CC BY-NC 4.0).
+    # at the revision the GPU's generate.py reads the 805 instructions from (CC BY-NC 4.0).
     **{
         name: Pin(repo="tatsu-lab/alpaca_eval", revision="2edc6fad8be6b14ea7230aabfd08188da6b8b814", file=file)
         for name, file in [
@@ -132,7 +154,7 @@ INPUTS: dict[str, Pin] = {
             ("alpaca_eval_gamed", "df_gamed.csv"),
         ]
     },
-    # Arena-Hard-Auto v0.1's 500 questions, at the revision Experiment 2's generate.py reads them from (Apache-2.0).
+    # Arena-Hard-Auto v0.1's 500 questions, at the revision the GPU's generate.py reads them from (Apache-2.0).
     "arena_hard_questions": Pin(
         repo="lmarena-ai/arena-hard-auto-v0.1",
         revision="2a69efe86cff85c593cfd4c2b4491c128e52c6f1",
@@ -157,7 +179,7 @@ RAW_INPUTS: dict[str, RawPin] = {
         url=f"{ALPACA_EVAL_GIT}/results/Qwen1.5-1.8B-Chat/weighted_alpaca_eval_gpt4_turbo/annotations.json"
     ),
     # MT-Bench: the judge prompts, GPT-4's reference answers to the math, reasoning and coding questions, and the 80
-    # questions, the same file Experiment 2's generate.py reads.
+    # questions, the same file the GPU's generate.py reads.
     "mt_bench_prompts": RawPin(url=f"{MT_BENCH_GIT}/judge_prompts.jsonl"),
     "mt_bench_reference": RawPin(url=f"{MT_BENCH_GIT}/mt_bench/reference_answer/gpt-4.jsonl"),
     "mt_bench_questions": RawPin(url=f"{MT_BENCH_GIT}/mt_bench/question.jsonl"),
@@ -179,8 +201,8 @@ RAW_INPUTS: dict[str, RawPin] = {
     },
 }
 
-# Whole dataset revisions `make data` downloads: Experiment 2's replies, judge calls and per-pair losses
-# (experiment_02_label_swap/eval/publish.py), which its reproduce reads.
+# Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
+# (eval/publish.py), which reproduce reads.
 REVISIONS: dict[str, Revision] = {
     "label_swap": Revision(repo="auditdpo/label-swap", revision="62c2fe0e809f66b6e8e52a93a0b01f475256cbe1"),
 }

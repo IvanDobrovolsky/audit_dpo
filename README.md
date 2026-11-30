@@ -1,5 +1,11 @@
 # Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization
 
+<p align="center">
+  <a href="https://web.stanford.edu/class/cs329h/">Stanford CS329H</a> ·
+  <a href="docs/overview.md">Overview</a> ·
+  <a href="docs/references.bib">References</a>
+</p>
+
 ## Abstract
 
 Data selection methods for Direct Preference Optimization (DPO) often drop a large amount of costly and scarce
@@ -8,30 +14,36 @@ reporting increased performance. However, a high DPO loss can also indicate exam
 or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using a
 judge panel. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
 sampling matching Selective DPO’s length distribution) and Easy-Len-50 (Selective DPO difficulty filtering within each
-length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0, Arena-Hard-Auto, and
-MT-Bench. Our results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and
-investigate if Selective DPO’s gains are indeed from length bias.
+length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0 and MT-Bench. Our
+results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and investigate if
+Selective DPO’s gains are indeed from length bias.
+
+## Research Questions
+
+1. How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
+   many are actually hard?
+2. Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
+3. How much of the ranking, and of the gain, comes from response length?
+
+## Pipeline
 
 ```mermaid
 flowchart LR
-    data[("Datasets on Hugging Face")] --> exp1["Experiment 1<br/>judge panel"]
-    data --> exp3["Experiment 3<br/>length vs hardness"]
-    exp1 --> exp2["Experiment 2<br/>DPO training"]
-    exp3 --> exp2
+    data[("UltraFeedback pairs,<br/>ranked by difficulty")]
+    panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
+    length["<b>length</b><br/>Answer length vs Selective DPO's hardness,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
+    train["<b>train</b><br/>SFT, then DPO on 6 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO"]
+    eval["<b>eval</b><br/>GPT-4o and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
+    analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
+    data --> panel --> train --> eval --> analysis
+    data --> length --> train
 
     classDef step fill:#F4F1EB,stroke:#8C1515,color:#2E2D29
-    class data,exp1,exp2,exp3 step
+    class data,panel,length,train,eval,analysis step
     linkStyle default stroke:#B1040E
 ```
-## Experiments
 
-| Experiment | Question | Details |
-|---|---|---|
-| Experiment 1. Judge panel | Q1: How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how many are actually hard? | [README](experiment_01_judge_panel/README.md) |
-| Experiment 2. DPO training | Q2: Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (DPO)? | [README](experiment_02_label_swap/README.md) |
-| Experiment 3. Length vs hardness | Q3: How much of the ranking, and of the gain, comes from response length? | [README](experiment_03_length_vs_hardness/README.md) |
-
-## Setup
+## Setup and results
 
 Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the exact package versions in `uv.lock`.
 
@@ -46,63 +58,128 @@ outputs of those experiments are published on [huggingface.co/auditdpo](https://
 make reproduce
 ```
 
-## Datasets
+Reproduce every experiment and result individually:
 
-| Input | Revision | Used by |
+| Step | Command | Output | What |
+|---|---|---|---|
+| panel | `make panel-judge` | `runs/panel/<judge>.jsonl` | Claude, Gemini and Llama judge answer (paid) |
+|  | `make panel-audit` | `annotations/` | 100 audit pairs for human annotation |
+|  | `make panel-rater` | `annotations/<rater>.csv` | labelling page in a browser. Prompt, Answer A and answer B|
+|  | `make panel-score` | [`panel_summary.json`](results/panel_summary.json), [`panel_reliability.json`](results/panel_reliability.json), [`panel_audit.json`](results/panel_audit.json) | class shares, agreement, audit |
+|  | `make panel-publish` | [`auditdpo/panel`](https://huggingface.co/datasets/auditdpo/panel) | answers and tables exported to Hugging Face |
+| length | `make length-hardness` | [`length_hardness.json`](results/length_hardness.json) | length vs hardness split |
+|  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
+|  | `make length-publish` | [`auditdpo/length-subsets`](https://huggingface.co/datasets/auditdpo/length-subsets) | subset table exported to Hugging Face |
+| train | `make train-publish` | [`auditdpo/dpo-training-sets`](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | the six training sets |
+|  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
+|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold hardness and replies on the GPU host |
+| eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
+|  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
+|  | `make eval-publish` | [`auditdpo/label-swap`](https://huggingface.co/datasets/auditdpo/label-swap) | replies and judge calls |
+| analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
+|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
+|  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
+
+## Datasets and Models
+
+### Third-party datasets
+
+| Name | Revision | Licence |
 |---|---|---|
-| [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | Experiments 1, 2 and 3 |
-| [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | Experiment 3 |
-| [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | Experiment 3 |
-| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) | `7a1fa93` | Experiments 1, 2 and 3 |
-| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | Experiments 1 and 2 |
-| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | Experiments 2 and 3 |
-| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | Experiment 2 |
-| [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | Experiment 2 (SFT) |
-| [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | Experiment 2 (base model) |
-| [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) (CC BY-NC 4.0) | `2edc6fa` | Experiment 2 (AlpacaEval 2.0 reference answers and length-control rows) |
-| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) (Apache-2.0) | `cd543a1` | Experiment 2 (AlpacaEval 2.0 judge prompt; its published judgments check our scoring) |
-| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) (Apache-2.0) | `587d5cf` | Experiment 2 (MT-Bench questions, judge prompts and GPT-4 reference answers) |
-| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space (licence "other") | `a4b674c` | Experiment 2 tests (MT-Bench's published GPT-4 judgments check our scoring) |
+| [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | MIT |
+| [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | MIT |
+| [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | CC BY 4.0 |
+| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) (a copy of [glorgao/SelectiveDPO](https://github.com/glorgao/SelectiveDPO) at `52653aa`) | `7a1fa93` | Apache-2.0 |
+| [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | MIT |
+| [lmarena-ai/arena-hard-auto-v0.1](https://huggingface.co/datasets/lmarena-ai/arena-hard-auto-v0.1) | `2a69efe` | Apache-2.0 |
+| [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) | `2edc6fa` | CC BY-NC 4.0 |
 
+### Third-party models
+
+| Name | Revision | Licence |
+|---|---|---|
+| [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | Apache-2.0 |
+| [Qwen/Qwen3-1.7B-Base](https://huggingface.co/Qwen/Qwen3-1.7B-Base) | `ea980cb` | Apache-2.0 |
+
+### Third-party repositories
+
+| Name | Revision | Licence |
+|---|---|---|
+| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) | `cd543a1` | Apache-2.0 |
+| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) | `587d5cf` | Apache-2.0 |
+| [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) | `3071ef9` | Apache-2.0 |
+| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space | `a4b674c` | other |
+
+### Released datasets
+
+| Name | Revision | Licence |
+|---|---|---|
+| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | MIT |
+| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | MIT |
+| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | MIT |
+| [auditdpo/label-swap](https://huggingface.co/datasets/auditdpo/label-swap) | `62c2fe0` | other (the benchmarks' own licences) |
+
+### Released models
+
+| Name | Revision | Licence |
+|---|---|---|
+| [auditdpo/qwen3-0.6b-sft](https://huggingface.co/auditdpo/qwen3-0.6b-sft) | `1107438` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-full-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-full-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-selective-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-selective-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-audit-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-audit-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-rand50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-rand50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-len50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-len50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-easylen50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-easylen50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-sft](https://huggingface.co/auditdpo/qwen3-1.7b-sft) | `416063e` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-full_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-full_dpo-seed42) | `3c906ed` | not set |
+| [auditdpo/qwen3-1.7b-selective_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-selective_dpo-seed42) | `79f8209` | not set |
+| [auditdpo/qwen3-1.7b-audit_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-audit_dpo-seed42) | `6731f6c` | not set |
+| [auditdpo/qwen3-1.7b-rand50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-rand50_dpo-seed42) | `48d2be9` | not set |
+| [auditdpo/qwen3-1.7b-len50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-len50_dpo-seed42) | `715b037` | not set |
+| [auditdpo/qwen3-1.7b-easylen50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-easylen50_dpo-seed42) | `42c3a95` | not set |
 
 ## Runtime and compute
 
-To recreate full experiments from scratch including API calls, GPU compute and to re-publish datasets, add the following secrets
+| Type | Service and size | Work | Time | Cost | Status |
+|---|---|---|---|---|---|
+| API | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | judge panel, 254,844 calls | 3 h | $38.87 | done |
+| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | 17 min | $24.45 | done |
+| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 0.6B benchmark judges | | about $24 | in progress |
+| GPU | Vast.ai, 1× H100 NVL | 1.7B SFT | 7.75 h | $26.82 | done |
+| GPU | Vast.ai, 1× H100 PCIe | 1.7B DPO, six methods, and the 2-fold check | 16.1 h | about $46 | done |
+| GPU | Vast.ai, 1× H100 NVL | 1.7B benchmark replies, 7 models | about 6 h | ? | done |
+| GPU | Vast.ai, 1× A100 | 0.6B SFT, DPO, 2-fold check, replies | ? | ? | in progress |
+| Tracking | W&B | training curves | | ? | |
+| CPU | laptop, Apple M1 Max, 32 GB | `make reproduce`: every result recomputed | 3.7 min | free | done |
+| Storage | Hugging Face | 14 models (70.9 GB), 5 datasets (0.6 GB) | | free (public repos) | |
 
-| Step | Runs on | Secret | Time | Cost |
-|---|---|---|---|---|
-| Experiment 1: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
-| Experiment 2: benchmark judges (AlpacaEval 2.0, MT-Bench) | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | TBD | TBD |
-| Experiment 2: SFT + 6 DPO arms + 2-fold hardness | GCP `g2-standard-4` (1× NVIDIA L4 24 GB) | W&B API key (`wandb login` / `~/.netrc` or `WANDB_API_KEY`) for live tracking | ~5–7 h | ~$3.50–$5.00 |
-| Experiment 2: quickstart smoke test (`smoke_test.py`) | CPU or 1× GPU (16 pairs) | none | ~2 min | <$0.05 |
-| Publishing datasets and SFT checkpoint | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | ~2 min | none |
+GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
 
-## Scripts to paper results
-
-| Paper question / artifact | Script / Make target | Output |
-|---|---|---|
-| Q1: panel reversal shares, author audit, Active PPI | `make experiment1:reproduce` (`score.py`) | `experiment_01_judge_panel/results/{summary,reliability,audit}.json` |
-| Q3: length vs hardness across 4 selectors & HelpSteer3 | `make experiment3:reproduce` (`length_vs_hardness.py`, `build_subsets.py`) | `experiment_03_length_vs_hardness/results/{length_vs_hardness,length_subsets}.json` |
-| Q2 & Q3: SFT + 6 DPO arms + per-pair losses & KL | `make experiment2:bundle` → GPU `run_all.py` (quickstart: `smoke_test.py`) | `out/qwen3-0.6b/<method>/seed42/{val_metrics.json,pair_losses_*.parquet}` |
-| Q2 & Q3: AlpacaEval 2.0 and MT-Bench scores per arm and judge | `make experiment2:eval:judge` (paid), then `make experiment2:eval:score` | `experiment_02_label_swap/results/benchmarks.csv`, `runs/exp2/eval/judgments_*.parquet` |
-| Agreement of our per-pair losses with Selective DPO's scores (beyond the PAP) | `make experiment2:analysis:agreement` (`analysis/agreement.py`) | `experiment_02_label_swap/results/selective_dpo_agreement.json` |
-
+| Secret | File |
+|---|---|
+| OpenRouter API key | `/etc/secrets/open-router` |
+| Hugging Face token | `/etc/secrets/hf` |
+| W&B API key | `/etc/secrets/forge` |
 
 ## Project structure
 
 <details open>
-<summary>Folders</summary>
+<summary>audit_dpo</summary>
 
-- [`audit_dpo/`](audit_dpo/): code and pins every experiment shares
-- [`experiment_01_judge_panel/`](experiment_01_judge_panel/): Experiment 1
-- [`experiment_02_label_swap/`](experiment_02_label_swap/): Experiment 2
-- [`experiment_03_length_vs_hardness/`](experiment_03_length_vs_hardness/): Experiment 3
-- [`tests/`](tests/): one test file per module
-- [`docs/`](docs/): the study plan and the references
-
+- [`audit_dpo/`](audit_dpo/): Common code and pinned revisions
+  - [`panel/`](audit_dpo/panel/): judge panel and the authors' audit
+  - [`length/`](audit_dpo/length/): length vs hardness and the training subsets 
+  - [`train/`](audit_dpo/train/): training sets and the bundle; [`gpu/`](audit_dpo/train/gpu/) is the GPU host's code
+  - [`eval/`](audit_dpo/eval/): benchmark judges and scores
+  - [`analysis/`](audit_dpo/analysis/): method comparisons
+- [`annotations/`](annotations/): authors' audit labels and the audit draw
+- [`results/`](results/): results
+- [`tests/`](tests/): testing coverage for all methods
+- [`docs/`](docs/): documentation and references
+- `data/` downloaded datasets (git-ignored)
+- `runs/` run outputs (git-ignored)
 </details>
 
-`data/` (downloaded inputs) and `runs/` (run outputs) are created locally and git-ignored.
 
 ## Styleguide and tests
 

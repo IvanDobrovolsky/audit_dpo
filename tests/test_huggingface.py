@@ -1,6 +1,7 @@
 """Tests of audit_dpo/huggingface.py with a fake HfApi and fake raw-file server; conftest.py blocks the network."""
 
 import io
+import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -73,6 +74,19 @@ def test_upload_commits_every_file_to_the_public_dataset_with_the_token(hub):
     ]
     assert hub.files["README.md"] == b"# Card\n" and hub.files["t.csv"] == "κ\n1\n".encode()
     assert commit == "commit2" and hub.tokens == [TOKEN]
+
+
+def test_upload_logs_the_commit_to_pin(hub, logs):
+    huggingface.upload("ds", {"t.csv": "x\n"})
+    assert f'published {config.HF_ORG}/ds at commit commit2: pin revision="commit2"' in "\n".join(logs())
+
+
+def test_a_file_with_the_account_id_stops_before_any_call(hub):
+    leaked = json.dumps({"error": json.dumps({"user_id": "user_2abc"})}) + "\n"
+    with pytest.raises(SystemExit, match="account user id"):
+        huggingface.upload("ds", {"eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": leaked})
+    assert hub.calls == [] and hub.tokens == []
+    huggingface.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark
 
 
 def test_upload_never_prints_or_logs_the_token(hub, capsys, caplog):

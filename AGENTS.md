@@ -2,18 +2,19 @@
 
 "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization", a Stanford
 CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadline about 2027-02-01). The submitted
-pre-analysis plan (PAP) is the design. `docs/plan.md`, the one study plan, turns it into steps with their rules; read
+pre-analysis plan (PAP) is the design. `docs/overview.md`, the one study plan, turns it into steps with their rules; read
 it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 
 ## Layout
 
-- `audit_dpo/`: code and pins shared by the experiments.
-- `experiment_01_judge_panel/`, `experiment_02_label_swap/`, `experiment_03_length_vs_hardness/`: one folder per
-  experiment, with its `config.py`, one script per step and its tracked `results/`. Experiment 1 also tracks
-  `labelling/` (the labelling page, the authors' label files and `audit_draw.csv`); its judge answers are one table on Hugging Face
-  (`auditdpo/panel`). Experiment 2 groups its steps in `training/` (the GPU host's bundle), `eval/` (judging and
-  scoring the benchmark replies) and `analysis/` (comparisons of the results).
-- `tests/`; `docs/plan.md` and `docs/references.bib`.
+- `audit_dpo/`: one package. Its root holds the code and pins more than one step shares and `reproduce.py`; one
+  subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit), `length/` (length
+  against hardness and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
+  host's code), `eval/` (judging and scoring the benchmark replies) and `analysis/` (comparisons of the results). A
+  step imports only `audit_dpo/`'s root and earlier steps.
+- `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
+  `<step>_<what>`.
+- `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
 ## Rules
@@ -24,7 +25,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
   call attempt is logged: the panel's in `runs/panel/<judge>.jsonl`, the benchmark judges' in
-  `runs/exp2/eval/<judge>/<run>.jsonl`. Keys come only from files, never environment variables: OpenRouter from
+  `runs/eval/<judge>/<run>.jsonl`. Keys come only from files, never environment variables: OpenRouter from
   `/etc/secrets/open-router` (the panel and the benchmark judges), Hugging Face from `/etc/secrets/hf` (publishing
   only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
@@ -34,8 +35,8 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Human labels** come only from the authors' blinded 100-pair audit: no crowdworkers, no new dataset.
 - **Record AI-assisted work** in the team's AI-use log (`data/ai-use-log.md`, not tracked); the course requires three
   AI disclosures with the submission.
-- **Names:** "Experiment 1 (judge panel)", "Experiment 2 (label-swap training)", "Experiment 3 (length vs hardness)".
-  Never "pilot".
+- **Names:** the steps are panel, length, train, eval and analysis, answering the PAP's Q1, Q2 and Q3; no experiment
+  numbers. Never "pilot".
 
 ## Academic integrity
 
@@ -48,7 +49,7 @@ Agents must not:
   that point to a problem without rewriting it;
 - fabricate or alter data, results, quotes or citations, or present a number, quote or reference they have not
   checked;
-- change an analysis after seeing results to get a better number; `docs/plan.md` is fixed before results, and any
+- change an analysis after seeing results to get a better number; `docs/overview.md` is fixed before results, and any
   deviation is reported as one;
 - drop or hide failed runs, errors or unfavourable results;
 - present others' ideas or text without attribution;
@@ -63,38 +64,38 @@ checks, review).
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) via ruff with 120-character lines.
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
-- Flat scripts, one job each, named for the job, run as modules, each with a `make experimentN:<script>` target
-  (`make experiment1:panel`), or `make experimentN:<folder>:<script>` in a subfolder (`make experiment2:eval:judge`).
-  Settings live in the experiment's `config.py`; a script may take a command-line argument that picks one of the
-  configurations defined there (Experiment 2's training: `python run_all.py qwen3-1.7b`).
+- Flat scripts, one job each, named for the job, run as modules, each with a `make <step>-<script>` target
+  (`make panel-judge`, `make eval-score`). Settings live in the step's `config.py`; a script may take a command-line
+  argument that picks one of the configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.
-- Code and pins used by more than one experiment live in `audit_dpo/`; code for one experiment stays in its folder.
-  Never copy code between experiments.
-- Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
-  `audit_dpo.config` by full name.
+- Code and pins used by more than one step live in `audit_dpo/`'s root; code for one step stays in its folder. Never
+  copy code between steps.
+- Shared settings live in `audit_dpo/config.py`, a step's own in its `config.py`; a module needing both imports
+  `audit_dpo.config` by full name, and another step's config the same way (`audit_dpo.train.config`).
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
   Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`, and whole published dataset revisions
-  (Experiment 2's outputs) in `audit_dpo.config.REVISIONS`. Published data lives on
-  huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
-  pulls it.
+  (the benchmark replies, judge calls and per-pair losses) in `audit_dpo.config.REVISIONS`. Published data lives on
+  huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it (stopping on a
+  file that holds the OpenRouter account's user id), and `make data` pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
   `audit_dpo.log.setup()` at its entry point. Ruff bans `print`.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
   (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
   pydantic models; tables stay in pandas.
-- Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel.py`
-  appends one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `panel.read_answers` reads the
-  table and those lines, and `publish.py` publishes both as a new revision to pin, with Experiment 1's per-pair
+- Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel/judge.py`
+  appends one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `judge.read_answers` reads the
+  table and those lines, and `panel/publish.py` publishes both as a new revision to pin, with the panel's per-pair
   tables (`pairs.parquet`, `audit.parquet`). A rerun sends only the jobs not done.
-- Small final outputs are CSV or JSON in the experiment's `results/`, written directly by the script that computes
-  them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
-  lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, recomputes them and the
-  audit draw in memory, and fails if any differs from its file.
+- Small final outputs are CSV or JSON in `results/`, named `<step>_<what>` and written directly by the script that
+  computes them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
+  lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
+  recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
+  file in `results/` has no script.
 - Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
   label-file ids and orders use a random generator, apart from AlpacaEval's own seeded rules, ported unchanged in
-  `experiment_02_label_swap/eval/alpaca_eval.py`. On GPU, turn on deterministic algorithms and measure what
+  `audit_dpo/eval/alpaca_eval.py`. On GPU, turn on deterministic algorithms and measure what
   nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 
@@ -107,4 +108,4 @@ checks, review).
   another paper from its own paper and repository.
 - Before calling anything new, search adjacent fields too: noisy-label learning, data pruning, psychometrics,
   crowdsourcing.
-- Brainstorm each step's rules and review them adversarially before the step runs; record them in `docs/plan.md`.
+- Brainstorm each step's rules and review them adversarially before the step runs; record them in `docs/overview.md`.
