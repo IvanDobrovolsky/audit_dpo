@@ -86,7 +86,7 @@ def manifest(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> str:
 
 
 def training_files() -> dict[str, bytes]:
-    """Return every file in training/ by its path there, without Python caches."""
+    """Return every file in gpu/ by its path there, without Python caches."""
     paths = (p for p in config.GPU.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     return {p.relative_to(config.GPU).as_posix(): p.read_bytes() for p in paths}
 

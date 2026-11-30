@@ -10,7 +10,7 @@ gamed baseline's df_gamed rows resampled by the same instructions, at the C the 
 rather than cross-validating each replicate. A replicate's Arena-Hard win rate is show_result's Bradley-Terry fit on
 the resampled questions' battles. An arm with no answered AlpacaEval call is not compared, and one with no Arena-Hard
 replies yet has no Arena-Hard comparison. The intervals are percentiles of the replicate differences; the point
-estimates are the full-data scores, as in results/benchmarks.csv.
+estimates are the full-data scores, as in results/eval_benchmarks.csv.
 """
 
 import logging

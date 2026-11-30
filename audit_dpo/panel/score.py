@@ -294,7 +294,7 @@ def h50_estimates(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JsonVal
 
 
 def audit_summary(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JsonValue]:
-    """Return audit.json: the parts, the TA's precision, each part against the panel, and the PPI estimates."""
+    """Return panel_audit.json: the parts, the TA's precision, each part against the panel, and the PPI estimates."""
     return {
         "coding": f"{CODING}; unit = one audit pair",
         "pairs_by_part": {p: int((table.part == p).sum()) for p in ("F", "A")},
@@ -305,7 +305,7 @@ def audit_summary(table: pd.DataFrame, pairs: pd.DataFrame) -> dict[str, JsonVal
 
 
 def reliability_summary(pairs: pd.DataFrame, table: pd.DataFrame) -> dict[str, JsonValue]:
-    """Return reliability.json: the judges' agreement per slice, and the audit's agreement pooled and per part."""
+    """Return panel_reliability.json: the judges' agreement per slice, and the audit's agreement pooled and per part."""
     parts = {f"part_{p}": agreement_groups(table[table.part == p]) for p in ("F", "A")}
     return {
         "coding": f"{CODING}; judges: unit = one pair, three_judges one pair in one order; audit: unit = one audit pair",

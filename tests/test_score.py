@@ -27,9 +27,9 @@ def test_the_verdict_rule_is_strict(text, letter):
 
 
 @pytest.fixture
-def judged(exp1, monkeypatch):
+def judged(panel_env, monkeypatch):
     """Run the fake panel on the synthetic pairs; return the items, the job table and the pair table."""
-    exp1.append(make_pairs())
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch)
     judge.main()
     items = judge.panel_pairs()
@@ -139,7 +139,7 @@ def write_labels(rows_by_author):
 
 
 @pytest.mark.parametrize("bad", ["", "a", "tie", None])
-def test_scoring_stops_until_every_author_labels_every_pair_a_or_b(exp1, bad):
+def test_scoring_stops_until_every_author_labels_every_pair_a_or_b(panel_env, bad):
     with pytest.raises(SystemExit, match="annotations/ is not complete"):
         score.labelled_draw()  # the committed files have a header only
     pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "audit_draw.csv", index=False)
@@ -161,7 +161,7 @@ def test_labels_are_coded_by_the_order_all_authors_share():
     assert list(codes.rater3) == ["C", "C", "R", "R"] and list(codes.majority) == ["C", "R", "R", "R"]
 
 
-def test_scoring_refuses_label_ids_that_are_not_the_keys(exp1):
+def test_scoring_refuses_label_ids_that_are_not_the_keys(panel_env):
     pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "audit_draw.csv", index=False)
     write_labels(dict.fromkeys(config.AUTHORS, [("x1", "A"), ("x3", "B")]))
     with pytest.raises(SystemExit, match="not the ids in audit_draw.csv"):

@@ -18,11 +18,11 @@ RESULT_FILES = ["panel_summary.json", "panel_reliability.json", "panel_audit.jso
 
 
 @pytest.fixture
-def study(exp1, monkeypatch):
+def study(panel_env, monkeypatch):
     """Serve the synthetic pairs, with a 14-pair audit and a short bootstrap."""
     for name, value in (("N_FLIP_CHECK", 6), ("N_AUDIT", 14), ("BOOTSTRAP_REPLICATES", 20)):
         monkeypatch.setattr(config, name, value)
-    exp1.append(make_pairs(KINDS))
+    panel_env.append(make_pairs(KINDS))
 
 
 def test_the_panel_end_to_end(study, monkeypatch, logs):

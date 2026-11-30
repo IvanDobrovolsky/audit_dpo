@@ -1,4 +1,4 @@
-"""Score the judges' logged replies: per-prompt tables in runs/exp2/eval and results/benchmarks.csv (no call)."""
+"""Score the judges' logged replies: per-prompt tables in runs/exp2/eval and results/eval_benchmarks.csv (no call)."""
 
 import logging
 import math

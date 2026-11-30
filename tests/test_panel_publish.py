@@ -13,11 +13,11 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
 def test_main_uploads_the_answers_and_both_tables_and_a_rerun_after_pinning_reads_each_answer_once(
-    exp1, monkeypatch, logs
+    panel_env, monkeypatch, logs
 ):
     for name, value in (("N_FLIP_CHECK", 4), ("N_AUDIT", 10), ("BOOTSTRAP_REPLICATES", 20)):
         monkeypatch.setattr(config, name, value)
-    exp1.append(make_pairs())
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch)
     judge.main()
     audit.main()

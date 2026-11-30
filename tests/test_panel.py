@@ -97,8 +97,8 @@ def test_the_committed_label_files_start_with_the_header():
             assert f.readline() == "id,instruction,response_A,response_B,label\n"
 
 
-def test_the_panel_judges_every_h50_and_e20_pair_easiest_first(exp1):
-    exp1.append(make_pairs())
+def test_the_panel_judges_every_h50_and_e20_pair_easiest_first(panel_env):
+    panel_env.append(make_pairs())
     pairs = judge.panel_pairs()
     assert pairs.slice.value_counts().to_dict() == {audit_dpo.config.H50: 20, audit_dpo.config.E20: 8}
     assert pairs["rank"].is_monotonic_increasing and (pairs.item_key == pairs.prompt_id).all()
@@ -121,8 +121,8 @@ def test_the_prompt_has_each_placeholder_once_and_no_stray_whitespace():
     assert text == text.strip() and "\r" not in text
 
 
-def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, logs):
-    exp1.append(make_pairs())
+def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(panel_env, monkeypatch, logs):
+    panel_env.append(make_pairs())
     posts = fake_judges(monkeypatch)
     judge.main()
     assert len(posts) == N_JOBS * 3 and len({json.dumps(p) for p in posts}) == N_JOBS * 3
@@ -141,8 +141,8 @@ def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, 
     assert len(posts) == N_JOBS * 3 and "sending 0 jobs" in "\n".join(logs())
 
 
-def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, logs):
-    exp1.append(make_pairs())
+def test_errors_are_retried_then_sent_again_on_the_next_run(panel_env, monkeypatch, logs):
+    panel_env.append(make_pairs())
     busy = httpx.Response(503, text="busy")
     posts = fake_judges(monkeypatch, lambda judge, user: busy if judge == "claude" else None)
     judge.main()
@@ -155,8 +155,8 @@ def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, l
     assert done["claude"] == done["gemini"] == done["llama"] and len(done["claude"]) == N_JOBS
 
 
-def test_a_stuck_judge_does_not_hold_up_the_others(exp1, monkeypatch):
-    exp1.append(make_pairs())
+def test_a_stuck_judge_does_not_hold_up_the_others(panel_env, monkeypatch):
+    panel_env.append(make_pairs())
     served, others_done, lock = [], threading.Event(), threading.Lock()
 
     def serve(judge, user):
@@ -174,8 +174,8 @@ def test_a_stuck_judge_does_not_hold_up_the_others(exp1, monkeypatch):
     assert all(len(judge.done_jobs(judge.read_answers(j))) == N_JOBS for j in config.JUDGES)
 
 
-def test_a_rejected_job_is_done(exp1, monkeypatch):
-    exp1.append(make_pairs())
+def test_a_rejected_job_is_done(panel_env, monkeypatch):
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch, lambda judge, user: httpx.Response(400, text="too long") if judge == "llama" else None)
     judge.main()
     assert {x["status"] for x in lines("llama")} == {"rejected"} and lines("llama")[0]["error"].startswith("HTTP 400")
@@ -184,8 +184,8 @@ def test_a_rejected_job_is_done(exp1, monkeypatch):
     assert posts == []
 
 
-def test_an_unpinned_model_stops_the_run_and_a_rerun_continues(exp1, monkeypatch):
-    exp1.append(make_pairs())
+def test_an_unpinned_model_stops_the_run_and_a_rerun_continues(panel_env, monkeypatch):
+    panel_env.append(make_pairs())
     other = httpx.Response(200, json={"model": "other/model", "provider": "Google", "choices": []})
     first = fake_judges(monkeypatch, lambda judge, user: other if judge == "gemini" else None)
     with pytest.raises(SystemExit, match="stopped: google/gemini-3.1-flash-lite replied HTTP 200"):
@@ -198,7 +198,7 @@ def test_an_unpinned_model_stops_the_run_and_a_rerun_continues(exp1, monkeypatch
     assert len({json.dumps(p) for p in first + second}) == N_JOBS * 3
 
 
-def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_its_own(exp1, monkeypatch):
+def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_its_own(panel_env, monkeypatch):
     whole = json.dumps(
         dict.fromkeys(judge.FIELDS) | {"item_key": "p1", "order": "o1", "prompt": "main", "status": "ok"}
     )
@@ -206,7 +206,7 @@ def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_
     log = config.NEW_ANSWERS / "claude.jsonl"
     log.write_text(whole + "\n" + whole[:20], encoding="utf-8")
     assert len(judge.read_answers("claude")) == 1
-    exp1.append(make_pairs())
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch)
     judge.main()
     assert log.read_text(encoding="utf-8").splitlines()[1] == whole[:20]

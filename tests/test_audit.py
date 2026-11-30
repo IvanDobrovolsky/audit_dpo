@@ -76,10 +76,10 @@ def test_the_audit_always_has_100_distinct_pairs(n_reversed):
     assert (key.pi[key.part == "F"] == 1).all() == (n_reversed <= config.N_FLIP_CHECK)
 
 
-def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1, monkeypatch, logs):
+def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(panel_env, monkeypatch, logs):
     monkeypatch.setattr(config, "N_FLIP_CHECK", 4)
     monkeypatch.setattr(config, "N_AUDIT", 10)
-    exp1.append(make_pairs())
+    panel_env.append(make_pairs())
     fake_judges(monkeypatch)
     judge.main()
     logs()
@@ -103,8 +103,8 @@ def test_main_writes_three_identical_label_files_and_the_key_and_draws_once(exp1
     assert {a: (config.LABELS / f"{a}.csv").read_bytes() for a in config.AUTHORS} == files
 
 
-def test_the_audit_waits_for_a_complete_panel_run(exp1):
-    exp1.append(make_pairs())
+def test_the_audit_waits_for_a_complete_panel_run(panel_env):
+    panel_env.append(make_pairs())
     with pytest.raises(SystemExit, match="panel run is not complete"):
         audit.main()
     assert score_labels_are_empty()

@@ -111,11 +111,11 @@ Rules:
   the pinned one. Out of credit: top up and rerun. Since 2026-11-29, after the panel run, the shared code also counts
   OpenRouter's `content_policy_violation` or `refusal` 403 as `rejected`.
 - **Published:** every answer is one public table on Hugging Face (`auditdpo/panel`, `panel.parquet`, pinned in
-  `INPUTS`; `publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
+  `INPUTS`; `panel/publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
   `audit.parquet` once the labels are in). The authors do not open it while labelling. `annotations/audit_draw.csv` is
   committed only once all three label files are back.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
-- **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
+- **Complete** when every job is done. The audit draw and scoring need a complete run. `panel/judge.py` prints no verdict.
 - **Resent once:** the 520 jobs whose answer was not A or B were sent once more ($0.12; the answers are in
   `runs/panel/resend-not-a-or-b-2026-11-25.jsonl`, not in the table). No result uses them.
 

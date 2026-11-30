@@ -28,8 +28,8 @@ configs:
 The benchmark replies of the trained models in https://github.com/IvanDobrovolsky/audit_dpo, every call to its judges
 ({judges}), and the per-pair DPO losses its agreement with Selective DPO is computed from. A run is a trained model, an
 arm (the SFT model or a DPO method) and a seed. The files keep their paths under `runs/exp2/`; `make
-reproduce` recomputes every file in `results/` from this revision. The
-length-controlled win rate depends on numpy, scikit-learn and the platform, which `benchmarks.csv` records.
+reproduce` recomputes `results/eval_benchmarks.csv` and the `analysis_*` files from this revision. The
+length-controlled win rate depends on numpy, scikit-learn and the platform, which `eval_benchmarks.csv` records.
 
 The replies repeat each benchmark's prompts under its own licence: AlpacaEval 2.0 (`tatsu-lab/alpaca_eval`,
 CC BY-NC 4.0), MT-Bench (`lm-sys/FastChat`, Apache-2.0) and Arena-Hard-Auto v0.1 (`lmarena-ai/arena-hard-auto-v0.1`,

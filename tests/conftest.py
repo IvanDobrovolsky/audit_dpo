@@ -60,21 +60,21 @@ def raw_sources(ranked):
 
 
 @pytest.fixture
-def exp1(tmp_path, monkeypatch):
+def panel_env(tmp_path, monkeypatch):
     """Point the panel at an empty published table, no logged answers and header-only label files in tmp_path.
 
     Return a list: the ranked pairs last appended to it are what ultrafeedback.load_ranked_pairs serves.
     """
-    e1 = audit_dpo.panel.config
+    settings = audit_dpo.panel.config
     for name in ("NEW_ANSWERS", "LABELS"):
-        monkeypatch.setattr(e1, name, tmp_path / name.lower())
+        monkeypatch.setattr(settings, name, tmp_path / name.lower())
     monkeypatch.setattr(config, "RESULTS", tmp_path / "results")
-    monkeypatch.setattr(e1, "ANSWERS", tmp_path / "panel.parquet")
-    monkeypatch.setattr(e1, "TABLES", {name: tmp_path / name for name in e1.TABLES})
-    pq.write_table(audit_dpo.panel.judge.TABLE.empty_table(), e1.ANSWERS)
-    e1.LABELS.mkdir()
-    for author in e1.AUTHORS:
-        (e1.LABELS / f"{author}.csv").write_text("id,instruction,response_A,response_B,label\n")
+    monkeypatch.setattr(settings, "ANSWERS", tmp_path / "panel.parquet")
+    monkeypatch.setattr(settings, "TABLES", {name: tmp_path / name for name in settings.TABLES})
+    pq.write_table(audit_dpo.panel.judge.TABLE.empty_table(), settings.ANSWERS)
+    settings.LABELS.mkdir()
+    for author in settings.AUTHORS:
+        (settings.LABELS / f"{author}.csv").write_text("id,instruction,response_A,response_B,label\n")
     served = []
     monkeypatch.setattr(ultrafeedback, "load_ranked_pairs", lambda: served[-1])
     return served
