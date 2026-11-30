@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from experiment_01_judge_panel import config, openrouter, panel
+from audit_dpo import openrouter
+from experiment_01_judge_panel import config, panel
 
 # By rank: E20 is ranks 0-7 (one reversal), the middle 8-19 and H50 20-39; every fourth pair is a score tie.
 KINDS = ["conf"] * 7 + ["rev"] + ["conf"] * 12 + ["rev"] * 6 + ["conf"] * 6 + ["pos"] * 4 + ["split"] * 2
@@ -77,7 +78,11 @@ def fake_judges(monkeypatch, serve=lambda judge, user: None):
         served = serve(judge, user)
         return reply(judge, judge_text(judge, user)) if served is None else served
 
-    monkeypatch.setattr(openrouter, "client", lambda: httpx.Client(transport=httpx.MockTransport(handle)))
+    def client(key_file):
+        assert key_file == config.KEY_FILE  # the panel reads its key only from its own key file
+        return httpx.Client(transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr(openrouter, "client", client)
     monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: None)
     return posts
 

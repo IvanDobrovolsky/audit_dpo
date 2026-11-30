@@ -1,6 +1,7 @@
-"""Settings of Experiment 2: the pairs each method trains on, where they are published, the bundle, and the comparison."""
+"""Settings of Experiment 2: each method's pairs, where they are published, the bundle, the comparison, the judges."""
 
 import audit_dpo.config
+from audit_dpo import openrouter
 
 DATA = audit_dpo.config.REPO_ROOT / "runs" / "exp2" / "data"  # a local copy of the published files
 RUNS_DIR = audit_dpo.config.REPO_ROOT / "runs" / "exp2"  # rsync'd GPU run outputs
@@ -32,5 +33,53 @@ PER_PAIR_LOSSES = {  # under RUNS_DIR/<model>/: the 2-fold held-out loss is Sele
     "online_full_dpo": "full_dpo/seed42/pair_losses_train.parquet",
 }
 TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
+ARMS = ("sft", *METHODS)  # generate.py answers the benchmarks with the SFT model and every method's
+SEEDS = (42,)  # as training/config.py
+EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the cost estimate
+# The eval's OpenRouter key: AGENTS.md keeps /etc/secrets/open-router for the panel, so the team gives eval a key of
+# its own, whose credit limit caps what the judges can spend. Calls in flight per judge, as the panel (16).
+KEY_FILE = "/etc/secrets/open-router-eval"
+WORKERS = 16
+# The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
+# (alpaca_eval_protocol.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference.
+SMOKE = ("alpaca_0000", "alpaca_0003", "mt_81", "mt_101")
 BOOTSTRAP_REPLICATES = 2000  # pairs resampled with replacement, as in Experiment 1
 BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
+
+# The benchmark judges (team, 2026-11-29): GPT-4o and xAI's Grok; which gives the main numbers goes in docs/plan.md
+# before any result. Both endpoints keep no data and list logprobs at the list price (read 2026-11-29). The Grok is
+# 4.20, as AlpacaEval needs a one-token answer and Grok 4.7 always reasons first (mandatory on OpenRouter). Whether
+# Azure takes max_tokens and the names replies give are checked by a small paid run before the full one.
+JUDGES = {
+    "gpt-4o": {
+        "model": "openai/gpt-4o-2024-08-06",
+        "endpoint": "azure",
+        "max_price": {"prompt": "2.5", "completion": "10"},
+        "served_models": ("openai/gpt-4o-2024-08-06",),
+        "served_provider": "Azure",
+        "options": {},
+    },
+    "grok-4.20": {
+        "model": "x-ai/grok-4.20",
+        "endpoint": "xai/zdr",
+        "max_price": {"prompt": "1.25", "completion": "2.5"},
+        "served_models": ("x-ai/grok-4.20", "x-ai/grok-4.20-20260309"),
+        "served_provider": "xAI",
+        "options": {"reasoning": {"enabled": False}},  # optional for 4.20, and off
+    },
+}
+# AlpacaEval asks for one token and reads its logprobs (weighted_alpaca_eval_gpt4_turbo's configs.yaml); its
+# temperature does not matter, as the logprobs are read, not a sample.
+ALPACA_EVAL_JUDGES = {
+    name: openrouter.Judge(
+        **pin | {"options": pin["options"] | {"logprobs": True, "top_logprobs": 5}},
+        max_tokens=1,
+        sampling={"temperature": 1, "top_p": 1},
+    )
+    for name, pin in JUDGES.items()
+}
+# MT-Bench writes its reasons, then a [[rating]] (FastChat's common.py: temperature 0, at most 2,048 tokens).
+MT_BENCH_JUDGES = {
+    name: openrouter.Judge(**pin, max_tokens=2048, sampling={"temperature": 0}) for name, pin in JUDGES.items()
+}
+BENCHMARK_JUDGES = {"alpaca_eval": ALPACA_EVAL_JUDGES, "mt_bench": MT_BENCH_JUDGES}

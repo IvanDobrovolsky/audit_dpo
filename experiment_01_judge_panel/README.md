@@ -96,7 +96,6 @@ The judge panel run:
 
 - [`config.py`](config.py): the Experiment 1 config
 - [`panel.py`](panel.py): judging pairs with the LLM judges via API (paid)
-- [`openrouter.py`](openrouter.py): the LLM judges' API setup
 - [`audit.py`](audit.py): draw the 100 audit pairs
 - [`active_ppi.py`](active_ppi.py): the active sample's Poisson draw and the PPI estimates
 - [`labelling/`](labelling/): the labelling page, the authors' label files and the audit draw

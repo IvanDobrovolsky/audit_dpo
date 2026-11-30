@@ -7,6 +7,7 @@ RUFF := .venv/bin/ruff
 # Every experiment target runs it first.
 data:
 	$(PY) -m audit_dpo.huggingface
+	$(PY) -m audit_dpo.raw_files
 
 check:
 	$(RUFF) check .
@@ -48,6 +49,19 @@ experiment2\:publish: data
 
 experiment2\:agreement_with_selective_dpo: data
 	$(PY) -m experiment_02_label_swap.agreement_with_selective_dpo
+
+experiment2\:estimate_judging_cost: data
+	$(PY) -m experiment_02_label_swap.estimate_judging_cost
+
+# Paid: the smoke run sends 12 calls on a stand-in reply; the full run judges every pulled run.
+experiment2\:judge_smoke: data
+	$(PY) -m experiment_02_label_swap.judge_benchmarks smoke
+
+experiment2\:judge_benchmarks: data
+	$(PY) -m experiment_02_label_swap.judge_benchmarks all
+
+experiment2\:score_benchmarks: data
+	$(PY) -m experiment_02_label_swap.score_benchmarks
 
 experiment3\:length_vs_hardness: data
 	$(PY) -m experiment_03_length_vs_hardness.length_vs_hardness

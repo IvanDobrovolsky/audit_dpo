@@ -59,6 +59,10 @@ make reproduce
 | [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | Experiment 2 |
 | [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | Experiment 2 (SFT) |
 | [Qwen/Qwen3-0.6B-Base](https://huggingface.co/Qwen/Qwen3-0.6B-Base) | `da87bfb` | Experiment 2 (base model) |
+| [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) (CC BY-NC 4.0) | `2edc6fa` | Experiment 2 (AlpacaEval 2.0 reference answers and length-control rows) |
+| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) (Apache-2.0) | `cd543a1` | Experiment 2 (AlpacaEval 2.0 judge prompt; its published judgments check our scoring) |
+| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) (Apache-2.0) | `587d5cf` | Experiment 2 (MT-Bench questions, judge prompts and GPT-4 reference answers) |
+| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space (licence "other") | `a4b674c` | Experiment 2 tests (MT-Bench's published GPT-4 judgments check our scoring) |
 
 
 ## Runtime and compute
@@ -68,6 +72,7 @@ To recreate full experiments from scratch including API calls, GPU compute and t
 | Step | Runs on | Secret | Time | Cost |
 |---|---|---|---|---|
 | Experiment 1: judge panel | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router` | 3 h | $38.87 |
+| Experiment 2: benchmark judges (AlpacaEval 2.0, MT-Bench) | [OpenRouter](https://openrouter.ai/) | API key in `/etc/secrets/open-router-eval` | TBD | `make experiment2:estimate_judging_cost` |
 | Experiment 2: SFT + 6 DPO arms + 2-fold hardness | GCP `g2-standard-4` (1× NVIDIA L4 24 GB) | W&B API key (`wandb login` / `~/.netrc` or `WANDB_API_KEY`) for live tracking | ~5–7 h | ~$3.50–$5.00 |
 | Experiment 2: quickstart smoke test (`smoke_test.py`) | CPU or 1× GPU (16 pairs) | none | ~2 min | <$0.05 |
 | Publishing datasets and SFT checkpoint | [huggingface.co/auditdpo](https://huggingface.co/auditdpo) | token in `/etc/secrets/hf` | ~2 min | none |
@@ -79,6 +84,7 @@ To recreate full experiments from scratch including API calls, GPU compute and t
 | Q1: panel reversal shares, author audit, Active PPI | `make experiment1:reproduce` (`score.py`) | `experiment_01_judge_panel/results/{summary,reliability,audit}.json` |
 | Q3: length vs hardness across 4 selectors & HelpSteer3 | `make experiment3:reproduce` (`length_vs_hardness.py`, `build_subsets.py`) | `experiment_03_length_vs_hardness/results/{length_vs_hardness,length_subsets}.json` |
 | Q2 & Q3: SFT + 6 DPO arms + per-pair losses & KL | `make experiment2:bundle` → GPU `run_all.py` (quickstart: `smoke_test.py`) | `out/qwen3-0.6b/<method>/seed42/{val_metrics.json,pair_losses_*.parquet}` |
+| Q2 & Q3: AlpacaEval 2.0 and MT-Bench scores per arm and judge | `make experiment2:judge_benchmarks` (paid), then `make experiment2:score_benchmarks` | `experiment_02_label_swap/results/benchmarks.csv`, `runs/exp2/eval/judgments_*.parquet` |
 | Agreement of our per-pair losses with Selective DPO's scores (beyond the PAP) | `make experiment2:agreement_with_selective_dpo` (`agreement_with_selective_dpo.py`) | `experiment_02_label_swap/results/selective_dpo_agreement.json` |
 
 

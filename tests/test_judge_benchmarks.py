@@ -1,0 +1,277 @@
+"""Tests of judge_benchmarks.py with fake judges: every call sent once to each judge, logged, resumed, or stopped."""
+
+import json
+
+import httpx
+import pytest
+
+import audit_dpo.config
+from audit_dpo import openrouter
+from experiment_02_label_swap import benchmark_jobs, config, judge_benchmarks
+
+TOP = {"content": [{"token": "M", "logprob": -0.1, "top_logprobs": [{"token": "M", "logprob": -0.1}]}]}
+RUN = "qwen3-0.6b/sft/seed42"
+
+
+def job(benchmark, prompt_id, turn=1, reply="r", messages=True):
+    """Return one call on a reply, or AlpacaEval's tie that needs none."""
+    sent = [{"role": "user", "content": f"judge {prompt_id} turn {turn}: {reply}"}] if messages else []
+    return benchmark_jobs.Job(
+        benchmark=benchmark, prompt_id=prompt_id, turn=turn, messages=sent, unjudged=None if messages else 1.5
+    )
+
+
+def calls(reply="r"):
+    """Return RUN's calls: two AlpacaEval items (one a tie) and one MT-Bench question's two turns."""
+    return [
+        job("alpaca_eval", "alpaca_0000", reply=reply),
+        job("alpaca_eval", "alpaca_0001", messages=False),
+        job("mt_bench", "mt_81", 1, reply=reply),
+        job("mt_bench", "mt_81", 2, reply=reply),
+    ]
+
+
+def reply(body, tokens=1, logprobs=TOP, text="Fine. [[7]]", status=200):
+    """Return a judge's reply: one token with logprobs for AlpacaEval, a rated judgment for MT-Bench."""
+    pin = next(j for j in config.JUDGES.values() if j["model"] == body["model"])
+    one_token = body["max_tokens"] == 1
+    choice = {"message": {"content": "M" if one_token else text}, "finish_reason": "length" if one_token else "stop"}
+    if one_token and logprobs is not None:
+        choice["logprobs"] = {"content": logprobs["content"] * tokens}
+    usage = {"cost": 0.001, "prompt_tokens": 1000, "completion_tokens": tokens if one_token else 40}
+    payload = {"model": pin["served_models"][0], "provider": pin["served_provider"], "usage": usage}
+    return httpx.Response(status, json=payload | {"choices": [choice]})
+
+
+@pytest.fixture
+def judges(monkeypatch, tmp_path):
+    """Point the logs at a temporary folder, judge RUN's calls with fake judges, and return the posts and server."""
+    monkeypatch.setattr(config, "EVAL", tmp_path / "eval")
+    plan = {"calls": calls()}
+    monkeypatch.setattr(judge_benchmarks, "runs", lambda name: {RUN: plan["calls"]})
+    nap = judge_benchmarks.time.sleep
+    monkeypatch.setattr(judge_benchmarks.time, "sleep", lambda seconds: nap(0.002))  # retries and polling, made short
+    posts, serve = [], {"answer": reply}
+
+    def handle(request):
+        body = json.loads(request.content)
+        posts.append(body)
+        return serve["answer"](body)
+
+    def client(key_file):
+        assert key_file == config.KEY_FILE  # the eval reads its key only from its own key file
+        return httpx.Client(transport=httpx.MockTransport(handle))
+
+    monkeypatch.setattr(openrouter, "client", client)
+    return posts, serve, plan
+
+
+def logged(judge, status=None):
+    """Return the lines of RUN's log for one judge, with the given status if one is given."""
+    lines = judge_benchmarks.read_calls(RUN, judge).to_dict("records")
+    return [x for x in lines if status is None or x["status"] == status]
+
+
+def test_each_call_goes_once_to_each_judge_with_its_settings_and_a_rerun_sends_nothing(judges):
+    posts, _, _ = judges
+    judge_benchmarks.main("all")
+    assert len(posts) == 3 * 2  # the tie is never sent
+    assert sorted(p["max_tokens"] for p in posts) == [1, 1, 2048, 2048, 2048, 2048]
+    for judge in config.JUDGES:
+        lines = logged(judge)
+        assert sorted((x["prompt_id"], x["turn"], x["status"]) for x in lines) == [
+            ("alpaca_0000", 1, "ok"),
+            ("mt_81", 1, "ok"),
+            ("mt_81", 2, "ok"),
+        ]
+        assert all(list(x) == judge_benchmarks.FIELDS for x in lines)
+        assert next(x for x in lines if x["benchmark"] == "alpaca_eval")["logprobs"] == TOP
+    judge_benchmarks.main("all")
+    assert len(posts) == 6
+
+
+def test_a_regenerated_reply_is_judged_again(judges):
+    posts, _, plan = judges
+    judge_benchmarks.main("all")
+    plan["calls"] = calls(reply="a longer, regenerated reply")
+    judge_benchmarks.main("all")
+    assert len(posts) == 12
+
+
+def test_only_the_call_that_kept_failing_is_sent_again(judges):
+    posts, serve, _ = judges
+
+    def flaky(body):
+        failing = body["model"] == config.JUDGES["gpt-4o"]["model"] and body["messages"][0]["content"].startswith(
+            "judge mt_81 turn 2"
+        )
+        return httpx.Response(503) if failing else reply(body)
+
+    serve["answer"] = flaky
+    judge_benchmarks.main("all")
+    assert len(posts) == 5 + 4  # gpt-4o's call is tried 4 times, then left
+    serve["answer"] = reply
+    judge_benchmarks.main("all")
+    assert len(posts) == 10 and len(logged("gpt-4o", "ok")) == 3
+
+
+@pytest.mark.parametrize(
+    "answer,why",
+    [
+        (lambda body: reply(body, tokens=7), "wants one token and its top logprobs, got 7 tokens"),
+        (lambda body: reply(body, logprobs=None), "wants one token and its top logprobs"),
+        (lambda body: reply(body, text="  "), "judgment is empty"),
+        (lambda body: httpx.Response(400, text="max_tokens is not supported"), "the request was refused"),
+    ],
+)
+def test_a_reply_the_settings_did_not_hold_for_stops_the_run_and_is_sent_again_later(judges, answer, why):
+    posts, serve, _ = judges
+    serve["answer"] = answer
+    with pytest.raises(SystemExit, match=why):
+        judge_benchmarks.main("all")
+    assert any(why in (x["error"] or "") for judge in config.JUDGES for x in logged(judge, "error"))
+    serve["answer"] = reply
+    judge_benchmarks.main("all")
+    assert all(len(logged(judge, "ok")) == 3 for judge in config.JUDGES)
+
+
+def test_a_content_block_is_rejected_and_not_sent_again(judges):
+    posts, serve, _ = judges
+    block = {"error": {"code": 403, "message": "m", "error_type": "content_policy_violation"}}
+    serve["answer"] = lambda body: httpx.Response(403, json=block) if body["max_tokens"] == 1 else reply(body)
+    judge_benchmarks.main("all")
+    sent = len(posts)
+    judge_benchmarks.main("all")
+    assert len(posts) == sent and all(len(logged(judge, "rejected")) == 1 for judge in config.JUDGES)
+
+
+def test_ctrl_c_during_a_call_stops_both_judges(judges):
+    posts, serve, plan = judges
+    plan["calls"] = [job("mt_bench", f"mt_{i}", 1) for i in range(81, 161)]
+
+    def interrupted(body):
+        if len(posts) == 3:
+            raise KeyboardInterrupt
+        return reply(body)
+
+    serve["answer"] = interrupted
+    with pytest.raises(KeyboardInterrupt):
+        judge_benchmarks.main("all")
+    assert len(posts) < 3 + 2 * config.WORKERS  # only calls already in flight finish
+
+
+def test_a_smoke_run_fails_unless_every_call_came_back_with_a_score(judges):
+    _, serve, _ = judges
+    block = {"error": {"code": 403, "message": "m", "error_type": "refusal"}}
+    serve["answer"] = lambda body: httpx.Response(403, json=block) if body["max_tokens"] == 1 else reply(body)
+    with pytest.raises(SystemExit, match="not every call came back with a score"):
+        judge_benchmarks.main("smoke")
+
+
+def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch):
+    monkeypatch.setattr(benchmark_jobs, "pulled_runs", dict)
+    for name in ("all", "everything"):
+        with pytest.raises(SystemExit, match="run smoke, or all once replies are pulled"):
+            judge_benchmarks.runs(name)
+
+
+def test_the_smoke_run_is_twelve_calls_on_both_orders_and_both_mt_bench_prompts():
+    pins = [audit_dpo.config.INPUTS["alpaca_eval_reference"], audit_dpo.config.RAW_INPUTS["mt_bench_questions"]]
+    if not all(pin.path.exists() for pin in pins):
+        pytest.skip("AlpacaEval's and MT-Bench's files not downloaded (make data)")
+    smoke = judge_benchmarks.runs("smoke")["smoke"]
+    assert [(j.prompt_id, j.turn) for j in smoke] == [
+        ("alpaca_0000", 1),
+        ("alpaca_0003", 1),
+        ("mt_81", 1),
+        ("mt_81", 2),
+        ("mt_101", 1),
+        ("mt_101", 2),
+    ]
+    assert len(smoke) * len(config.JUDGES) == 12
+
+
+def test_a_call_unusable_twice_is_left_out_and_the_run_goes_on(judges):
+    posts, serve, _ = judges
+    refuse = lambda body: httpx.Response(400, text="bad") if body["max_tokens"] == 1 else reply(body)  # noqa: E731
+    serve["answer"] = refuse
+    with pytest.raises(SystemExit, match="the request was refused"):
+        judge_benchmarks.main("all")  # the first time, it may be the settings: stop
+    for _ in range(2):  # a judge stopped by the other before it sent the call meets it first on the rerun
+        try:
+            judge_benchmarks.main("all")  # the second time it is this prompt: left out as rejected, the rest go on
+            break
+        except SystemExit as stop:
+            assert "the request was refused" in str(stop)
+    for judge in config.JUDGES:
+        assert {x["prompt_id"] for x in logged(judge, "rejected")} == {"alpaca_0000"}
+        assert len(logged(judge, "ok")) == 2
+    sent = len(posts)
+    judge_benchmarks.main("all")
+    assert len(posts) == sent
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda body: httpx.Response(400, text='{"error": {"code": "content_filter", "message": "filtered"}}'),
+        lambda body: httpx.Response(
+            200,
+            json={
+                "model": next(j for j in config.JUDGES.values() if j["model"] == body["model"])["served_models"][0],
+                "provider": next(j for j in config.JUDGES.values() if j["model"] == body["model"])["served_provider"],
+                "choices": [{"message": {"content": ""}, "finish_reason": "content_filter"}],
+            },
+        ),
+    ],
+)
+def test_a_content_filter_leaves_out_that_prompt_without_a_stop(judges, answer):
+    _, serve, _ = judges
+    serve["answer"] = lambda body: answer(body) if body["max_tokens"] == 1 else reply(body)
+    judge_benchmarks.main("all")
+    for judge in config.JUDGES:
+        assert [x["prompt_id"] for x in logged(judge, "rejected")] == ["alpaca_0000"]
+
+
+def test_new_judge_settings_are_judged_again(judges, monkeypatch):
+    posts, _, _ = judges
+    judge_benchmarks.main("all")
+    pin = config.ALPACA_EVAL_JUDGES["gpt-4o"]
+    monkeypatch.setitem(
+        config.ALPACA_EVAL_JUDGES, "gpt-4o", pin.model_copy(update={"options": pin.options | {"top_logprobs": 20}})
+    )
+    judge_benchmarks.main("all")
+    assert len(posts) == 7 and posts[-1]["top_logprobs"] == 20  # only gpt-4o's AlpacaEval call changed
+
+
+def test_hidden_reasoning_tokens_stop_the_run(judges):
+    _, serve, _ = judges
+
+    def reasoned(body):
+        answer = reply(body)
+        if body["max_tokens"] == 1:
+            payload = json.loads(answer.content)
+            payload["usage"]["completion_tokens"] = 300  # one visible token, 299 spent reasoning
+            return httpx.Response(200, json=payload)
+        return answer
+
+    serve["answer"] = reasoned
+    with pytest.raises(SystemExit, match="got 300 tokens"):
+        judge_benchmarks.main("all")
+
+
+def test_a_smoke_run_fails_if_a_judgment_has_no_rating(judges):
+    _, serve, _ = judges
+    serve["answer"] = lambda body: reply(body, text="It is a fine answer.")
+    with pytest.raises(SystemExit, match="2 unscored|4 unscored"):
+        judge_benchmarks.main("smoke")
+
+
+def test_a_retry_wait_ends_at_a_stop(monkeypatch):
+    naps, stopped = [], judge_benchmarks.threading.Event()
+    monkeypatch.setattr(openrouter.time, "sleep", naps.append)
+    openrouter.pause(2, stopped)
+    assert naps == [0.1] * 20
+    stopped.set()
+    openrouter.pause(32, stopped)
+    assert len(naps) == 20

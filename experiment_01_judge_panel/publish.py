@@ -7,7 +7,7 @@ import pandas as pd
 import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import huggingface
-from experiment_01_judge_panel import config, openrouter, panel, score
+from experiment_01_judge_panel import config, panel, score
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def summary(answers: pd.DataFrame) -> pd.DataFrame:
                 "Jobs": f"{len(last):,}",
                 "ok": f"{len(ok):,}",
                 "rejected": int((last.status == "rejected").sum()),
-                "not A or B": int(ok.text.map(openrouter.verdict_from_text).isna().sum()),
+                "not A or B": int(ok.text.map(score.verdict_from_text).isna().sum()),
                 "Cost (USD)": f"{mine.cost_usd.sum():.2f}",
             }
         )

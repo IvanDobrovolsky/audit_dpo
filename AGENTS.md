@@ -22,9 +22,10 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
-  call attempt is logged in `runs/panel/<judge>.jsonl`. Keys come only from files, never environment variables:
-  OpenRouter from `/etc/secrets/open-router` (panel only), Hugging Face from `/etc/secrets/hf` (publishing
-  only); `make data` and `make reproduce` need none. Never read, print or log a key.
+  call attempt is logged: the panel's in `runs/panel/<judge>.jsonl`, the benchmark judges' in
+  `runs/exp2/eval/<judge>/<run>.jsonl`. Keys come only from files, never environment variables: OpenRouter from
+  `/etc/secrets/open-router` (panel only) and `/etc/secrets/open-router-eval` (benchmark judging only), Hugging Face
+  from `/etc/secrets/hf` (publishing only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.
@@ -71,7 +72,8 @@ checks, review).
   Never copy code between experiments.
 - Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
   `audit_dpo.config` by full name.
-- Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`. Published data lives on
+- Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
+  Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS` (`audit_dpo/raw_files.py`). Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
@@ -88,7 +90,8 @@ checks, review).
   lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, recomputes them and the
   audit draw in memory, and fails if any differs from its file.
 - Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
-  label-file ids and orders use a random generator. On GPU, turn on deterministic algorithms and measure what
+  label-file ids and orders use a random generator, apart from AlpacaEval's own seeded rules, ported unchanged in
+  `experiment_02_label_swap/alpaca_eval_protocol.py`. On GPU, turn on deterministic algorithms and measure what
   nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 

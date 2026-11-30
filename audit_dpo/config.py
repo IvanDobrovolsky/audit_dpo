@@ -33,6 +33,25 @@ class Pin(BaseModel):
         return self.folder / self.file
 
 
+SEGMENT = r"\.?[A-Za-z0-9_-][A-Za-z0-9_.-]*"  # a URL path segment, never "." or "..", which step off the commit
+
+
+class RawPin(BaseModel):
+    """One file of a public GitHub repository or Hugging Face Space, fixed by the commit in its raw URL."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    url: str = Field(
+        pattern=rf"^https://(raw\.githubusercontent\.com/{SEGMENT}/{SEGMENT}"
+        rf"|huggingface\.co/spaces/{SEGMENT}/{SEGMENT}/resolve)/[0-9a-f]{{40}}(/{SEGMENT})+$"
+    )
+
+    @property
+    def path(self) -> Path:
+        """Return the local copy of the file: data/raw/<host>/<the rest of the URL>."""
+        return REPO_ROOT / "data" / "raw" / self.url.removeprefix("https://")
+
+
 # `make data` downloads every pinned input.
 INPUTS: dict[str, Pin] = {
     "uf_binarized": Pin(
@@ -89,4 +108,39 @@ INPUTS: dict[str, Pin] = {
             ("panel_audit", "audit.parquet"),
         ]
     },
+    # AlpacaEval 2.0's reference answers (gpt4_1106_preview) and the rows its length-controlled win rate fits with,
+    # at the revision Experiment 2's generate.py reads the 805 instructions from (CC BY-NC 4.0).
+    **{
+        name: Pin(repo="tatsu-lab/alpaca_eval", revision="2edc6fad8be6b14ea7230aabfd08188da6b8b814", file=file)
+        for name, file in [
+            ("alpaca_eval_reference", "alpaca_eval_gpt4_baseline.json"),
+            ("alpaca_eval_gamed", "df_gamed.csv"),
+        ]
+    },
+}
+
+# Files of other projects' repositories, at the commit in each URL: AlpacaEval's and FastChat's are Apache-2.0.
+ALPACA_EVAL_GIT = "https://raw.githubusercontent.com/tatsu-lab/alpaca_eval/cd543a149df89434d8a54582c0151c0b945c3d20"
+MT_BENCH_GIT = (
+    "https://raw.githubusercontent.com/lm-sys/FastChat/587d5cfa1609a43d192cedb8441cac3c17db105d/fastchat/llm_judge/data"
+)
+RAW_INPUTS: dict[str, RawPin] = {
+    # AlpacaEval 2.0's judge prompt (weighted_alpaca_eval_gpt4_turbo's configs.yaml names it).
+    "alpaca_eval_prompt": RawPin(
+        url=f"{ALPACA_EVAL_GIT}/src/alpaca_eval/evaluators_configs/alpaca_eval_clf_gpt4_turbo/alpaca_eval_clf.txt"
+    ),
+    # Tests only: AlpacaEval's published judgments of Qwen1.5-1.8B-Chat, to check our scoring reproduces its numbers.
+    "alpaca_eval_check": RawPin(
+        url=f"{ALPACA_EVAL_GIT}/results/Qwen1.5-1.8B-Chat/weighted_alpaca_eval_gpt4_turbo/annotations.json"
+    ),
+    # MT-Bench: the judge prompts, GPT-4's reference answers to the math, reasoning and coding questions, and the 80
+    # questions, the same file Experiment 2's generate.py reads.
+    "mt_bench_prompts": RawPin(url=f"{MT_BENCH_GIT}/judge_prompts.jsonl"),
+    "mt_bench_reference": RawPin(url=f"{MT_BENCH_GIT}/mt_bench/reference_answer/gpt-4.jsonl"),
+    "mt_bench_questions": RawPin(url=f"{MT_BENCH_GIT}/mt_bench/question.jsonl"),
+    # Tests only: MT-Bench's published GPT-4 judgments (lmsys/mt-bench Space, licence "other"), to check our scoring.
+    "mt_bench_check": RawPin(
+        url="https://huggingface.co/spaces/lmsys/mt-bench/resolve/a4b674ca573c24143824ac7f60d9173e7081e37d/"
+        "data/mt_bench/model_judgment/gpt-4_single.jsonl"
+    ),
 }
