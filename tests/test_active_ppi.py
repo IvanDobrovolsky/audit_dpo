@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from experiment_01_judge_panel import active_ppi, config
+from audit_dpo.panel import active_ppi, config
 
 N_POP, N_F, N_A, REPS = 4000, 50, 50, 2000  # Part F never runs short here, so Part A keeps its 50
 

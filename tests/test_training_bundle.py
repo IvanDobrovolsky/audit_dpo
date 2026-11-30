@@ -1,4 +1,4 @@
-"""Unit tests for Experiment 2 training metrics, configs, bundle and SFT publisher (no torch or network)."""
+"""Unit tests for the GPU code's training metrics, configs, bundle and SFT publisher (no torch or network)."""
 
 import json
 import math
@@ -11,7 +11,7 @@ import pytest
 from training_loader import load_training_module
 
 import audit_dpo.config
-from experiment_02_label_swap import bundle, config
+from audit_dpo.train import bundle, config
 
 
 def test_pair_metrics_computes_summary_and_kl_by_length():
@@ -252,7 +252,7 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
     assert large.stages == ("dpo", "two_fold_hardness", "generate")  # its SFT and DPO arms are on Hugging Face
     assert small.stages == ("sft", "dpo", "two_fold_hardness", "generate", "publish_dpo")
     for model in (small, large):
-        assert all((config.TRAINING / f"{stage}.py").is_file() for stage in model.stages)
+        assert all((config.GPU / f"{stage}.py").is_file() for stage in model.stages)
         assert model.sft_batch_size * model.sft_grad_accum == 64
         assert model.dpo_batch_size * model.dpo_grad_accum == 128  # Selective DPO's batch
         assert len(model.base_model_revision) == 40

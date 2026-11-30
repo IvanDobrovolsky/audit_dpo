@@ -9,7 +9,7 @@ import pytest
 from test_panel import KINDS, fake_judges, make_pairs
 
 import audit_dpo.config
-from experiment_01_judge_panel import active_ppi, config, panel, reliability, score
+from audit_dpo.panel import active_ppi, config, judge, reliability, score
 
 H50, E20 = audit_dpo.config.H50, audit_dpo.config.E20
 CLASS_OF = {"rev": "Reversed", "conf": "Confirmed", "pos": "Contested", "split": "Contested"}
@@ -31,17 +31,17 @@ def judged(exp1, monkeypatch):
     """Run the fake panel on the synthetic pairs; return the items, the job table and the pair table."""
     exp1.append(make_pairs())
     fake_judges(monkeypatch)
-    panel.main()
-    items = panel.panel_pairs()
+    judge.main()
+    items = judge.panel_pairs()
     jobs = score.job_table(items)
     return items, jobs, score.pair_table(items, jobs)
 
 
-def append(judge, *rows):
+def append(name, *rows):
     """Append answer lines to a judge's log."""
     config.NEW_ANSWERS.mkdir(exist_ok=True)
-    with open(config.NEW_ANSWERS / f"{judge}.jsonl", "a", encoding="utf-8") as f:
-        f.writelines(json.dumps(dict(zip(panel.FIELDS, r, strict=False))) + "\n" for r in rows)
+    with open(config.NEW_ANSWERS / f"{name}.jsonl", "a", encoding="utf-8") as f:
+        f.writelines(json.dumps(dict(zip(judge.FIELDS, r, strict=False))) + "\n" for r in rows)
 
 
 def test_each_pair_gets_its_six_verdict_codes_and_its_class(judged):
@@ -140,14 +140,14 @@ def write_labels(rows_by_author):
 
 @pytest.mark.parametrize("bad", ["", "a", "tie", None])
 def test_scoring_stops_until_every_author_labels_every_pair_a_or_b(exp1, bad):
-    with pytest.raises(SystemExit, match="labelling/ is not complete"):
+    with pytest.raises(SystemExit, match="annotations/ is not complete"):
         score.labelled_draw()  # the committed files have a header only
     pd.DataFrame({"id": ["x1", "x2"], "item_key": ["p1", "p2"]}).to_csv(config.LABELS / "audit_draw.csv", index=False)
     good = [("x1", "A"), ("x2", "B")]
     write_labels(dict.fromkeys(config.AUTHORS, good))
     assert score.labelled_draw().rater1.tolist() == ["A", "B"]
     write_labels({"rater3": [("x1", "A")] if bad is None else [("x1", "A"), ("x2", bad)]})
-    with pytest.raises(SystemExit, match="labelling/ is not complete"):
+    with pytest.raises(SystemExit, match="annotations/ is not complete"):
         score.labelled_draw()
 
 

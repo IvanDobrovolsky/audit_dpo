@@ -5,8 +5,7 @@ import json
 import pytest
 
 import audit_dpo.config
-from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import arena_hard, jobs
+from audit_dpo.eval import arena_hard, jobs
 
 RAW = ("alpaca_eval_prompt", "mt_bench_prompts", "mt_bench_reference", "mt_bench_questions")
 RAW += ("arena_hard_judge_config", "arena_hard_baseline")
@@ -72,8 +71,8 @@ def test_a_prompt_other_than_the_pinned_one_stops_the_run(pinned, benchmark):
 
 
 def test_reading_a_run_stops_unless_every_item_has_its_replies(pinned, monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    path = jobs.generations_path("qwen3-0.6b", "sft", 42)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     path.parent.mkdir(parents=True)
     items = [g for group in jobs.stand_in("A reply.").values() for g in group]
     path.write_text("".join(g.model_dump_json() + "\n" for g in items), encoding="utf-8")
@@ -136,8 +135,8 @@ def test_a_game_with_no_label_gets_one_second_attempt_and_its_judgment_joins_bot
 def test_a_run_with_no_arena_hard_replies_yet_is_judged_on_the_rest_and_a_part_of_them_stops(
     pinned, monkeypatch, tmp_path
 ):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    path = jobs.generations_path("qwen3-0.6b", "sft", 42)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     path.parent.mkdir(parents=True)
     generations = jobs.stand_in("A reply.")
     items = [*generations["alpaca_eval"], *generations["mt_bench"]]

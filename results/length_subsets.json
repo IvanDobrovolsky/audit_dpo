@@ -1,0 +1,211 @@
+{
+ "what": "Training subsets for the length runs; rules in audit_dpo/length/subsets.py",
+ "settings": {
+  "version": 1,
+  "seed": "dpo-margin-audit|phase0|v1",
+  "size": 30340,
+  "n_groups": 10,
+  "len50_cells": [
+   "len_group",
+   "longer",
+   "regime"
+  ],
+  "draw": 0,
+  "effective_purposes": {
+   "rand50": "rand50",
+   "len50": "len50"
+  }
+ },
+ "checks_passed": {
+  "n_frame": 60679,
+  "size": 30340,
+  "length_group_sizes": [
+   6068,
+   6068,
+   6068,
+   6068,
+   6068,
+   6068,
+   6068,
+   6068,
+   6068,
+   6067
+  ],
+  "length_group_total_min": [
+   2,
+   280,
+   563,
+   902,
+   1347,
+   1935,
+   2610,
+   3339,
+   4192,
+   5342
+  ],
+  "length_group_total_max": [
+   280,
+   563,
+   902,
+   1347,
+   1935,
+   2610,
+   3339,
+   4192,
+   5342,
+   13529
+  ],
+  "len50_cells": {
+   "variables": [
+    "len_group",
+    "longer",
+    "regime"
+   ],
+   "n_cells_nonempty": 53,
+   "n_cells_zero_quota": 5
+  }
+ },
+ "arms": {
+  "easy50": {
+   "n": 30340,
+   "overlap": {
+    "rand50": 15075,
+    "len50": 16873,
+    "easylen50": 26951
+   },
+   "per_length_group": [
+    1306,
+    2047,
+    2558,
+    2836,
+    3073,
+    3384,
+    3659,
+    3741,
+    3854,
+    3882
+   ],
+   "median_total": 2604.0,
+   "mean_total": 2884.3,
+   "ks_total_vs_easy50": 0.0,
+   "task_share": 0.2758,
+   "score_tie_share": 0.0738,
+   "empty_chosen": 4,
+   "empty_rejected": 10,
+   "chosen_longer_share": {
+    "chat": 0.7074,
+    "task": 0.3376
+   }
+  },
+  "rand50": {
+   "n": 30340,
+   "overlap": {
+    "easy50": 15075,
+    "len50": 15270,
+    "easylen50": 15093
+   },
+   "per_length_group": [
+    2979,
+    3050,
+    3010,
+    3031,
+    3028,
+    3023,
+    3038,
+    3076,
+    3021,
+    3084
+   ],
+   "median_total": 1950.0,
+   "mean_total": 2442.0,
+   "ks_total_vs_easy50": 0.1103,
+   "task_share": 0.3636,
+   "score_tie_share": 0.1216,
+   "empty_chosen": 4,
+   "empty_rejected": 24,
+   "chosen_longer_share": {
+    "chat": 0.637,
+    "task": 0.4415
+   }
+  },
+  "len50": {
+   "n": 30340,
+   "overlap": {
+    "easy50": 16873,
+    "rand50": 15270,
+    "easylen50": 15753
+   },
+   "per_length_group": [
+    1306,
+    2047,
+    2558,
+    2836,
+    3073,
+    3384,
+    3659,
+    3741,
+    3854,
+    3882
+   ],
+   "median_total": 2603.5,
+   "mean_total": 2881.4,
+   "ks_total_vs_easy50": 0.0058,
+   "task_share": 0.2758,
+   "score_tie_share": 0.1217,
+   "empty_chosen": 4,
+   "empty_rejected": 20,
+   "chosen_longer_share": {
+    "chat": 0.7179,
+    "task": 0.3321
+   }
+  },
+  "easylen50": {
+   "n": 30340,
+   "overlap": {
+    "easy50": 26951,
+    "rand50": 15093,
+    "len50": 15753
+   },
+   "per_length_group": [
+    3034,
+    3034,
+    3034,
+    3034,
+    3034,
+    3034,
+    3034,
+    3034,
+    3034,
+    3034
+   ],
+   "median_total": 1935.0,
+   "mean_total": 2438.4,
+   "ks_total_vs_easy50": 0.1117,
+   "task_share": 0.362,
+   "score_tie_share": 0.0666,
+   "empty_chosen": 4,
+   "empty_rejected": 17,
+   "chosen_longer_share": {
+    "chat": 0.7209,
+    "task": 0.3566
+   }
+  }
+ },
+ "csv_rows": 60679,
+ "csv_columns": [
+  "prompt_id",
+  "uf_row",
+  "rank",
+  "lc",
+  "lr",
+  "total",
+  "len_group",
+  "longer",
+  "regime",
+  "tie",
+  "in_easy50",
+  "in_rand50",
+  "in_len50",
+  "in_easylen50"
+ ]
+}

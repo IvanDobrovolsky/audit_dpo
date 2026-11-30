@@ -6,10 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import audit_dpo.analysis.config
 import audit_dpo.config
-from experiment_02_label_swap import config
-from experiment_02_label_swap.analysis import comparison
-from experiment_02_label_swap.eval import alpaca_eval, arena_hard, mt_bench_eval
+from audit_dpo.analysis import comparison
+from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 
 N, QUESTIONS, HARD = 40, 6, 8
 ARMS = ("full_dpo", "selective_dpo", "audit_dpo", "len50_dpo", "easylen50_dpo")
@@ -17,7 +17,7 @@ ARMS = ("full_dpo", "selective_dpo", "audit_dpo", "len50_dpo", "easylen50_dpo")
 
 @pytest.fixture(autouse=True)
 def few_replicates(monkeypatch):
-    monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 30)
+    monkeypatch.setattr(audit_dpo.analysis.config, "BOOTSTRAP_REPLICATES", 30)
 
 
 def fake_gamed():
@@ -100,7 +100,7 @@ def test_the_point_estimates_are_the_protocols_full_data_scores():
     assert {k: v[2] for k, v in scores.items()} == {"ae_win_rate": N, "ae_lc_win_rate": N}
     rated = mt("audit_dpo")
     found = comparison.mt_bench_scores(rated, picks()["mt_bench"])
-    expected = mt_bench_eval.scores(rated)
+    expected = mt_bench.scores(rated)
     assert {k: v[0] for k, v in found.items()} == pytest.approx(
         {"mt_average": expected["average"], "mt_turn_1": expected["turn_1"], "mt_turn_2": expected["turn_2"]}
     )
@@ -179,9 +179,9 @@ def test_a_missing_arm_skips_its_comparisons_and_an_unanswered_call_marks_them_i
 
 
 def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 5)
-    for name, folder in (("EVAL", "eval"), ("RESULTS", "results")):
-        monkeypatch.setattr(config, name, tmp_path / folder)
+    monkeypatch.setattr(audit_dpo.analysis.config, "BOOTSTRAP_REPLICATES", 5)
+    monkeypatch.setattr(config, "EVAL", tmp_path / "eval")
+    monkeypatch.setattr(comparison, "OUT", tmp_path / "results" / "analysis_comparison.csv")
     monkeypatch.setitem(audit_dpo.config.INPUTS, "alpaca_eval_gamed", SimpleNamespace(path=tmp_path / "gamed.csv"))
     fake_gamed().to_csv(tmp_path / "gamed.csv", index=False)
     parts = [
@@ -194,7 +194,7 @@ def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monk
     for i, name in enumerate(("alpaca_eval", "mt_bench", "arena_hard")):
         pd.concat([tables[i] for tables in parts]).to_parquet(config.EVAL / f"judgments_{name}.parquet")
     comparison.main()
-    rows = pd.read_csv(config.RESULTS / "benchmark_differences.csv")
+    rows = pd.read_csv(comparison.OUT)
     assert len(rows) == 2 * 2 * 4 * 6 and (rows.difference == 0).all() and rows.complete.all()
     assert rows.groupby(["model", "seed", "judge"]).size().tolist() == [24] * 4
     assert {"numpy", "scikit_learn", "platform"} <= set(rows.columns)  # what the LC's folds follow
@@ -202,7 +202,7 @@ def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monk
 
 def test_comparing_stops_without_the_per_prompt_tables(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "EVAL", tmp_path)
-    with pytest.raises(SystemExit, match="run make experiment2:eval:score first"):
+    with pytest.raises(SystemExit, match="run make eval-score first"):
         comparison.main()
 
 
@@ -225,8 +225,8 @@ def test_an_arm_with_no_arena_hard_replies_yet_is_compared_on_the_rest(monkeypat
     by_pair = rows.groupby(["arm", "baseline"]).statistic.agg(set)
     assert "ah_win_rate" not in by_pair[("len50_dpo", "selective_dpo")]
     assert "ah_win_rate" in by_pair[("easylen50_dpo", "selective_dpo")] and len(by_pair) == 4
-    for name, folder in (("EVAL", "eval"), ("RESULTS", "results")):
-        monkeypatch.setattr(config, name, tmp_path / folder)
+    monkeypatch.setattr(config, "EVAL", tmp_path / "eval")
+    monkeypatch.setattr(comparison, "OUT", tmp_path / "results" / "analysis_comparison.csv")
     monkeypatch.setitem(audit_dpo.config.INPUTS, "alpaca_eval_gamed", SimpleNamespace(path=tmp_path / "gamed.csv"))
     fake_gamed().to_csv(tmp_path / "gamed.csv", index=False)
     config.EVAL.mkdir()
@@ -234,5 +234,5 @@ def test_an_arm_with_no_arena_hard_replies_yet_is_compared_on_the_rest(monkeypat
     pd.concat([alpaca(arm).assign(**head) for arm in ARMS]).to_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     pd.concat([mt(arm).assign(**head) for arm in ARMS]).to_parquet(config.EVAL / "judgments_mt_bench.parquet")
     comparison.main()  # no Arena-Hard table yet
-    found = pd.read_csv(config.RESULTS / "benchmark_differences.csv")
+    found = pd.read_csv(comparison.OUT)
     assert len(found) == 4 * 5 and "ah_win_rate" not in set(found.statistic)

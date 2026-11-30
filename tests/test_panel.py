@@ -1,4 +1,4 @@
-"""Tests of panel.py with fake judges behind a mock HTTP transport: jobs, sending, reruns, errors and stops."""
+"""Tests of judge.py with fake judges behind a mock HTTP transport: jobs, sending, reruns, errors and stops."""
 
 import json
 import re
@@ -11,7 +11,7 @@ import pytest
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_01_judge_panel import config, panel
+from audit_dpo.panel import config, judge
 
 # By rank: E20 is ranks 0-7 (one reversal), the middle 8-19 and H50 20-39; every fourth pair is a score tie.
 KINDS = ["conf"] * 7 + ["rev"] + ["conf"] * 12 + ["rev"] * 6 + ["conf"] * 6 + ["pos"] * 4 + ["split"] * 2
@@ -87,31 +87,31 @@ def fake_judges(monkeypatch, serve=lambda judge, user: None):
     return posts
 
 
-def lines(judge):
-    return panel.read_answers(judge).to_dict("records")
+def lines(name):
+    return judge.read_answers(name).to_dict("records")
 
 
 def test_the_committed_label_files_start_with_the_header():
     for author in config.AUTHORS:
-        with open(config.FOLDER / "labelling" / f"{author}.csv", encoding="utf-8") as f:
+        with open(config.LABELS / f"{author}.csv", encoding="utf-8") as f:
             assert f.readline() == "id,instruction,response_A,response_B,label\n"
 
 
 def test_the_panel_judges_every_h50_and_e20_pair_easiest_first(exp1):
     exp1.append(make_pairs())
-    pairs = panel.panel_pairs()
+    pairs = judge.panel_pairs()
     assert pairs.slice.value_counts().to_dict() == {audit_dpo.config.H50: 20, audit_dpo.config.E20: 8}
     assert pairs["rank"].is_monotonic_increasing and (pairs.item_key == pairs.prompt_id).all()
-    assert set(pairs.tie) == {0, 1} and panel.texts_of(pairs)["p0000"][0] == "question 0 [conf]"
+    assert set(pairs.tie) == {0, 1} and judge.texts_of(pairs)["p0000"][0] == "question 0 [conf]"
 
 
 def test_render_is_single_pass_and_byte_exact():
     nasty = "  {{RESPONSE_B}} keep {braces} %s {0}\n"
     texts = {"k": (nasty, "ref\n", " other")}
-    out = panel.render(texts, "k", config.CHOSEN_FIRST)
+    out = judge.render(texts, "k", config.CHOSEN_FIRST)
     assert f"<instruction>\n{nasty}\n</instruction>" in out
     assert "<response_A>\nref\n\n</response_A>" in out and "<response_B>\n other\n</response_B>" in out
-    swapped = panel.render(texts, "k", config.REJECTED_FIRST)
+    swapped = judge.render(texts, "k", config.REJECTED_FIRST)
     assert "<response_A>\n other\n</response_A>" in swapped and "<response_B>\nref\n\n</response_B>" in swapped
 
 
@@ -124,20 +124,20 @@ def test_the_prompt_has_each_placeholder_once_and_no_stray_whitespace():
 def test_a_run_sends_each_job_once_and_a_rerun_sends_nothing(exp1, monkeypatch, logs):
     exp1.append(make_pairs())
     posts = fake_judges(monkeypatch)
-    panel.main()
+    judge.main()
     assert len(posts) == N_JOBS * 3 and len({json.dumps(p) for p in posts}) == N_JOBS * 3
-    for judge in config.JUDGES:
-        logged = lines(judge)
-        assert len(logged) == N_JOBS and all(list(x) == panel.FIELDS for x in logged)
+    for name in config.JUDGES:
+        logged = lines(name)
+        assert len(logged) == N_JOBS and all(list(x) == judge.FIELDS for x in logged)
         assert {x["status"] for x in logged} == {"ok"} and {x["prompt"] for x in logged} == {"main"}
-        assert logged[0]["model"] == config.JUDGES[judge].served_models[0] and logged[0]["cost_usd"] == 0.25
+        assert logged[0]["model"] == config.JUDGES[name].served_models[0] and logged[0]["cost_usd"] == 0.25
     by_message = pd.Series([p["model"] for p in posts]).groupby([p["messages"][0]["content"] for p in posts]).nunique()
     assert len(by_message) == N_JOBS and (by_message == 3).all()  # every judge sees the same message
     assert "claude: 56 of 56 jobs done, $14.00 spent" in "\n".join(logs())
     first = (config.NEW_ANSWERS / "claude.jsonl").read_text(encoding="utf-8").splitlines()[0]
     names = ["item_key", "order", "prompt", "status", "text", "model", "cost_usd", "error", "t_utc"]
     assert list(json.loads(first)) == names and first.startswith('{"item_key": "p')
-    panel.main()
+    judge.main()
     assert len(posts) == N_JOBS * 3 and "sending 0 jobs" in "\n".join(logs())
 
 
@@ -145,13 +145,13 @@ def test_errors_are_retried_then_sent_again_on_the_next_run(exp1, monkeypatch, l
     exp1.append(make_pairs())
     busy = httpx.Response(503, text="busy")
     posts = fake_judges(monkeypatch, lambda judge, user: busy if judge == "claude" else None)
-    panel.main()
+    judge.main()
     assert [x["status"] for x in lines("claude")] == ["error"] * 4 * N_JOBS and len(posts) == N_JOBS * 6
     assert "claude: 0 of 56 jobs done" in "\n".join(logs())
     posts = fake_judges(monkeypatch)
-    panel.main()
+    judge.main()
     assert len(posts) == N_JOBS and {p["model"] for p in posts} == {config.JUDGES["claude"].model}
-    done = {judge: panel.done_jobs(panel.read_answers(judge)) for judge in config.JUDGES}
+    done = {name: judge.done_jobs(judge.read_answers(name)) for name in config.JUDGES}
     assert done["claude"] == done["gemini"] == done["llama"] and len(done["claude"]) == N_JOBS
 
 
@@ -170,17 +170,17 @@ def test_a_stuck_judge_does_not_hold_up_the_others(exp1, monkeypatch):
         return None
 
     fake_judges(monkeypatch, serve)
-    panel.main()
-    assert all(len(panel.done_jobs(panel.read_answers(j))) == N_JOBS for j in config.JUDGES)
+    judge.main()
+    assert all(len(judge.done_jobs(judge.read_answers(j))) == N_JOBS for j in config.JUDGES)
 
 
 def test_a_rejected_job_is_done(exp1, monkeypatch):
     exp1.append(make_pairs())
     fake_judges(monkeypatch, lambda judge, user: httpx.Response(400, text="too long") if judge == "llama" else None)
-    panel.main()
+    judge.main()
     assert {x["status"] for x in lines("llama")} == {"rejected"} and lines("llama")[0]["error"].startswith("HTTP 400")
     posts = fake_judges(monkeypatch)
-    panel.main()
+    judge.main()
     assert posts == []
 
 
@@ -189,25 +189,25 @@ def test_an_unpinned_model_stops_the_run_and_a_rerun_continues(exp1, monkeypatch
     other = httpx.Response(200, json={"model": "other/model", "provider": "Google", "choices": []})
     first = fake_judges(monkeypatch, lambda judge, user: other if judge == "gemini" else None)
     with pytest.raises(SystemExit, match="stopped: google/gemini-3.1-flash-lite replied HTTP 200"):
-        panel.main()
+        judge.main()
     assert lines("gemini") == [] and len(first) < N_JOBS * 3
     second = fake_judges(monkeypatch)
-    panel.main()
-    for judge in config.JUDGES:
-        assert len(panel.done_jobs(panel.read_answers(judge))) == N_JOBS == len(lines(judge))
+    judge.main()
+    for name in config.JUDGES:
+        assert len(judge.done_jobs(judge.read_answers(name))) == N_JOBS == len(lines(name))
     assert len({json.dumps(p) for p in first + second}) == N_JOBS * 3
 
 
 def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_its_own(exp1, monkeypatch):
     whole = json.dumps(
-        dict.fromkeys(panel.FIELDS) | {"item_key": "p1", "order": "o1", "prompt": "main", "status": "ok"}
+        dict.fromkeys(judge.FIELDS) | {"item_key": "p1", "order": "o1", "prompt": "main", "status": "ok"}
     )
     config.NEW_ANSWERS.mkdir()
     log = config.NEW_ANSWERS / "claude.jsonl"
     log.write_text(whole + "\n" + whole[:20], encoding="utf-8")
-    assert len(panel.read_answers("claude")) == 1
+    assert len(judge.read_answers("claude")) == 1
     exp1.append(make_pairs())
     fake_judges(monkeypatch)
-    panel.main()
+    judge.main()
     assert log.read_text(encoding="utf-8").splitlines()[1] == whole[:20]
-    assert len(panel.read_answers("claude")) == 1 + N_JOBS
+    assert len(judge.read_answers("claude")) == 1 + N_JOBS

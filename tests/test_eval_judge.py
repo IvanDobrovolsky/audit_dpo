@@ -10,8 +10,7 @@ import pytest
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import arena_hard, jobs, judge
+from audit_dpo.eval import arena_hard, config, jobs, judge
 
 TOP = {"content": [{"token": "M", "logprob": -0.1, "top_logprobs": [{"token": "M", "logprob": -0.1}]}]}
 RUN = "qwen3-0.6b/sft/seed42"
@@ -50,7 +49,7 @@ def reply(body, tokens=1, logprobs=TOP, text="Fine. [[7]]", status=200):
 @pytest.fixture
 def judges(monkeypatch, tmp_path):
     """Point the logs at a temporary folder, judge RUN's calls with fake judges, and return the posts and server."""
-    monkeypatch.setattr(config, "EVAL", tmp_path / "eval")
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
     plan = {"calls": calls()}
     monkeypatch.setattr(judge, "runs", lambda name: {RUN: plan["calls"]})
     nap = judge.time.sleep
@@ -72,7 +71,7 @@ def judges(monkeypatch, tmp_path):
 
 def logged(judge, status=None):
     """Return the lines of RUN's log for one judge, with the given status if one is given."""
-    lines = jobs.read_calls(RUN, judge).to_dict("records")
+    lines = jobs.read_calls(audit_dpo.config.RUNS_DIR, RUN, judge).to_dict("records")
     return [x for x in lines if status is None or x["status"] == status]
 
 
@@ -173,8 +172,8 @@ def test_a_smoke_run_fails_unless_every_call_came_back_with_a_score(judges):
 
 
 def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    monkeypatch.setattr(jobs, "pulled_runs", dict)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(jobs, "pulled_runs", lambda root: {})
     with pytest.raises(SystemExit, match="no replies pulled into runs/exp2"):
         judge.runs("all")
 
@@ -187,15 +186,18 @@ def test_the_command_line_must_name_smoke_or_all(args):
 
 
 def test_each_expected_run_not_pulled_is_warned_of_and_the_pulled_ones_are_judged(monkeypatch, tmp_path, caplog):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
-    pulled = jobs.generations_path("qwen3-0.6b", "sft", 42)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    pulled = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     pulled.parent.mkdir(parents=True)
     pulled.touch()
-    monkeypatch.setattr(jobs, "pulled_runs", lambda: {RUN: calls()})
+    monkeypatch.setattr(jobs, "pulled_runs", lambda root: {RUN: calls()})
     assert list(judge.runs("all")) == [RUN]
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warned) == len(config.TRAINED_MODELS) * len(config.ARMS) * len(config.SEEDS) - 1
-    assert str(jobs.generations_path("qwen3-1.7b", "audit_dpo", 42)) in "\n".join(warned)
+    assert (
+        len(warned)
+        == len(audit_dpo.config.TRAINED_MODELS) * len(audit_dpo.config.ARMS) * len(audit_dpo.config.SEEDS) - 1
+    )
+    assert str(jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-1.7b", "audit_dpo", 42)) in "\n".join(warned)
     assert not any(str(pulled) in line for line in warned)
 
 
@@ -328,9 +330,9 @@ def test_a_retry_wait_ends_at_a_stop(monkeypatch):
 def test_running_the_module_without_smoke_or_all_stops_before_any_call(args, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["judge.py", *args])
     monkeypatch.setattr(openrouter, "client", lambda key_file: pytest.fail("a key was read"))
-    monkeypatch.delitem(sys.modules, "experiment_02_label_swap.eval.judge", raising=False)
+    monkeypatch.delitem(sys.modules, "audit_dpo.eval.judge", raising=False)
     with pytest.raises(SystemExit, match="usage: .* smoke\\|all"):
-        runpy.run_module("experiment_02_label_swap.eval.judge", run_name="__main__")
+        runpy.run_module("audit_dpo.eval.judge", run_name="__main__")
 
 
 def arena_hard_calls():

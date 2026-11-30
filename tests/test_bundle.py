@@ -1,4 +1,4 @@
-"""Tests of Experiment 2's bundle.py: each method's pairs, the swaps, the size check, the tar and the pinned build."""
+"""Tests of train/bundle.py: each method's pairs, the swaps, the size check, the tar and the pinned build."""
 
 import ast
 import io
@@ -10,7 +10,7 @@ import pytest
 from conftest import needs_data
 
 import audit_dpo.config
-from experiment_02_label_swap import bundle, config
+from audit_dpo.train import bundle, config, publish
 
 
 def fake_pairs():
@@ -37,7 +37,7 @@ def content(column) -> list[str]:
 
 def test_each_method_keeps_its_pairs_and_only_audit_dpo_swaps_the_flips():
     pairs = fake_pairs()
-    kept = {m: list(bundle.training_set(pairs, m).prompt_id) for m in config.METHODS}
+    kept = {m: list(bundle.training_set(pairs, m).prompt_id) for m in audit_dpo.config.METHODS}
     assert kept == {
         "full_dpo": ["p0", "p1", "p2", "p3"],
         "selective_dpo": ["p1", "p3"],
@@ -58,7 +58,7 @@ def test_each_method_keeps_its_pairs_and_only_audit_dpo_swaps_the_flips():
 def test_the_check_stops_on_a_missing_subset_row_or_a_wrong_size(monkeypatch):
     pairs = fake_pairs()
     monkeypatch.setattr(audit_dpo.config, "N_PAIRS", 4)
-    sets = {m: bundle.training_set(pairs, m) for m in config.METHODS}
+    sets = {m: bundle.training_set(pairs, m) for m in audit_dpo.config.METHODS}
     bundle.check(pairs, sets)
     with pytest.raises(SystemExit, match="training set sizes"):
         bundle.check(pairs, sets | {"rand50_dpo": sets["full_dpo"]})
@@ -72,7 +72,7 @@ def test_the_tar_is_byte_identical_on_a_rebuild_and_keeps_its_modes(tmp_path, mo
     (training / "train.py").write_text("x = 1\n")
     (training / "setup.sh").write_text("echo ok\n")
     (training / "__pycache__" / "train.cpython-312.pyc").write_bytes(b"cache")
-    monkeypatch.setattr(config, "TRAINING", training)
+    monkeypatch.setattr(config, "GPU", training)
     files = bundle.training_files() | {"data/dpo.parquet": b"table"}
     assert sorted(files) == ["data/dpo.parquet", "setup.sh", "train.py"]
     first = bundle.pack(files)
@@ -86,12 +86,7 @@ def test_the_tar_is_byte_identical_on_a_rebuild_and_keeps_its_modes(tmp_path, mo
     }
 
 
-REPO_PACKAGES = {
-    "audit_dpo",
-    "experiment_01_judge_panel",
-    "experiment_02_label_swap",
-    "experiment_03_length_vs_hardness",
-}
+REPO_PACKAGES = {"audit_dpo"}  # the repository's one package
 
 
 def repo_imports(source: str) -> list[str]:
@@ -106,26 +101,23 @@ def repo_imports(source: str) -> list[str]:
 
 
 def test_the_host_code_imports_nothing_from_the_repository():
-    breaking = "import torch\nfrom audit_dpo import config\nimport experiment_01_judge_panel.score\n"
-    assert sorted(repo_imports(breaking)) == ["audit_dpo", "experiment_01_judge_panel.score"]
-    found = {str(p): repo_imports(p.read_text(encoding="utf-8")) for p in config.TRAINING.rglob("*.py")}
+    breaking = "import torch\nfrom audit_dpo import config\nimport audit_dpo.panel.score\n"
+    assert sorted(repo_imports(breaking)) == ["audit_dpo", "audit_dpo.panel.score"]
+    found = {str(p): repo_imports(p.read_text(encoding="utf-8")) for p in config.GPU.rglob("*.py")}
     assert not any(found.values()), found
 
 
-def test_the_bundle_waits_for_a_published_revision_and_points_at_it(monkeypatch):
-    monkeypatch.setattr(config, "TRAINING_SETS_REVISION", "")
-    with pytest.raises(SystemExit, match="set TRAINING_SETS_REVISION"):
-        bundle.dataset_pointer()
-    monkeypatch.setattr(config, "TRAINING_SETS_REVISION", "abc123")
+def test_the_bundle_points_at_the_pinned_training_sets():
+    pin = audit_dpo.config.INPUTS["training_sets"]
     pointer = json.loads(bundle.dataset_pointer())
-    assert pointer == {"repo": "auditdpo/dpo-training-sets", "revision": "abc123", "methods": list(config.METHODS)}
+    assert pointer == {"repo": pin.repo, "revision": pin.revision, "methods": list(audit_dpo.config.METHODS)}
+    assert pin.repo == f"{audit_dpo.config.HF_ORG}/{publish.REPO}"
 
 
 @needs_data
 def test_the_pinned_build(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA", tmp_path)
     monkeypatch.setattr(config, "BUNDLE", tmp_path / "training_bundle.tar")
-    monkeypatch.setattr(config, "TRAINING_SETS_REVISION", "abc123")
     bundle.main()
     with tarfile.open(config.BUNDLE) as tar:
         names = set(tar.getnames())

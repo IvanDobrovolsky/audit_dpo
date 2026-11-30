@@ -7,8 +7,8 @@ import pyarrow.parquet as pq
 import pytest
 
 import audit_dpo.log
-import experiment_01_judge_panel.config
-import experiment_01_judge_panel.panel
+import audit_dpo.panel.config
+import audit_dpo.panel.judge
 from audit_dpo import config, ultrafeedback
 
 REV = "0123456789abcdef0123456789abcdef01234567"  # a commit id for fake pins
@@ -61,16 +61,17 @@ def raw_sources(ranked):
 
 @pytest.fixture
 def exp1(tmp_path, monkeypatch):
-    """Point Experiment 1 at an empty published table, no logged answers and header-only label files in tmp_path.
+    """Point the panel at an empty published table, no logged answers and header-only label files in tmp_path.
 
     Return a list: the ranked pairs last appended to it are what ultrafeedback.load_ranked_pairs serves.
     """
-    e1 = experiment_01_judge_panel.config
-    for name in ("NEW_ANSWERS", "LABELS", "RESULTS"):
+    e1 = audit_dpo.panel.config
+    for name in ("NEW_ANSWERS", "LABELS"):
         monkeypatch.setattr(e1, name, tmp_path / name.lower())
+    monkeypatch.setattr(config, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(e1, "ANSWERS", tmp_path / "panel.parquet")
     monkeypatch.setattr(e1, "TABLES", {name: tmp_path / name for name in e1.TABLES})
-    pq.write_table(experiment_01_judge_panel.panel.TABLE.empty_table(), e1.ANSWERS)
+    pq.write_table(audit_dpo.panel.judge.TABLE.empty_table(), e1.ANSWERS)
     e1.LABELS.mkdir()
     for author in e1.AUTHORS:
         (e1.LABELS / f"{author}.csv").write_text("id,instruction,response_A,response_B,label\n")

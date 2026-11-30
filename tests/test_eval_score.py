@@ -13,8 +13,7 @@ import sklearn
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import alpaca_eval, arena_hard, jobs, judge, mt_bench_eval, score
+from audit_dpo.eval import alpaca_eval, arena_hard, config, jobs, judge, mt_bench, score
 
 REPLY = "A reply of our model."
 SLOW = "ABC notation"  # the Arena-Hard question whose games the fake judge first answers with no label
@@ -28,8 +27,9 @@ def pulled(monkeypatch, tmp_path):
     pins = [audit_dpo.config.INPUTS[n] for n in ("alpaca_eval_reference", "alpaca_eval_gamed", "arena_hard_questions")]
     if not all(pin.path.exists() for pin in [*pins, *(audit_dpo.config.RAW_INPUTS[n] for n in names)]):
         pytest.skip("the benchmarks' files not downloaded (make data)")
-    for name, folder in (("RUNS_DIR", "runs"), ("EVAL", "runs/eval"), ("RESULTS", "results")):
-        monkeypatch.setattr(config, name, tmp_path / folder)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
+    monkeypatch.setattr(score, "OUT", tmp_path / "results" / "eval_benchmarks.csv")
     generations = jobs.stand_in(REPLY)
     reference = json.loads(audit_dpo.config.INPUTS["alpaca_eval_reference"].path.read_text(encoding="utf-8"))
     alpaca = [
@@ -51,7 +51,7 @@ def pulled(monkeypatch, tmp_path):
         )
         for i, g in enumerate(generations["arena_hard"])
     ]
-    path = jobs.generations_path("qwen3-0.6b", "sft", 42)
+    path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     path.parent.mkdir(parents=True)
     path.write_text("".join(g.model_dump_json() + "\n" for g in [*alpaca, *mt, *arena]), encoding="utf-8")
 
@@ -109,7 +109,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     judge.main("all")
     assert len(posts) == (804 + 160 + 1000 + 2) * 2  # instruction 1 is a tie with no call; SLOW needs 2 more
     score.main()
-    results = pd.read_csv(config.RESULTS / "benchmarks.csv")
+    results = pd.read_csv(score.OUT)
     assert list(results.judge) == list(config.JUDGES) and results.complete.all()
     row = results.iloc[0]
     assert row.ae_win_rate == pytest.approx(100 * (804 * 0.9 + 0.5) / 805, abs=1e-5)
@@ -132,7 +132,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
     assert alpaca_eval.lc_win_rate(mine, gamed)[0] == pytest.approx(row.ae_lc_win_rate, abs=1e-5)
     mt = pd.read_parquet(config.EVAL / "judgments_mt_bench.parquet")
-    assert mt_bench_eval.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
+    assert mt_bench.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
     assert mt.reply_empty.sum() == 2 and set(mt.reply_special_tokens) == {0, 2}  # one blank reply, for each judge
 
 
@@ -156,7 +156,7 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
     monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: nap(0.0005))  # retries and polling, made short
     judge.main("all")
     score.main()
-    results = pd.read_csv(config.RESULTS / "benchmarks.csv").set_index("judge")
+    results = pd.read_csv(score.OUT).set_index("judge")
     assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v3.1", "complete"]
     assert 0 < unanswered == results.loc["gpt-4o", "ae_n_missing"] and results.loc["deepseek-v3.1", "ae_n_missing"] == 0
     mt = results[["mt_n_rated", "mt_n_unrated", "mt_n_unanswered"]]
@@ -172,26 +172,26 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
 
 
 def test_scoring_stops_with_no_pulled_replies(monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
     with pytest.raises(SystemExit, match="no pulled replies"):
         score.main()
 
 
 def test_a_judge_with_no_calls_yet_gets_no_scores(pulled):
     score.main()  # nothing judged: only the tie has a preference
-    results = pd.read_csv(config.RESULTS / "benchmarks.csv")
+    results = pd.read_csv(score.OUT)
     assert results.ae_win_rate.isna().all() and results.ae_lc_win_rate.isna().all() and not results.complete.any()
     assert (results.mt_n_rated == 0).all()
 
 
 def test_a_run_with_no_arena_hard_replies_yet_is_scored_on_the_rest_and_not_complete(pulled, monkeypatch):
-    path = jobs.generations_path("qwen3-0.6b", "sft", 42)
+    path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("".join(line + "\n" for line in lines if '"arena_hard"' not in line), encoding="utf-8")
     monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(answer)))
     judge.main("all")
     score.main()
-    results = pd.read_csv(config.RESULTS / "benchmarks.csv")
+    results = pd.read_csv(score.OUT)
     assert results.ae_win_rate.notna().all() and (results.mt_n_rated == 160).all() and not results.complete.any()
     assert "ah_win_rate" not in results and not (config.EVAL / "judgments_arena_hard.parquet").exists()
 

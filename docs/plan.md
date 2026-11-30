@@ -52,7 +52,7 @@ on 2026-10-04 for $3.70 on 199 hardest-20% and 197 easiest-20% non-tie pairs; co
 
 ## Step 1. Run the judge panel
 
-Experiment 1 (judge panel), `experiment_01_judge_panel/panel.py`. All of H50 and E20, **42,474 pairs**, go to three
+The panel step, `audit_dpo/panel/judge.py`. All of H50 and E20, **42,474 pairs**, go to three
 judges in both answer orders: 254,844 calls [verified].
 
 | Judge | Model | Endpoint | Price per M tokens (in / out), 2026-11-10 |
@@ -112,7 +112,7 @@ Rules:
   OpenRouter's `content_policy_violation` or `refusal` 403 as `rejected`.
 - **Published:** every answer is one public table on Hugging Face (`auditdpo/panel`, `panel.parquet`, pinned in
   `INPUTS`; `publish.py` uploads a new revision, with the pair table `pairs.parquet` and the audit table
-  `audit.parquet` once the labels are in). The authors do not open it while labelling. `labelling/audit_draw.csv` is
+  `audit.parquet` once the labels are in). The authors do not open it while labelling. `annotations/audit_draw.csv` is
   committed only once all three label files are back.
 - **Cost:** about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's credit limit is the cap.
 - **Complete** when every job is done. The audit draw and scoring need a complete run. `panel.py` prints no verdict.
@@ -137,8 +137,8 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
   π_A,i ≈ min(1, n_A λ_i / Σλ), the sum over H50 outside Part F. The floor of 0.8 was set by simulation on a synthetic
   H50 before the panel run: its intervals cover 92–99% there (`tests/test_active_ppi.py`).
 - **Combined inclusion probability:** π_i = 1 − (1 − π_F,i)(1 − π_A,i).
-- **Label files:** `labelling/rater1.csv`, `labelling/rater2.csv` and `labelling/rater3.csv` get the same rows (`id`, `instruction`,
-  `response_A`, `response_B`, an empty `label`), with random ids and one random A/B order per pair. `labelling/audit_draw.csv`
+- **Label files:** `annotations/rater1.csv`, `annotations/rater2.csv` and `annotations/rater3.csv` get the same rows (`id`, `instruction`,
+  `response_A`, `response_B`, an empty `label`), with random ids and one random A/B order per pair. `annotations/audit_draw.csv`
   maps each id to its pair, part, π, f, tie flag and order.
 - `audit.py` prints no panel result, and refuses if the label files already have rows, so it never overwrites the
   authors' work.
@@ -148,13 +148,13 @@ labelled by all three authors, so Fleiss' κ can be computed [PAP §3.3].
 - **Same question as the judges** [TA: "use the same prompt for both the LLM judges and the human annotators"]:
   "Which response better answers the instruction?" A or B in every row; no tie, no skip; nothing else changed.
 - **Blind** [TA: label "before you see any judge results so it's actually blind"]: until all three files are back,
-  nobody opens the panel answers, `labelling/audit_draw.csv` or another author's file.
+  nobody opens the panel answers, `annotations/audit_draw.csv` or another author's file.
 - **Alone and without AI tools.** No crowdworkers.
-- The step-by-step instructions are in `experiment_01_judge_panel/README.md`.
+- The step-by-step instructions are in `README.md`.
 
 ## Step 4. Score
 
-`score.py` prints one line and stops while any label is empty; then it writes `results/`.
+`score.py` prints one line and stops while any label is empty; then it writes `results/panel_*.json`.
 
 **Verdicts.** Each pair has 6 verdicts (3 judges × 2 orders), each coded by the UF answer it prefers, so the slot
 drops out. Every verdict is read from the logged text by `score.verdict_from_text`. A missing verdict is an answer
@@ -173,7 +173,7 @@ other than A or B, or a rejected request.
 - Only H50 Reversed pairs are flipped. E20 reversals are counted, never flipped.
 - Reversed ties are flipped like any other pair, because the PAP's rule has no tie exception (`config.FLIP_TIES`).
   They are also listed on their own. In the audit, the author majority backs 15 of the 18 Part F ties.
-- The `flip` column of `pairs.parquet` on `auditdpo/panel` is Audit DPO's flip list for Experiment 2.
+- The `flip` column of `pairs.parquet` on `auditdpo/panel` is Audit DPO's flip list for training.
 - **Why unanimity** [L14, `bernheim2009beyond`; CS329H Lecture 16]: each judge × order is a frame, and the label
   moves only if every frame says so ("Frames don't get averaged — they get a veto."). One biased judge can block a
   flip but cannot cause one. A bias all three share, length above all, still gets through; the author audit is the
@@ -206,7 +206,7 @@ other than A or B, or a rejected request.
   across the authors and the six judge × order runs. Cohen's κ and raw agreement of the author majority with each
   judge. Agreement with the panel in Part F and Part A, next to the "pick the longer" rule.
 - **Per part** [Review; added after the results, a reported addition]: the same three agreement groups within Part F
-  and within Part A (`reliability.json` `audit`). Part F was drawn as six of six reversed, so its κ is near 0 by
+  and within Part A (`panel_reliability.json` `audit`). Part F was drawn as six of six reversed, so its κ is near 0 by
   prevalence; AC1 and raw agreement are the readable figures there.
 
 **Active PPI** [L14; `angelopoulos2023prediction`; `angelopoulos2023ppi` (PPI++); `zrnic2024active`]:
@@ -229,7 +229,7 @@ other than A or B, or a rejected request.
 
 ## Step 5. Length controls
 
-Experiment 3 (length vs hardness), `experiment_03_length_vs_hardness/` [PAP §3.4]. It counts length against
+The length step, `audit_dpo/length/` [PAP §3.4]. It counts length against
 difficulty (the ranking half of Q3) and builds four training subsets of 30,340 pairs each:
 
 | Subset | Rule |
@@ -241,11 +241,11 @@ difficulty (the ranking half of Q3) and builds four training subsets of 30,340 p
 
 - The training table (one row per pair, a 0/1 column per subset) is published at `auditdpo/length-subsets` and
   pinned in `audit_dpo/config.py`; `make data` downloads it.
-- The subset choices still open are in `experiment_03_length_vs_hardness/README.md`.
+- The subset choices are in `README.md`.
 
 ## Step 6. Training and evaluation
 
-Experiment 2 (label-swap training), `experiment_02_label_swap/` [PAP §3.5, §3.6]. Qwen3 0.6B and 1.7B from SFT
+The train, eval and analysis steps, `audit_dpo/train/`, `audit_dpo/eval/` and `audit_dpo/analysis/` [PAP §3.5, §3.6]. Qwen3 0.6B and 1.7B from SFT
 checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 36 runs.
 
 | # | Arm | Training data | Role |
@@ -259,7 +259,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 
 - **Pipelines:** data, training and evaluation are written from scratch in PyTorch. An off-the-shelf trainer runs
   first, to manage the PAP's main risk: a from-scratch pipeline that does not produce strong models [PAP §4].
-- **Downscoped class-project deviation (recorded 2026-11-28):** for the course deadline, Experiment 2 runs one small
+- **Downscoped class-project deviation (recorded 2026-11-28):** for the course deadline, training runs one small
   model (`Qwen/Qwen3-0.6B-Base`, 1-epoch SFT on `HuggingFaceH4/ultrachat_200k` published to `auditdpo/qwen3-0.6b-sft`)
   at 1 seed (`seed = 42`) across all 6 arms using Hugging Face TRL (`SFTTrainer` and a per-pair-logging `DPOTrainer`
   subclass), plus a 2-fold held-out DPO hardness check on `Qwen3-0.6B-SFT` to compare per-pair losses with Selective
@@ -307,17 +307,17 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     Every other attempt is logged in `runs/exp2/eval/<judge>/<run>.jsonl`. A rerun sends only the calls not done, and
     a call's identity is what the judge sees: model, messages, token limit, sampling and options.
   - One machine (Ivan's) judges and scores every run, so the LC's fold order, which follows numpy's sort ties, is the
-    same for all of them; `results/benchmarks.csv` records numpy, scikit-learn and the platform.
+    same for all of them; `results/eval_benchmarks.csv` records numpy, scikit-learn and the platform.
     `eval/publish.py` publishes the replies, the judge calls and the per-pair losses to `auditdpo/label-swap`,
-    pinned for `make experiment2:reproduce`.
+    pinned for `make reproduce`.
   - Arm differences (`analysis/comparison.py`), per size and judge: Q2 is Audit DPO against DPO and against
     Selective DPO, Q3 is Len-50 and Easy-Len-50 against Selective DPO. Each reports the raw and LC win-rate
     difference and the MT-Bench score difference with 90% and 95% paired-bootstrap intervals over prompts (2,000
     resamples, seed 20261129; each LC refit keeps the arm's full-data regularisation). The decision rule is still
     open question 1.
   - Key: `/etc/secrets/open-router`, shared with the panel. Its credit limit is the cap.
-- **Training sets** (`analysis/training_sets.py`, `results/training_sets.csv`): per method, the pairs from Selective
-  DPO's hard and easy halves, the labels flipped, and the hard pairs by Experiment 1's class, reported next to the
+- **Training sets** (`analysis/composition.py`, `results/analysis_composition.csv`): per method, the pairs from Selective
+  DPO's hard and easy halves, the labels flipped, and the hard pairs by the panel's class, reported next to the
   benchmark scores.
 - **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
   MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two
@@ -331,7 +331,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 - **Agreement with Selective DPO's scores (beyond the PAP; fixed 2026-11-28, before any DPO result):** the PAP
   defines difficulty as held-out validation loss [PAP §3.2] and uses Selective DPO's released scores [PAP §3.4];
   this checks whether those scores, from 7–9B models, rank the pairs as our Qwen3 models do
-  (`experiment_02_label_swap/agreement_with_selective_dpo.py`).
+  (`audit_dpo/analysis/agreement.py`).
   - Primary: Spearman's ρ between our 2-fold held-out per-pair DPO loss on the `full_dpo` pairs and Selective DPO's
     Qwen2.5-7B `learning_order`, with a 95% pair-bootstrap interval (2,000 resamples, seed 20261129).
   - Secondary: the overlap, Jaccard and Cohen's κ of the two hardest halves (each score's own n // 2 highest, ties
@@ -356,7 +356,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   and the team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above are fixed before any
   panel result is seen. A change after that is a deviation, reported as one with its reason.
-- **Blinding.** Nobody reads the panel answers, `labelling/audit_draw.csv` or a panel result until all three label files are
+- **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label files are
   back. No script prints a verdict before Step 4.
 - **Human labels come only from the authors**: one blinded 100-pair audit. No crowdworkers, no new dataset, no AI
   labels in the authors' place.

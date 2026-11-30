@@ -2,6 +2,7 @@
 
 import io
 import logging
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -42,13 +43,26 @@ def download_raw(http: httpx.Client, pin: config.RawPin) -> Path:
     return pin.path
 
 
+def check_no_account_id(files: Mapping[str, bytes]) -> None:
+    """Stop before a public upload if any file still holds the OpenRouter account's user id."""
+    leaked = [path for path, data in files.items() if re.search(rb"user_id\W+user_", data)]  # quoted or escaped
+    if leaked:
+        raise SystemExit(f"publish: an account user id in {leaked}; remove it before publishing")
+
+
 def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
     """Upload ``{path in repo: text or bytes}`` in one commit to the public dataset HF_ORG/repo; return the commit id."""
+    data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
+    check_no_account_id(data)
     hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())
     repo_id = f"{config.HF_ORG}/{repo}"
     hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
-    added = [CommitOperationAdd(path, x.encode("utf-8") if isinstance(x, str) else x) for path, x in files.items()]
-    return hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
+    added = [CommitOperationAdd(path, x) for path, x in data.items()]
+    commit = hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
+    logger.info(
+        'published %s at commit %s: pin revision="%s" in audit_dpo/config.py, then make data', repo_id, commit, commit
+    )
+    return commit
 
 
 def parquet(table: pd.DataFrame, schema: pa.Schema | None = None) -> bytes:

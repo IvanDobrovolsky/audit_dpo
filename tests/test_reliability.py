@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from experiment_01_judge_panel import reliability
+from audit_dpo.panel import reliability
 
 
 def test_wilson_and_newcombe_intervals_match_newcombe_1998():

@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from experiment_02_label_swap.eval import alpaca_eval
+from audit_dpo.eval import alpaca_eval
 
 TEMPLATE = (
     "<|im_start|>system\nJudge.\n<|im_end|>\n"

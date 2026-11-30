@@ -6,11 +6,11 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import needs_data
+from conftest import REV, needs_data
 
 import audit_dpo.config
 from audit_dpo import ultrafeedback
-from experiment_03_length_vs_hardness import build_subsets, config, subsets
+from audit_dpo.length import config, subsets
 
 IN_COLUMNS = [f"in_{arm}" for arm in subsets.ARMS]
 
@@ -206,5 +206,35 @@ def test_real_subsets_match_the_published_table_and_the_summary(ranked, raw_sour
     easy_groups = [1306, 2047, 2558, 2836, 3073, 3384, 3659, 3741, 3854, 3882]
     assert arms["easy50"]["per_length_group"] == arms["len50"]["per_length_group"] == easy_groups
     assert arms["easylen50"]["per_length_group"] == [3034] * 10
-    summary = json.loads(build_subsets.SUMMARY.read_text(encoding="utf-8"))
+    summary = json.loads(subsets.SUMMARY.read_text(encoding="utf-8"))
     assert summary["arms"] == arms and summary["checks_passed"] == subsets.layout(t)
+
+
+TABLE = "prompt_id,in_easy50\np1,1\n"
+SUMMARY = '{\n "arms": {}\n}\n'
+
+
+@pytest.fixture
+def published(monkeypatch, tmp_path):
+    """Pin a published table under tmp_path, put the summary there, and replace the build with a fake."""
+    monkeypatch.setattr(audit_dpo.config, "REPO_ROOT", tmp_path)
+    pin = audit_dpo.config.Pin(repo="auditdpo/length-subsets", revision=REV, file="t.csv")
+    monkeypatch.setattr(audit_dpo.config, "INPUTS", {"length_subsets": pin})
+    monkeypatch.setattr(subsets, "SUMMARY", tmp_path / "length_subsets.json")
+    monkeypatch.setattr(subsets, "build", lambda: (TABLE, SUMMARY))
+    pin.path.parent.mkdir(parents=True)
+    return pin.path
+
+
+def test_a_build_equal_to_the_published_table_writes_the_summary(published, logs):
+    published.write_bytes(TABLE.encode())
+    subsets.main()
+    assert subsets.SUMMARY.read_bytes() == SUMMARY.encode() and "is the published one" in "\n".join(logs())
+
+
+@pytest.mark.parametrize("text", ["prompt_id,in_easy50\np1,0\n", TABLE.replace("\n", "\r\n")])
+def test_a_build_unlike_the_published_table_stops_with_one_line_and_writes_nothing(published, text):
+    published.write_bytes(text.encode())
+    with pytest.raises(SystemExit, match="differs from the published one") as stop:
+        subsets.main()
+    assert "\n" not in str(stop.value) and not subsets.SUMMARY.exists()

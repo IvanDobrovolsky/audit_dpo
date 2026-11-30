@@ -3,13 +3,7 @@
 import logging
 import sys
 
-OURS = (
-    "__main__",
-    "audit_dpo",
-    "experiment_01_judge_panel",
-    "experiment_02_label_swap",
-    "experiment_03_length_vs_hardness",
-)
+OURS = ("__main__", "audit_dpo")
 
 
 def setup() -> None:

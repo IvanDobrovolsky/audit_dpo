@@ -10,8 +10,7 @@ import pytest
 
 import audit_dpo.config
 from audit_dpo import openrouter
-from experiment_02_label_swap import config
-from experiment_02_label_swap.eval import arena_hard, jobs
+from audit_dpo.eval import arena_hard, config, jobs
 
 MODELS = ("gpt-4-0613", "gpt-3.5-turbo-0125")
 # show_result.py at the pinned commit, run unchanged on the pinned files with its defaults (100 rounds, weight 3,
