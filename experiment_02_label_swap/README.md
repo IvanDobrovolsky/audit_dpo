@@ -99,8 +99,9 @@ make experiment2:eval:score
 make experiment2:analysis:comparison
 ```
 
-One machine judges and scores every run. It then publishes the replies and judge logs as one revision of
-`auditdpo/benchmarks`, with the team's go-ahead (`make experiment2:eval:publish`).
+One machine judges and scores every run. It then publishes the replies, the judge calls and the per-pair losses as
+one revision of `auditdpo/label-swap` (`make experiment2:eval:publish`), pinned in `audit_dpo.config.REVISIONS`.
+`make experiment2:reproduce` recomputes every file in `results/` from that revision alone.
 
 ## Methods
 
@@ -153,6 +154,7 @@ still does.
 |---|---|
 | `results/training.json` | TODO: val loss curves, KL across length, seed nondeterminism |
 | `results/benchmarks.csv` | per model × method × seed × judge: AlpacaEval's raw, discrete and LC win rates; MT-Bench turn 1, turn 2 and average; Arena-Hard-Auto's win rate against gpt-4-0314 with its 95% interval and its verdict, missing, rejected and second-attempt counts; reply length (tokens and characters, mean and sample std; MT-Bench per turn) and the share cut at the cap; the shares of replies with special tokens removed or empty; MT-Bench turns rated, unrated (an answer with no rating), unanswered and rejected; the cost of every attempt; whether every call was answered; the numpy, scikit-learn and platform the LC's folds follow |
+| `results/training_sets.csv` | per method: pairs, how many from Selective DPO's hard half (H50) and easy half, how many labels flipped, and the hard pairs by Experiment 1's class (reversed, confirmed, contested, missing) |
 | `results/benchmark_differences.csv` | per model × seed × judge, each Q2 and Q3 comparison (`config.COMPARISONS`): the arm minus its baseline for the raw and LC win rates and the MT-Bench average, turn 1 and turn 2, with 90% and 95% paired-bootstrap intervals over prompts, n, and whether both arms were fully answered |
 | [`results/selective_dpo_agreement.json`](results/selective_dpo_agreement.json) | agreement of our per-pair losses with Selective DPO's four released orders (Spearman's ρ; overlap, Jaccard and Cohen's κ of the hardest halves; a 95% pair-bootstrap interval for the Qwen2.5-7B order), next to Selective DPO's agreement with itself across seeds and base models |
 
@@ -187,18 +189,19 @@ packed into the tar as it is.
 - [`score.py`](eval/score.py): score the logged replies into per-prompt tables
   (`runs/exp2/eval/judgments_<benchmark>.parquet`) and `results/benchmarks.csv`, per run and judge
   (`make experiment2:eval:score`)
-- [`publish.py`](eval/publish.py) (publishing): upload the replies and judge logs to `auditdpo/benchmarks`,
-  stopping if a log still holds the account's user id (`make experiment2:eval:publish`)
+- [`publish.py`](eval/publish.py) (publishing): upload the replies, the judge calls and the per-pair losses to
+  `auditdpo/label-swap`, stopping if a log still holds the account's user id (`make experiment2:eval:publish`)
 
 [`analysis/`](analysis/) (laptop): compare the results.
 - [`agreement.py`](analysis/agreement.py): our per-pair losses against Selective DPO's scores
   (`make experiment2:analysis:agreement`)
+- [`training_sets.py`](analysis/training_sets.py): what each method trains on: pairs from Selective DPO's hard and
+  easy halves, flipped labels, and the hard pairs by Experiment 1's class (`make experiment2:analysis:training_sets`)
 - [`comparison.py`](analysis/comparison.py): the Q2 and Q3 differences with paired-bootstrap intervals
   (`make experiment2:analysis:comparison`); the decision rule is open question 1 of `docs/plan.md`
 
-Planned:
-- `training/requirements.txt`: the training packages, installed with pip into a venv on the GPU host
-- `reproduce.py`: recompute and check `results/`
+- [`reproduce.py`](reproduce.py): recompute every file in `results/` from the pinned `auditdpo/label-swap` revision
+  and compare byte for byte (`make experiment2:reproduce`, part of the root `make reproduce`)
 
 </details>
 
@@ -208,6 +211,6 @@ Planned:
 2. Trainer: off-the-shelf first (TRL) then from-scratch PyTorch, or both?
 3. Seeds: 3 seeds (36 runs, as in the PAP) or 1 seed first (12 runs)?
 4. Pairs over 1,024 tokens: truncate or drop?
-5. Benchmark judges: settled (team, 2026-11-29). GPT-4o (main numbers) and Grok 4.20 judge AlpacaEval 2.0 and
+5. Benchmark judges: settled (team, 2026-11-29). GPT-4o (main numbers) and DeepSeek V3.1 judge AlpacaEval 2.0 and
    MT-Bench and Arena-Hard-Auto for all 14 runs; Arena-Hard-Auto is generated and judged last (`docs/plan.md` Step 6).
 6. Checkpoints: keep weights on GPU / publish from laptop, or discard weights after `generate.py`?

@@ -34,6 +34,20 @@ class Pin(BaseModel):
         return self.folder / self.file
 
 
+class Revision(BaseModel):
+    """A whole Hugging Face dataset at one commit, for outputs read as a tree of files."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    repo: str
+    revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+
+    @property
+    def folder(self) -> Path:
+        """Return the folder the revision downloads into: data/hf/datasets/<repo>/<revision>."""
+        return REPO_ROOT / "data" / "hf" / "datasets" / self.repo / self.revision
+
+
 SEGMENT = r"\.?[A-Za-z0-9_-][A-Za-z0-9_.-]*"  # a URL path segment, never "." or "..", which step off the commit
 
 
@@ -163,4 +177,10 @@ RAW_INPUTS: dict[str, RawPin] = {
         for model in ("gpt-4-0613", "gpt-3.5-turbo-0125")
         for kind, folder in (("answers", "model_answer"), ("check", "model_judgment/gpt-4-1106-preview"))
     },
+}
+
+# Whole dataset revisions `make data` downloads: Experiment 2's replies, judge calls and per-pair losses
+# (experiment_02_label_swap/eval/publish.py), which its reproduce reads.
+REVISIONS: dict[str, Revision] = {
+    "label_swap": Revision(repo="auditdpo/label-swap", revision="62c2fe0e809f66b6e8e52a93a0b01f475256cbe1"),
 }

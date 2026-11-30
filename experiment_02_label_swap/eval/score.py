@@ -214,13 +214,18 @@ def score_all(pulled: dict[str, Generations], gamed: pd.DataFrame) -> tuple[dict
     return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}, pd.DataFrame(results)
 
 
+def results_text(results: pd.DataFrame) -> str:
+    """Return results/benchmarks.csv's text."""
+    return results.round(6).to_csv(index=False, lineterminator="\n")
+
+
 def write(tables: dict[str, pd.DataFrame], results: pd.DataFrame) -> None:
     """Write the per-prompt tables to runs/exp2/eval and the results to results/benchmarks.csv."""
     config.EVAL.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
         table.to_parquet(config.EVAL / f"judgments_{name}.parquet", index=False)
     config.RESULTS.mkdir(parents=True, exist_ok=True)
-    results.round(6).to_csv(config.RESULTS / "benchmarks.csv", index=False, lineterminator="\n")
+    (config.RESULTS / "benchmarks.csv").write_text(results_text(results), encoding="utf-8")
 
 
 def main() -> None:

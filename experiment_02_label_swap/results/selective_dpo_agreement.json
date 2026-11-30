@@ -145,5 +145,257 @@
    }
   }
  },
- "our_runs": {}
+ "our_runs": {
+  "qwen3-1.7b heldout_2fold": {
+   "n_pairs": 60679,
+   "qwen-2.5-7b": {
+    "vs_learning_order": {
+     "spearman": 0.7535,
+     "overlap": 0.7859,
+     "jaccard": 0.6473,
+     "kappa": 0.5718
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7515,
+      0.7545
+     ],
+     "overlap": [
+      0.7844,
+      0.7851
+     ],
+     "jaccard": [
+      0.6453,
+      0.6462
+     ],
+     "kappa": [
+      0.5689,
+      0.5702
+     ]
+    },
+    "vs_learning_order_95ci": {
+     "spearman": [
+      0.7494,
+      0.7574
+     ],
+     "overlap": [
+      0.7825,
+      0.7889
+     ],
+     "jaccard": [
+      0.6427,
+      0.6514
+     ],
+     "kappa": [
+      0.5649,
+      0.5779
+     ]
+    }
+   },
+   "gemma": {
+    "vs_learning_order": {
+     "spearman": 0.8291,
+     "overlap": 0.8258,
+     "jaccard": 0.7032,
+     "kappa": 0.6515
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7543,
+      0.8215
+     ],
+     "overlap": [
+      0.79,
+      0.8218
+     ],
+     "jaccard": [
+      0.6529,
+      0.6975
+     ],
+     "kappa": [
+      0.5801,
+      0.6436
+     ]
+    }
+   },
+   "llama": {
+    "vs_learning_order": {
+     "spearman": 0.8004,
+     "overlap": 0.8119,
+     "jaccard": 0.6834,
+     "kappa": 0.6239
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7983,
+      0.8009
+     ],
+     "overlap": [
+      0.8101,
+      0.8112
+     ],
+     "jaccard": [
+      0.6809,
+      0.6824
+     ],
+     "kappa": [
+      0.6203,
+      0.6225
+     ]
+    }
+   },
+   "mistral": {
+    "vs_learning_order": {
+     "spearman": 0.7369,
+     "overlap": 0.7868,
+     "jaccard": 0.6485,
+     "kappa": 0.5736
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7333,
+      0.7399
+     ],
+     "overlap": [
+      0.7847,
+      0.7876
+     ],
+     "jaccard": [
+      0.6456,
+      0.6496
+     ],
+     "kappa": [
+      0.5693,
+      0.5752
+     ]
+    }
+   }
+  },
+  "qwen3-1.7b online_full_dpo": {
+   "n_pairs": 60679,
+   "qwen-2.5-7b": {
+    "vs_learning_order": {
+     "spearman": 0.6259,
+     "overlap": 0.7223,
+     "jaccard": 0.5653,
+     "kappa": 0.4446
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6241,
+      0.6267
+     ],
+     "overlap": [
+      0.7204,
+      0.7218
+     ],
+     "jaccard": [
+      0.563,
+      0.5647
+     ],
+     "kappa": [
+      0.4409,
+      0.4436
+     ]
+    },
+    "vs_learning_order_95ci": {
+     "spearman": [
+      0.6205,
+      0.6313
+     ],
+     "overlap": [
+      0.7184,
+      0.7255
+     ],
+     "jaccard": [
+      0.5606,
+      0.5692
+     ],
+     "kappa": [
+      0.4369,
+      0.451
+     ]
+    },
+    "spearman_within_step_bins": 0.6674
+   },
+   "gemma": {
+    "vs_learning_order": {
+     "spearman": 0.7147,
+     "overlap": 0.7562,
+     "jaccard": 0.608,
+     "kappa": 0.5125
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6459,
+      0.71
+     ],
+     "overlap": [
+      0.7276,
+      0.7568
+     ],
+     "jaccard": [
+      0.5718,
+      0.6088
+     ],
+     "kappa": [
+      0.4552,
+      0.5137
+     ]
+    }
+   },
+   "llama": {
+    "vs_learning_order": {
+     "spearman": 0.6814,
+     "overlap": 0.7448,
+     "jaccard": 0.5934,
+     "kappa": 0.4896
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6793,
+      0.6822
+     ],
+     "overlap": [
+      0.7434,
+      0.7442
+     ],
+     "jaccard": [
+      0.5916,
+      0.5926
+     ],
+     "kappa": [
+      0.4869,
+      0.4885
+     ]
+    }
+   },
+   "mistral": {
+    "vs_learning_order": {
+     "spearman": 0.6312,
+     "overlap": 0.7274,
+     "jaccard": 0.5716,
+     "kappa": 0.4549
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6284,
+      0.6332
+     ],
+     "overlap": [
+      0.7261,
+      0.7281
+     ],
+     "jaccard": [
+      0.5699,
+      0.5724
+     ],
+     "kappa": [
+      0.4521,
+      0.4562
+     ]
+    }
+   }
+  }
+ }
 }

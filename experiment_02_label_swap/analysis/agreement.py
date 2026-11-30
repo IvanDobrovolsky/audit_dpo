@@ -150,13 +150,18 @@ def our_runs(orders: dict[str, pd.DataFrame]) -> dict[str, JsonValue]:
     return report
 
 
-def main() -> None:
-    """Write results/selective_dpo_agreement.json: Selective DPO's own agreement, then ours against it."""
+def report_text() -> str:
+    """Return results/selective_dpo_agreement.json's text: Selective DPO's own agreement, then ours against it."""
     orders = load_orders()
     report = {"selective_dpo_own_agreement": own_agreement(orders), "our_runs": our_runs(orders)}
+    return json.dumps(report, indent=1, ensure_ascii=False) + "\n"
+
+
+def main() -> None:
+    """Write results/selective_dpo_agreement.json."""
     config.RESULTS.mkdir(parents=True, exist_ok=True)
     out = config.RESULTS / "selective_dpo_agreement.json"
-    out.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.write_text(report_text(), encoding="utf-8")
     logger.info("wrote %s", out.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
 
 

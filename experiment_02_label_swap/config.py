@@ -36,7 +36,7 @@ TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # generate.py answers the benchmarks with the SFT model and every method's
 SEEDS = (42,)  # as training/config.py
 EVAL = RUNS_DIR / "eval"  # the judge calls' logs and the per-prompt tables
-BENCHMARKS_REPO = "benchmarks"  # on huggingface.co/auditdpo: the pulled replies, the judge logs and the scored tables
+OUTPUTS_REPO = "label-swap"  # on huggingface.co/auditdpo: the replies, the judge calls and the per-pair losses
 WORKERS = 16  # calls in flight per judge, as the panel
 # The smoke run's calls, each on a stand-in reply: AlpacaEval items 0 and 3 put the reply first and second
 # (alpaca_eval.switched), MT-Bench 81 (writing) and 101 (reasoning) grade without and with a reference, and Arena-Hard's
@@ -51,10 +51,7 @@ COMPARISONS = {
     "Q3": (("len50_dpo", "selective_dpo"), ("easylen50_dpo", "selective_dpo")),
 }
 
-# The benchmark judges (team, 2026-11-29): GPT-4o and xAI's Grok; which gives the main numbers goes in docs/plan.md
-# before any result. Both endpoints keep no data and list logprobs at the list price (read 2026-11-29). The Grok is
-# 4.20, as AlpacaEval needs a one-token answer and Grok 4.7 always reasons first (mandatory on OpenRouter). Whether
-# Azure takes max_tokens and the names replies give are checked by a small paid run before the full one.
+# The benchmark judges: GPT-4o gives the main numbers; DeepSeek V3.1 is outside OpenAI, the panel's families and Qwen.
 JUDGES = {
     "gpt-4o": {
         "model": "openai/gpt-4o-2024-08-06",
@@ -64,13 +61,13 @@ JUDGES = {
         "served_provider": "Azure",
         "options": {},
     },
-    "grok-4.20": {
-        "model": "x-ai/grok-4.20",
-        "endpoint": "xai/zdr",
-        "max_price": {"prompt": "1.25", "completion": "2.5"},
-        "served_models": ("x-ai/grok-4.20", "x-ai/grok-4.20-20260309"),
-        "served_provider": "xAI",
-        "options": {"reasoning": {"enabled": False}},  # optional for 4.20, and off
+    "deepseek-v3.1": {
+        "model": "deepseek/deepseek-chat-v3.1",
+        "endpoint": "coreweave/fp8",
+        "max_price": {"prompt": "0.5", "completion": "1.5"},
+        "served_models": ("deepseek/deepseek-chat-v3.1",),
+        "served_provider": "CoreWeave",
+        "options": {"reasoning": {"enabled": False}},  # its non-thinking mode, so AlpacaEval gets one token
     },
 }
 # AlpacaEval asks for one token and reads its logprobs (weighted_alpaca_eval_gpt4_turbo's configs.yaml); its

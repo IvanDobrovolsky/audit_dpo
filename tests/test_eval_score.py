@@ -142,7 +142,7 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
         poem = "poem" in body["messages"][-1]["content"].split("## Model Outputs")[0]
         if poem and body["model"] == config.JUDGES["gpt-4o"]["model"]:
             return httpx.Response(503)
-        if poem and body["max_tokens"] > 1:  # Grok answers MT-Bench's poem turn with no rating
+        if poem and body["max_tokens"] > 1:  # the second judge answers MT-Bench's poem turn with no rating
             reply = fake_judge(body).json()
             reply["choices"][0]["message"]["content"] = "Fine."
             return httpx.Response(200, json=reply)
@@ -157,16 +157,18 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
     judge.main("all")
     score.main()
     results = pd.read_csv(config.RESULTS / "benchmarks.csv").set_index("judge")
-    assert not results.loc["gpt-4o", "complete"] and results.loc["grok-4.20", "complete"]
-    assert 0 < unanswered == results.loc["gpt-4o", "ae_n_missing"] and results.loc["grok-4.20", "ae_n_missing"] == 0
+    assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v3.1", "complete"]
+    assert 0 < unanswered == results.loc["gpt-4o", "ae_n_missing"] and results.loc["deepseek-v3.1", "ae_n_missing"] == 0
     mt = results[["mt_n_rated", "mt_n_unrated", "mt_n_unanswered"]]
     assert mt.loc["gpt-4o"].tolist() == [160 - unrated, 0, unrated] and unrated > 0
-    assert mt.loc["grok-4.20"].tolist() == [160 - unrated, unrated, 0]
+    assert mt.loc["deepseek-v3.1"].tolist() == [160 - unrated, unrated, 0]
     games = [j.messages[1]["content"] for j in jobs.arena_hard_jobs(generations["arena_hard"])]
     poems, slow = sum("poem" in g for g in games), sum(SLOW in g and "poem" not in g for g in games)
     arena = results[["ah_n_verdicts", "ah_n_unanswered", "ah_n_second_attempts"]]
-    assert arena.loc["gpt-4o"].tolist() == [1000 - poems, poems, slow] and poems > 0  # Grok's are answered again
-    assert arena.loc["grok-4.20"].tolist() == [1000, 0, poems + slow]
+    assert (
+        arena.loc["gpt-4o"].tolist() == [1000 - poems, poems, slow] and poems > 0
+    )  # the second judge's are answered again
+    assert arena.loc["deepseek-v3.1"].tolist() == [1000, 0, poems + slow]
 
 
 def test_scoring_stops_with_no_pulled_replies(monkeypatch, tmp_path):

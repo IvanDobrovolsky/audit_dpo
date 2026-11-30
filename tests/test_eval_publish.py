@@ -54,18 +54,20 @@ def sent(monkeypatch):
     return commits
 
 
-def test_main_uploads_the_replies_and_the_judge_logs_and_nothing_else(runs, sent, logs):
+def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else(runs, sent, logs):
     attempt = json.dumps({"benchmark": "mt_bench", "prompt_id": "mt_81", "turn": 1, "request": "r", "status": "ok"})
     published = {
         "qwen3-0.6b/sft/seed42/generations.jsonl": GENERATIONS,
         "qwen3-0.6b/sft/seed42/gen_summary.json": '{"arm": "sft"}\n',
         "qwen3-1.7b/audit_dpo/seed42/generations.jsonl": GENERATIONS,
         "eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": f"{attempt}\n{attempt}\n",
-        "eval/grok-4.20/smoke.jsonl": f"{attempt}\n",
+        "eval/deepseek-v3.1/smoke.jsonl": f"{attempt}\n",
+        "qwen3-1.7b/full_dpo/seed42/pair_losses_train.parquet": "PAR1",
+        "qwen3-1.7b/hardness_2fold/seed42/pair_losses_heldout.parquet": "PAR1",
     }
     left_out = [
         "qwen3-0.6b/sft/seed42/generations_done.json",
-        "qwen3-1.7b/full_dpo/seed42/pair_losses_train.parquet",
+        "qwen3-1.7b/full_dpo/seed42/pair_losses_val.parquet",  # not read by the agreement
         "qwen3-1.7b/hardness_2fold/seed42/generations.jsonl",  # not an arm
         "qwen3-4b/sft/seed42/generations.jsonl",  # not a trained model
         "data/full_dpo.parquet",
@@ -78,14 +80,14 @@ def test_main_uploads_the_replies_and_the_judge_logs_and_nothing_else(runs, sent
         runs(path, GENERATIONS)
     publish.main()
     ((repo, files),) = sent
-    assert repo == config.BENCHMARKS_REPO == "benchmarks"
+    assert repo == config.OUTPUTS_REPO == "label-swap"
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())
     assert "| qwen3-0.6b/sft/seed42 | 2 | 0 |" in files["README.md"]
     assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 0 |" in files["README.md"]
     out = "\n".join(logs())
-    assert f"published 5 files of 2 pulled runs to auditdpo/benchmarks at commit {COMMIT}" in out
-    assert f'pin revision="{COMMIT}" of auditdpo/benchmarks' in out
+    assert f"published 7 files of 2 pulled runs to auditdpo/label-swap at commit {COMMIT}" in out
+    assert f'pin revision="{COMMIT}" of auditdpo/label-swap' in out
 
 
 def test_the_card_names_both_judges_and_every_kind_of_file(runs):

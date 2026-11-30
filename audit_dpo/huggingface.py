@@ -9,7 +9,7 @@ import httpx
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-from huggingface_hub import CommitOperationAdd, HfApi
+from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
 
 from . import config, log
 
@@ -21,6 +21,13 @@ def download(pin: config.Pin) -> Path:
     if not pin.path.exists():
         HfApi().hf_hub_download(pin.repo, pin.file, repo_type="dataset", revision=pin.revision, local_dir=pin.folder)
     return pin.path
+
+
+def download_revision(pin: config.Revision) -> Path:
+    """Download a whole pinned dataset revision into ``pin.folder`` unless it is already there; return the folder."""
+    if not pin.folder.exists():
+        snapshot_download(pin.repo, repo_type="dataset", revision=pin.revision, local_dir=pin.folder)
+    return pin.folder
 
 
 def download_raw(http: httpx.Client, pin: config.RawPin) -> Path:
@@ -58,7 +65,7 @@ def markdown_table(rows: pd.DataFrame) -> str:
 
 
 def main() -> None:
-    """Download every input in ``config.INPUTS`` and ``config.RAW_INPUTS`` not in data/ yet, one log line each."""
+    """Download every input in ``config.INPUTS``, ``RAW_INPUTS`` and ``REVISIONS`` not in data/ yet, one log line each."""
     missing = {name: pin for name, pin in config.INPUTS.items() if not pin.path.exists()}
     for name, pin in missing.items():
         logger.info("downloaded %s: %s", name, download(pin).relative_to(config.REPO_ROOT).as_posix())
@@ -66,8 +73,12 @@ def main() -> None:
     with httpx.Client(timeout=120, follow_redirects=True) as http:  # a Space file redirects to its store
         for name, pin in missing_raw.items():
             logger.info("downloaded %s: %s", name, download_raw(http, pin).relative_to(config.REPO_ROOT).as_posix())
-    total = len(config.INPUTS) + len(config.RAW_INPUTS)
-    logger.info("%s pinned inputs in data/, %s downloaded now", total, len(missing) + len(missing_raw))
+    missing_revisions = {name: pin for name, pin in config.REVISIONS.items() if not pin.folder.exists()}
+    for name, pin in missing_revisions.items():
+        logger.info("downloaded %s: %s", name, download_revision(pin).relative_to(config.REPO_ROOT).as_posix())
+    total = len(config.INPUTS) + len(config.RAW_INPUTS) + len(config.REVISIONS)
+    downloaded = len(missing) + len(missing_raw) + len(missing_revisions)
+    logger.info("%s pinned inputs in data/, %s downloaded now", total, downloaded)
 
 
 if __name__ == "__main__":

@@ -188,7 +188,7 @@ def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monk
         [table(arm).assign(model=model, seed=42, judge=judge) for table in (alpaca, mt, arena)]
         for arm in ARMS
         for model in ("qwen3-0.6b", "qwen3-1.7b")
-        for judge in ("gpt-4o", "grok-4.20")
+        for judge in ("gpt-4o", "deepseek-v3.1")
     ]
     config.EVAL.mkdir()
     for i, name in enumerate(("alpaca_eval", "mt_bench", "arena_hard")):

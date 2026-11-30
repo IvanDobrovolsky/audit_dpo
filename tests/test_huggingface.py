@@ -97,6 +97,7 @@ def test_main_downloads_only_the_missing_pins(tmp_path, monkeypatch, logs):
     config.INPUTS["a"].folder.mkdir(parents=True)
     config.INPUTS["a"].path.write_text("x\n")
     monkeypatch.setattr(config, "RAW_INPUTS", {"c": config.RawPin(url=URL)})
+    monkeypatch.setattr(config, "REVISIONS", {})
     fetched = []
     monkeypatch.setattr(huggingface, "download", lambda pin: fetched.append(pin.file) or pin.path)
     monkeypatch.setattr(huggingface, "download_raw", lambda http, pin: fetched.append(pin.url) or pin.path)
@@ -186,3 +187,19 @@ def test_a_failed_download_leaves_no_file(monkeypatch, tmp_path):
     with pytest.raises(httpx.HTTPStatusError):
         huggingface.download_raw(client([], status=404), pin)
     assert not pin.path.exists()
+
+
+def test_a_pinned_revision_downloads_once_into_its_own_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    pin = config.Revision(repo="org/outputs", revision=REV)
+    assert pin.folder == tmp_path / "data" / "hf" / "datasets" / "org" / "outputs" / REV
+    calls = []
+
+    def fake_snapshot(repo, repo_type, revision, local_dir):
+        calls.append((repo, repo_type, revision))
+        local_dir.mkdir(parents=True)
+
+    monkeypatch.setattr(huggingface, "snapshot_download", fake_snapshot)
+    assert huggingface.download_revision(pin) == pin.folder
+    huggingface.download_revision(pin)
+    assert calls == [("org/outputs", "dataset", REV)]

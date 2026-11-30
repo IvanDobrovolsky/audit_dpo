@@ -75,7 +75,8 @@ checks, review).
 - Shared settings live in `audit_dpo/config.py`, an experiment's own in its `config.py`; a module needing both imports
   `audit_dpo.config` by full name.
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
-  Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`. Published data lives on
+  Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`, and whole published dataset revisions
+  (Experiment 2's outputs) in `audit_dpo.config.REVISIONS`. Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it, and `make data`
   pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls

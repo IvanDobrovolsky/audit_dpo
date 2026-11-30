@@ -275,10 +275,10 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
   decoding (deviation in order only, 2026-11-30: its greedy 4,096-token batches are slow, as one looping reply holds a
   batch). Batches keep their numbers and seeds, so adding Arena-Hard-Auto generates only its own batches.
 - **Benchmark judging (fixed 2026-11-29, before any benchmark result):**
-  - Judges: GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) and Grok 4.20 (`x-ai/grok-4.20`, xAI's
-    zero-data-retention endpoint, reasoning off), through OpenRouter with one pinned endpoint each and no fallbacks.
-    Both judge all 14 runs (two sizes × SFT and the six arms, seed 42). GPT-4o gives the main numbers. Grok 4.20 is
-    neither OpenAI (GPT-4 wrote the UF labels that Audit DPO flips) nor a panel model (the panel chose the flips).
+  - Judges: GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) gives the main numbers; DeepSeek V3.1
+    (`deepseek/deepseek-chat-v3.1`, CoreWeave endpoint, non-thinking mode) is outside OpenAI, the panel's families
+    and Qwen. Both run through OpenRouter on one pinned zero-data-retention endpoint each, with no fallbacks, and judge
+    all 14 runs (two sizes × SFT and the six arms, seed 42).
     Judging the SFT models is beyond the PAP: it checks that each arm improves on its starting point, and it enters
     no Q2 or Q3 comparison.
   - Protocols: AlpacaEval 2.0's `weighted_alpaca_eval_gpt4_turbo` at `cd543a1` (its prompt, answer-order rule and
@@ -291,7 +291,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     strong verdict counted as 3 battles, and `show_result.py`'s Bradley-Terry win rate against `gpt-4-0314` with its
     100-round bootstrap; a run is fitted and bootstrapped on its own, and a failed call is retried and left for the
     next run, not judged as "$ERROR$".
-  - Deviations, reported with the results: GPT-4o and Grok 4.20 replace GPT-4 Turbo (AlpacaEval) and GPT-4
+  - Deviations, reported with the results: GPT-4o and DeepSeek V3.1 replace GPT-4 Turbo (AlpacaEval) and GPT-4
     (MT-Bench), so the scores compare our runs with each other, not with the leaderboards; the LC fit still
     regularises toward AlpacaEval's GPT-4 Turbo-judged length baselines (`df_gamed.csv`); both judges get GPT-4's
     MT-Bench reference answers.
@@ -308,13 +308,17 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
     a call's identity is what the judge sees: model, messages, token limit, sampling and options.
   - One machine (Ivan's) judges and scores every run, so the LC's fold order, which follows numpy's sort ties, is the
     same for all of them; `results/benchmarks.csv` records numpy, scikit-learn and the platform.
-    `eval/publish.py` publishes the generations and the judge logs to `auditdpo/benchmarks`.
+    `eval/publish.py` publishes the replies, the judge calls and the per-pair losses to `auditdpo/label-swap`,
+    pinned for `make experiment2:reproduce`.
   - Arm differences (`analysis/comparison.py`), per size and judge: Q2 is Audit DPO against DPO and against
     Selective DPO, Q3 is Len-50 and Easy-Len-50 against Selective DPO. Each reports the raw and LC win-rate
     difference and the MT-Bench score difference with 90% and 95% paired-bootstrap intervals over prompts (2,000
     resamples, seed 20261129; each LC refit keeps the arm's full-data regularisation). The decision rule is still
     open question 1.
   - Key: `/etc/secrets/open-router`, shared with the panel. Its credit limit is the cap.
+- **Training sets** (`analysis/training_sets.py`, `results/training_sets.csv`): per method, the pairs from Selective
+  DPO's hard and easy halves, the labels flipped, and the hard pairs by Experiment 1's class, reported next to the
+  benchmark scores.
 - **Primary metrics:** raw and length-controlled (LC) win rate; mean and standard deviation of response length;
   MT-Bench turn-1 and turn-2 scores; Pareto curves of each metric against average output tokens, across the two
   sizes.
@@ -395,7 +399,7 @@ checkpoints, 1 epoch on UltraFeedback, 3 seeds: 6 arms × 2 sizes × 3 seeds = 3
 4. **Audit DPO training data:** settled. All pairs, with the labels of the `flip` pairs in `pairs.parquet` swapped (the
    code's reading of PAP §3.3).
 5. **Author audit:** the three label files are in. Still open: ask the course staff whether it needs IRB review.
-6. **Benchmark judge:** settled. GPT-4o and Grok 4.20, neither a panel model (Step 6).
+6. **Benchmark judge:** settled. GPT-4o and DeepSeek V3.1, neither a panel model (Step 6).
 7. **SFT checkpoints:** our own SFT, or released Qwen3 SFT checkpoints.
 8. **GPU host:** GCP access.
 9. **Score ties on the flip list:** settled. The H50 ties the panel reverses are flipped, as the PAP's rule has no

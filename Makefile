@@ -21,6 +21,7 @@ format:
 reproduce:
 	@$(MAKE) --no-print-directory experiment3:reproduce
 	@$(MAKE) --no-print-directory experiment1:reproduce
+	@$(MAKE) --no-print-directory experiment2:reproduce
 
 experiment1\:panel: data
 	$(PY) -m experiment_01_judge_panel.panel
@@ -39,6 +40,9 @@ experiment1\:score: data
 
 experiment1\:reproduce: data
 	$(PY) -m experiment_01_judge_panel.reproduce
+
+experiment2\:reproduce: data
+	$(PY) -m experiment_02_label_swap.reproduce
 
 experiment2\:bundle: data
 	$(PY) -m experiment_02_label_swap.bundle
@@ -62,6 +66,9 @@ experiment2\:eval\:score: data
 
 experiment2\:analysis\:comparison: data
 	$(PY) -m experiment_02_label_swap.analysis.comparison
+
+experiment2\:analysis\:training_sets: data
+	$(PY) -m experiment_02_label_swap.analysis.training_sets
 
 # Publishes to Hugging Face (needs the team lead's go-ahead): the pulled replies and the judge logs.
 experiment2\:eval\:publish: data

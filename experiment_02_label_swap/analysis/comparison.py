@@ -133,16 +133,20 @@ def compare_all(tables: dict[str, pd.DataFrame], gamed: pd.DataFrame) -> pd.Data
     return pd.DataFrame(rows)
 
 
+def differences_text(tables: dict[str, pd.DataFrame], gamed: pd.DataFrame) -> str:
+    """Return results/benchmark_differences.csv's text; the LC points and each arm's C follow GroupKFold's ties."""
+    return compare_all(tables, gamed).assign(**score.environment()).round(6).to_csv(index=False, lineterminator="\n")
+
+
 def main() -> None:
     """Compare the arms of every scored run and write results/benchmark_differences.csv."""
     paths = {name: config.EVAL / f"judgments_{name}.parquet" for name in jobs.COUNTS}
     if not all(paths[name].exists() for name in jobs.COUNTS if name != jobs.LATER):
         raise SystemExit("comparison: no per-prompt tables in runs/exp2/eval; run make experiment2:eval:score first")
     tables = {name: pd.read_parquet(path) for name, path in paths.items() if path.exists()}
-    found = compare_all(tables, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
-    found = found.assign(**score.environment())  # the LC points and each arm's C follow GroupKFold
+    text = differences_text(tables, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
     config.RESULTS.mkdir(parents=True, exist_ok=True)
-    found.round(6).to_csv(config.RESULTS / "benchmark_differences.csv", index=False, lineterminator="\n")
+    (config.RESULTS / "benchmark_differences.csv").write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

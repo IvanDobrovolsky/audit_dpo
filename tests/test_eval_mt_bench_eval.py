@@ -72,19 +72,21 @@ def test_the_scores_are_turn_means_without_the_unrated():
 ROUTE = {"allow_fallbacks": False, "require_parameters": True, "data_collection": "deny", "zdr": True}
 FIXED = {"plugins": [{"id": "context-compression", "enabled": False}], "usage": {"include": True}}
 GPT_4O = {"model": "openai/gpt-4o-2024-08-06", "provider": {"only": ["azure"], **ROUTE}} | FIXED
-GROK = (
-    {"model": "x-ai/grok-4.20", "provider": {"only": ["xai/zdr"], **ROUTE}} | FIXED | {"reasoning": {"enabled": False}}
+DEEPSEEK = (
+    {"model": "deepseek/deepseek-chat-v3.1", "provider": {"only": ["coreweave/fp8"], **ROUTE}}
+    | FIXED
+    | {"reasoning": {"enabled": False}}
 )
 GPT_4O["provider"]["max_price"] = {"prompt": "2.5", "completion": "10"}
-GROK["provider"]["max_price"] = {"prompt": "1.25", "completion": "2.5"}
+DEEPSEEK["provider"]["max_price"] = {"prompt": "0.5", "completion": "1.5"}
 ALPACA = {"max_tokens": 1, "temperature": 1, "top_p": 1, "logprobs": True, "top_logprobs": 5}
 MT = {"max_tokens": 2048, "temperature": 0}
 
 
 @pytest.mark.parametrize(
     "judges,name,body",
-    [("ALPACA_EVAL_JUDGES", "gpt-4o", GPT_4O | ALPACA), ("ALPACA_EVAL_JUDGES", "grok-4.20", GROK | ALPACA)]
-    + [("MT_BENCH_JUDGES", "gpt-4o", GPT_4O | MT), ("MT_BENCH_JUDGES", "grok-4.20", GROK | MT)],
+    [("ALPACA_EVAL_JUDGES", "gpt-4o", GPT_4O | ALPACA), ("ALPACA_EVAL_JUDGES", "deepseek-v3.1", DEEPSEEK | ALPACA)]
+    + [("MT_BENCH_JUDGES", "gpt-4o", GPT_4O | MT), ("MT_BENCH_JUDGES", "deepseek-v3.1", DEEPSEEK | MT)],
 )
 def test_each_benchmark_judge_sends_exactly_its_pinned_body(judges, name, body):
     sent = openrouter.request_body(getattr(config, judges)[name], [{"role": "user", "content": "u"}])

@@ -1,0 +1,7 @@
+method,pairs,hard_half,easy_half,flipped,hard_reversed,hard_confirmed,hard_contested,hard_missing
+full_dpo,60679,30339,30340,0,4213,9251,16514,361
+selective_dpo,30340,0,30340,0,0,0,0,0
+audit_dpo,60679,30339,30340,4213,4213,9251,16514,361
+rand50_dpo,30340,15265,15075,0,2147,4596,8349,173
+len50_dpo,30340,13467,16873,0,1957,4041,7342,127
+easylen50_dpo,30340,3389,26951,0,91,1867,1394,37
