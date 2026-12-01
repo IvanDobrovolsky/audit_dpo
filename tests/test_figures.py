@@ -44,8 +44,13 @@ def test_the_hardness_shares_leave_out_pairs_with_a_missing_vote_and_sum_to_one_
 
 
 def is_paper_pdf(data: bytes) -> bool:
-    """Return whether the bytes are a PDF with no creation date and no Type 3 font, as conference checks want."""
-    return data.startswith(b"%PDF") and b"/CreationDate" not in data and b"/Type3" not in data
+    """Return whether the bytes are a PDF with no creation date, no Type 3 font and no raster image.
+
+    Conference checks reject Type 3 fonts; a raster image's bytes differ between systems, so reproduce would fail.
+    """
+    return data.startswith(b"%PDF") and not any(
+        mark in data for mark in (b"/CreationDate", b"/Type3", b"/Subtype /Image")
+    )
 
 
 def test_each_run_s_gap_is_its_score_minus_full_dpo_s_for_the_same_judge():

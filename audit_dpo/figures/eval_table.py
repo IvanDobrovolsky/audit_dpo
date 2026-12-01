@@ -97,6 +97,8 @@ def draw(results: pd.DataFrame) -> Figure:
     key.set_ticks([-1, 0, 1], labels=["below Full DPO", "same", "above"])
     key.ax.tick_params(length=0, labelsize=7)
     key.outline.set_visible(False)
+    key.solids.set_rasterized(False)  # vector, like every figure: a raster image's bytes differ on Linux
+    key.solids.set_edgecolor("face")  # no hairline seams between the vector slices
     return fig
 
 
