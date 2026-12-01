@@ -1,0 +1,39 @@
+# Recompute every result on a fresh Ubuntu, macOS and Windows machine: the pinned inputs, the tests, then reproduce.
+name: reproduce
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  reproduce:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the locked environment
+        run: uv sync --frozen
+      - name: Download the pinned inputs
+        run: uv run python -m audit_dpo.huggingface
+      - name: Tests
+        run: uv run python -m pytest -q -p no:cacheprovider
+      - name: Reproduce
+        run: uv run python -m audit_dpo.reproduce
+      - name: Save the recomputed eval files
+        if: always()
+        run: >
+          uv run python -c "from pathlib import Path; from audit_dpo import reproduce;
+          out = Path('recomputed'); out.mkdir(exist_ok=True);
+          [(out / p.name).write_bytes(x.encode('utf-8') if isinstance(x, str) else x) for p, x in reproduce.eval_outputs().items()]"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recomputed-${{ matrix.os }}
+          path: recomputed/
