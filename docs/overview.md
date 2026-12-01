@@ -440,4 +440,6 @@ or in `results/`):
 - Larger models, beyond Qwen3 0.6B and 1.7B.
 - Placebo flips: random or length-matched flips of as many labels as Audit DPO flips, to test whether its gain
   comes from which labels it flips.
+- Flip the reversed pairs, drop the contested ones and keep the confirmed hard pairs: Selective DPO drops both the
+  contested and the confirmed hard pairs, so this separates which of them its extra gain over Audit DPO comes from.
 - Pareto curves of each metric against average reply length, as the PAP planned.

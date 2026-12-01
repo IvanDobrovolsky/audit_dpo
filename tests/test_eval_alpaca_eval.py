@@ -205,11 +205,18 @@ def test_the_pinned_judge_prompt_becomes_a_system_and_a_user_message():
     assert [m["role"] for m in sent] == ["system", "user"] and sent[1]["content"].endswith("## Best Model Identifier")
 
 
-def test_the_folds_are_group_k_fold_s_with_heapsort_ties(monkeypatch):
+def test_the_tie_order_is_numpy_s_introsort():
+    # aquicksort_ on 20 equal keys: one partition about index 9, then insertion sorts that move nothing.
+    assert alpaca_eval.tie_order(20).tolist() == [0, *range(17, 0, -1), 18, 19]
+    assert alpaca_eval.tie_order(16).tolist() == list(range(16))
+    if platform.machine() in ("arm64", "aarch64"):  # where numpy's own argsort runs this introsort
+        assert all((alpaca_eval.tie_order(n) == np.argsort(np.full(n, 2))).all() for n in range(1, 2000))
+
+
+def test_the_folds_are_group_k_fold_s_with_introsort_ties(monkeypatch):
     from sklearn.model_selection import GroupKFold, _split
 
-    argsort = np.argsort
-    monkeypatch.setattr(_split.np, "argsort", lambda a, *args, **kw: argsort(a, *args, **{"kind": "heapsort", **kw}))
+    monkeypatch.setattr(_split.np, "argsort", lambda a, *args, **kw: alpaca_eval.tie_order(len(a)))  # all ties
     groups = np.tile(np.arange(803), 2)
     theirs = list(GroupKFold(n_splits=5).split(np.zeros(len(groups)), groups=groups))
     ours = alpaca_eval.group_folds(803)

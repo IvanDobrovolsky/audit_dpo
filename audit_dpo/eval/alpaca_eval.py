@@ -124,14 +124,34 @@ def doubled(train: pd.DataFrame, weight: np.ndarray) -> tuple[pd.DataFrame, np.n
     return x, np.repeat([1.0, 0.0], len(p)), np.concatenate([p, 1 - p]), np.concatenate([weight, weight])
 
 
+def tie_order(n: int) -> np.ndarray:
+    """Return numpy's introsort argsort of n equal keys (npysort/quicksort.cpp, aquicksort_), the same on every system.
+
+    Equal keys never compare less, so only the partition's swaps move them, and its insertion sort and heapsort
+    fallback never do. numpy's argsort runs this introsort on arm64 but a SIMD sort on x86-64, which breaks ties
+    in another order, whatever kind it is asked for.
+    """
+    order, segments = np.arange(n), [(0, n - 1)]
+    while segments:
+        pl, pr = segments.pop()
+        if pr - pl <= 15:
+            continue
+        pm = pl + (pr - pl) // 2
+        order[[pm, pr - 1]] = order[[pr - 1, pm]]
+        order[pl + 1 : pr - 1] = order[pl + 1 : pr - 1][::-1].copy()  # the pairs swapped until the two ends meet
+        pi = pl + 1 + (pr - pl - 2) // 2
+        order[[pi, pr - 1]] = order[[pr - 1, pi]]
+        segments += [(pl, pi - 1), (pi + 1, pr)]
+    return order
+
+
 def group_folds(n: int, k: int = 5) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Return GroupKFold(k)'s splits of n groups of two rows (row i and row n + i), dealt in heapsort's tie order.
+    """Return GroupKFold(k)'s splits of n groups of two rows (row i and row n + i), dealt in introsort's tie order.
 
     GroupKFold deals the groups, largest first, to the lightest fold. Every group here has two rows, so the order of
-    the tie decides the folds; numpy's default argsort breaks it differently by platform, heapsort the same everywhere
-    (and as AlpacaEval's leaderboard does).
+    the tie decides the folds; introsort's order reproduces AlpacaEval's leaderboard, another one does not.
     """
-    order = np.argsort(np.full(n, 2), kind="heapsort")[::-1]
+    order = tie_order(n)[::-1]
     fold = np.empty(n, dtype=int)
     fold[order] = np.arange(n) % k
     row_fold = np.tile(fold, 2)
