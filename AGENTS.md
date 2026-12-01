@@ -10,8 +10,9 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - `audit_dpo/`: one package. Its root holds the code and pins more than one step shares and `reproduce.py`; one
   subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit), `length/` (length
   against hardness and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
-  host's code), `eval/` (judging and scoring the benchmark replies) and `analysis/` (comparisons of the results). A
-  step imports only `audit_dpo/`'s root and earlier steps.
+  host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of the results) and
+  `figures/` (the paper's figures, one script each, with their shared `style.py`). A step imports only `audit_dpo/`'s
+  root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
 - `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
@@ -35,7 +36,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Human labels** come only from the authors' blinded 100-pair audit: no crowdworkers, no new dataset.
 - **Record AI-assisted work** in the team's AI-use log (`data/ai-use-log.md`, not tracked); the course requires three
   AI disclosures with the submission.
-- **Names:** the steps are panel, length, train, eval and analysis, answering the PAP's Q1, Q2 and Q3; no experiment
+- **Names:** the steps are panel, length, train, eval, analysis and figures, answering the PAP's Q1, Q2 and Q3; no experiment
   numbers. Never "pilot".
 
 ## Academic integrity
@@ -90,7 +91,8 @@ checks, review).
   tables (`pairs.parquet`, `audit.parquet`). A rerun sends only the jobs not done.
 - Small final outputs are CSV or JSON in `results/`, named `<step>_<what>` and written directly by the script that
   computes them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
-  lineterminator="\n")`); there is no results module. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
+  lineterminator="\n")`); there is no results module. Figures are PDFs, `figure_<what>.pdf`, written by
+  `figures/<what>.py` with no creation date, so they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
   recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
   file in `results/` has no script.
 - Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded

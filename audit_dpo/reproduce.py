@@ -13,6 +13,7 @@ import audit_dpo.panel.config
 import audit_dpo.panel.score
 from audit_dpo.analysis import agreement, comparison, composition
 from audit_dpo.eval import jobs
+from audit_dpo.figures import hardness_map, length_signature, method_map, vote_matrix
 from audit_dpo.length import hardness, subsets
 from audit_dpo.panel import audit
 from audit_dpo.train import bundle
@@ -26,7 +27,8 @@ def panel_outputs() -> dict[Path, str | bytes]:
     """Return the panel's results and its two published tables."""
     results, tables = audit_dpo.panel.score.outputs()
     published = {audit_dpo.panel.config.TABLES[name]: data for name, data in tables.items()}
-    return {audit_dpo.config.RESULTS / name: text for name, text in results.items()} | published
+    computed = {audit_dpo.config.RESULTS / name: text for name, text in results.items()}
+    return computed | published
 
 
 def length_outputs() -> dict[Path, str | bytes]:
@@ -54,6 +56,11 @@ def eval_outputs() -> dict[Path, str | bytes]:
     }
 
 
+def figure_outputs() -> dict[Path, str | bytes]:
+    """Return every figure, drawn from the pinned inputs and the results files."""
+    return {module.OUT: module.figure() for module in (hardness_map, length_signature, vote_matrix, method_map)}
+
+
 def compare(files: dict[Path, str | bytes]) -> dict[Path, bool | None]:
     """Return per file whether it holds its recomputed bytes (None if missing), and False for any other results file."""
     data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
@@ -71,7 +78,9 @@ def main() -> int:
     ]
     if not all(path.exists() for path in pins):
         raise SystemExit("reproduce: the pinned inputs are not all in data/; run make data first (make reproduce does)")
-    checks = audit.checks() | compare(panel_outputs() | length_outputs() | train_outputs() | eval_outputs())
+    checks = audit.checks() | compare(
+        panel_outputs() | length_outputs() | train_outputs() | eval_outputs() | figure_outputs()
+    )
     for path, same in checks.items():
         logger.info("[%s] %s", MARK[same], path.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
     return int(not all(checks.values()))

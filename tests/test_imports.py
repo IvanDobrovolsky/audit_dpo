@@ -6,7 +6,7 @@ from test_code_size import python_files
 
 from audit_dpo import config
 
-STEPS = ["panel", "length", "train", "eval", "analysis"]  # the order the data flows
+STEPS = ["panel", "length", "train", "eval", "analysis", "figures"]  # the order the data flows
 
 
 def steps_imported(source: str) -> set[str]:

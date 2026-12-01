@@ -311,7 +311,8 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **Calls** follow the panel's statuses, and a content-filter refusal (OpenRouter's `content_policy_violation` or
   `refusal` 403) is also `rejected`. Every attempt is logged in `runs/eval/<judge>/<run>.jsonl`, a rerun sends only the
   calls not done, and a call's identity is what the judge sees: model, messages, token limit, sampling and options.
-- **The length-controlled win rate's folds** deal the tied groups in heapsort order, the same on every platform;
+- **The length-controlled win rate's folds** deal the tied groups in numpy's introsort order, ported so it is the same
+  on every platform;
   `results/eval_benchmarks.csv` records the numpy and scikit-learn versions. The
   replies, the judge calls and the per-pair losses are published as `auditdpo/label-swap` and pinned for `make
   reproduce`.
@@ -358,8 +359,8 @@ per judge, seed 42. The paired differences with 90% and 95% intervals are in `re
 | Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |
 | Easy-Len-50 DPO | 20.5 | 16.9 | 6.90 | 6.52 |
 
-**Qwen3-0.6B**, four of the seven runs judged so far (scored from the judge logs in `runs/eval/`; not yet published
-or in `results/`):
+**Qwen3-0.6B**, all seven runs judged (scored from the judge logs in `runs/eval/`; not yet published or in `results/`,
+so its paired differences are not computed yet):
 
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
 |---|---|---|---|---|
@@ -367,9 +368,9 @@ or in `results/`):
 | Full DPO | 7.6 | 6.7 | 5.13 | 4.63 |
 | Selective DPO | 9.0 | 7.2 | 5.54 | 4.90 |
 | Audit DPO | 8.7 | 7.4 | 5.21 | 4.51 |
-| Rand-50 DPO | | | | |
-| Len-50 DPO | | | | |
-| Easy-Len-50 DPO | | | | |
+| Rand-50 DPO | 6.4 | 6.0 | 5.26 | 4.61 |
+| Len-50 DPO | 6.5 | 5.8 | 5.26 | 4.54 |
+| Easy-Len-50 DPO | 9.3 | 7.3 | 5.35 | 4.80 |
 
 ## Deviations from the PAP
 
@@ -378,7 +379,7 @@ or in `results/`):
 | 3 seeds per model, 36 runs [§3.5] | seed 42 only: 12 DPO runs | the course deadline and budget |
 | data, training and evaluation written from scratch in PyTorch [§3.5.1] | Hugging Face TRL | the PAP's risk plan allows an off-the-shelf trainer first [§4] |
 | AlpacaEval 2.0, Arena-Hard-Auto and MT-Bench [§3.6] | AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
-| Pareto curves of each metric against average output tokens [§3.6] | not drawn | figures are future work; `eval_benchmarks.csv` holds the mean reply lengths they need |
+| Pareto curves of each metric against average output tokens [§3.6] | the LC win rate only, one point per method (`results/figure_method_map.pdf`) | one seed and no sweep give one point per method; the raw win rate and MT-Bench against length are not drawn, and `eval_benchmarks.csv` holds the lengths they need |
 | no benchmark judge named [§3.6]; the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | GPT-4o and DeepSeek V3.1 | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines, and both judges get GPT-4's MT-Bench reference answers |
 | reproduce Selective DPO [§1]; its own trainer goes through the kept half from easy to hard | every method, Selective DPO included, sees its pairs in random order | the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
 | Len-50 matches Easy-50's length distribution [§3.4] | Len-50 matches Easy-50's count in each cell of length group, which answer is longer, and chat or task | a finer match of the same distribution |
@@ -428,8 +429,9 @@ or in `results/`):
 - DPO's policy and reference keep fp32 weights with bf16 compute: in bf16 an update of 5e-6 (more than the DPO learning
   rate of 8e-7) cannot change 96.7% of Qwen3-1.7B-Base's weight-matrix entries, and one of 2e-5 cannot change 87.0%
   [verified: |w| · 2⁻⁸ > update, counted over the pinned weights]. The SFT models were trained with bf16 weights.
-- The LC win rate's five folds deal AlpacaEval's tied groups in heapsort order, which is the same on every platform
-  and matches AlpacaEval's leaderboard; numpy's default sort breaks the tie differently on Linux and Windows.
+- The LC win rate's five folds deal AlpacaEval's tied groups in numpy's introsort order, ported
+  (`alpaca_eval.tie_order`) so it is the same on every platform, and match AlpacaEval's leaderboard; numpy's own argsort
+  breaks the tie differently on x86-64 (Linux and Windows), whatever sort kind it is asked for.
 
 ## Future work
 
@@ -442,4 +444,4 @@ or in `results/`):
   comes from which labels it flips.
 - Flip the reversed pairs, drop the contested ones and keep the confirmed hard pairs: Selective DPO drops both the
   contested and the confirmed hard pairs, so this separates which of them its extra gain over Audit DPO comes from.
-- Pareto curves of each metric against average reply length, as the PAP planned.
+- The raw win rate and MT-Bench against average reply length, as the PAP planned for each metric.

@@ -37,6 +37,7 @@ def test_main_logs_each_check_and_passes_only_when_all_match(monkeypatch, tmp_pa
     monkeypatch.setattr(reproduce, "length_outputs", lambda: {config.RESULTS / "length_subsets.json": "{}\n"})
     monkeypatch.setattr(reproduce, "train_outputs", dict)
     monkeypatch.setattr(reproduce, "eval_outputs", dict)
+    monkeypatch.setattr(reproduce, "figure_outputs", dict)
     assert reproduce.main() == 1
     assert logs() == [
         "[same] annotations/rater1.csv",
