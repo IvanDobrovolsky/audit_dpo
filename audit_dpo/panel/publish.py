@@ -27,6 +27,9 @@ configs:
 The judge panel in https://github.com/IvanDobrovolsky/audit_dpo: three LLM judges on every H50 and E20
 pair of UltraFeedback-binarized (train_prefs), in both A/B orders (`o1`: the UF-chosen answer is A).
 
+Licence: MIT, as UltraFeedback. The verdicts are outputs of Claude Haiku 5.5, Gemini 3.1 Flash-Lite and Llama 3.3 70B;
+built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
+
 | File | One row per | Holds |
 |---|---|---|
 | `panel.parquet` | call attempt | every judge answer; a job's last row counts; `item_key` is the `prompt_id`; the account's user id is removed from error texts |

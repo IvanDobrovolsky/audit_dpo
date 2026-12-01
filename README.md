@@ -69,13 +69,13 @@ To reproduce every experiment and result individually, including those that requ
 |  | `make panel-publish` | [`auditdpo/panel`](https://huggingface.co/datasets/auditdpo/panel) | answers and tables exported to Hugging Face |
 | length | `make length-hardness` | [`length_hardness.json`](results/length_hardness.json) | length vs hardness split |
 |  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
-|  | `make length-publish` | [`auditdpo/length-subsets`](https://huggingface.co/datasets/auditdpo/length-subsets) | subset table exported to Hugging Face |
-| train | `make train-publish` | [`auditdpo/dpo-training-sets`](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | the six training sets |
+|  | `make length-publish` | [`auditdpo/length`](https://huggingface.co/datasets/auditdpo/length) | subset table exported to Hugging Face |
+| train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the six training sets |
 |  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
 |  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold hardness and replies on the GPU host |
 | eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
-|  | `make eval-publish` | [`auditdpo/label-swap`](https://huggingface.co/datasets/auditdpo/label-swap) | replies and judge calls |
+|  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
@@ -93,7 +93,7 @@ To reproduce every experiment and result individually, including those that requ
 | [HuggingFaceH4/ultrafeedback_binarized](https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized) | `3949bf5` | MIT |
 | [openbmb/UltraFeedback](https://huggingface.co/datasets/openbmb/UltraFeedback) | `40b4365` | MIT |
 | [nvidia/HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) | `f6d1457` | CC BY 4.0 |
-| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) (a copy of [glorgao/SelectiveDPO](https://github.com/glorgao/SelectiveDPO) at `52653aa`) | `7a1fa93` | Apache-2.0 |
+| [auditdpo/selective-dpo-difficulty-scores](https://huggingface.co/datasets/auditdpo/selective-dpo-difficulty-scores) (a copy of [glorgao/SelectiveDPO](https://github.com/glorgao/SelectiveDPO) at `52653aa`) | `3f2c378` | Apache-2.0 |
 | [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) | `8049631` | MIT |
 | [lmarena-ai/arena-hard-auto-v0.1](https://huggingface.co/datasets/lmarena-ai/arena-hard-auto-v0.1) | `2a69efe` | Apache-2.0 |
 | [tatsu-lab/alpaca_eval](https://huggingface.co/datasets/tatsu-lab/alpaca_eval) | `2edc6fa` | CC BY-NC 4.0 |
@@ -112,35 +112,37 @@ To reproduce every experiment and result individually, including those that requ
 | [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) | `cd543a1` | Apache-2.0 |
 | [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) | `587d5cf` | Apache-2.0 |
 | [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) | `3071ef9` | Apache-2.0 |
-| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space | `a4b674c` | other |
+| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space | `a4b674c` | other, no terms stated; read by tests only, not redistributed |
 
 ### Released datasets
 
 | Name | Revision | Licence |
 |---|---|---|
-| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `48c8ae4` | MIT |
-| [auditdpo/length-subsets](https://huggingface.co/datasets/auditdpo/length-subsets) | `552b529` | MIT |
-| [auditdpo/dpo-training-sets](https://huggingface.co/datasets/auditdpo/dpo-training-sets) | `170c3d0` | MIT |
-| [auditdpo/label-swap](https://huggingface.co/datasets/auditdpo/label-swap) | `62c2fe0` | other (the benchmarks' own licences) |
+| [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
+| [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
+| [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `653e151` | MIT; built with Llama |
+| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ac0e65b` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
+
+Each revision is the commit whose weights answered the benchmarks.
 
 | Name | Revision | Licence |
 |---|---|---|
 | [auditdpo/qwen3-0.6b-sft](https://huggingface.co/auditdpo/qwen3-0.6b-sft) | `1107438` | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-full-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-full-dpo) | not pinned yet | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-selective-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-selective-dpo) | not pinned yet | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-audit-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-audit-dpo) | not pinned yet | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-rand50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-rand50-dpo) | not pinned yet | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-len50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-len50-dpo) | not pinned yet | Apache-2.0 |
-| [auditdpo/qwen3-0.6b-easylen50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-easylen50-dpo) | not pinned yet | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-full-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-full-dpo) | `0e2f26b` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-selective-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-selective-dpo) | `1d82ed9` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-audit-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-audit-dpo) | `bb75f55` | Apache-2.0, built with Llama |
+| [auditdpo/qwen3-0.6b-rand-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-rand-50-dpo) | `925cc63` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-len-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-len-50-dpo) | `7d6af0e` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-easy-len-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-easy-len-50-dpo) | `d8a29c1` | Apache-2.0 |
 | [auditdpo/qwen3-1.7b-sft](https://huggingface.co/auditdpo/qwen3-1.7b-sft) | `416063e` | Apache-2.0 |
-| [auditdpo/qwen3-1.7b-full_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-full_dpo-seed42) | `3c906ed` | not set |
-| [auditdpo/qwen3-1.7b-selective_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-selective_dpo-seed42) | `79f8209` | not set |
-| [auditdpo/qwen3-1.7b-audit_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-audit_dpo-seed42) | `6731f6c` | not set |
-| [auditdpo/qwen3-1.7b-rand50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-rand50_dpo-seed42) | `48d2be9` | not set |
-| [auditdpo/qwen3-1.7b-len50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-len50_dpo-seed42) | `715b037` | not set |
-| [auditdpo/qwen3-1.7b-easylen50_dpo-seed42](https://huggingface.co/auditdpo/qwen3-1.7b-easylen50_dpo-seed42) | `42c3a95` | not set |
+| [auditdpo/qwen3-1.7b-full-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-full-dpo) | `3c906ed` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-selective-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-selective-dpo) | `79f8209` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-audit-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-audit-dpo) | `6731f6c` | Apache-2.0, built with Llama |
+| [auditdpo/qwen3-1.7b-rand-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-rand-50-dpo) | `48d2be9` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-len-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-len-50-dpo) | `715b037` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-easy-len-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-easy-len-50-dpo) | `42c3a95` | Apache-2.0 |
 
 ## Runtime and compute
 

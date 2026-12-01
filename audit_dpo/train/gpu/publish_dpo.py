@@ -21,12 +21,18 @@ RUN_PATTERNS = [
 ]
 GEN_PATTERNS = ["generations.jsonl", "gen_summary.json", "generations_done.json"]
 HARDNESS_PATTERNS = ["pair_losses_heldout.parquet", "manifest.json", "done.json"]
+BUILT_WITH_LLAMA = """
+Built with Llama: the pairs this model was trained on have their labels swapped where three judges, Llama 3.3 70B
+among them, all preferred the rejected answer
+([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)). No Llama output is
+in its training text, and its weights are Qwen3's, under Apache-2.0.
+"""
 
 
-def repo_id_for_arm(method: str, seed: int, model_slug: str | None = None) -> str:
-    """Return the Hugging Face repo id for one model, DPO arm and seed, e.g. auditdpo/qwen3-0.6b-full_dpo-seed42."""
+def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
+    """Return the Hugging Face repo id for one model and DPO method, e.g. auditdpo/qwen3-0.6b-full-dpo."""
     slug = config.MODEL_SLUG if model_slug is None else model_slug
-    return f"{config.HF_ORG}/{slug}-{method}-seed{seed}"
+    return f"{config.HF_ORG}/{slug}-{config.MODEL_NAMES[method]}"
 
 
 def hub_base_model(sft_source: str) -> str:
@@ -40,7 +46,7 @@ def arm_model_card(manifest: dict[str, object], val_metrics: dict[str, object], 
     """Return a Hugging Face model card with dataset pins, DPO hyperparameters, and headline validation metrics."""
     base = str(manifest.get("sft_source", config.BASE_MODEL))
     sft_rev = manifest.get("sft_revision") or "local"
-    ds_repo = manifest.get("dataset_repo", "auditdpo/dpo-training-sets")
+    ds_repo = manifest.get("dataset_repo", "auditdpo/train")
     ds_rev = manifest.get("dataset_revision", "")
     method = manifest.get("method", "")
     return f"""---
@@ -78,7 +84,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 tokenizer = AutoTokenizer.from_pretrained("{repo_id}")
 model = AutoModelForCausalLM.from_pretrained("{repo_id}", torch_dtype="auto")
 ```
-"""
+""" + (BUILT_WITH_LLAMA if method == "audit_dpo" else "")
 
 
 def _read_json_if_exists(path: Path) -> dict[str, object]:
@@ -136,7 +142,7 @@ def publish_arm(method: str, seed: int, folder: Path, *, out_dir: Path | None = 
     """Upload one finished DPO arm's weights and run logs (idempotent across post-generation reruns)."""
     if not common.is_done(folder) or not (folder / "model").is_dir():
         sys.exit(f"publish_dpo: no finished DPO run at {folder}")
-    repo_id = repo_id_for_arm(method, seed)
+    repo_id = repo_id_for_arm(method)
     prev = _read_json_if_exists(folder / "published.json")
     weights_done = bool(prev.get("weights_uploaded")) and prev.get("repo") == repo_id  # a renamed repo starts over
     has_gens = (folder / "generations_done.json").exists()

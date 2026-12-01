@@ -298,8 +298,8 @@ def _load_publish_dpo(tmp_path, monkeypatch):
 
 def test_publish_dpo_uploads_checkpoint_once_then_generations_and_updates_index(tmp_path, monkeypatch):
     tcfg, pdpo, calls = _load_publish_dpo(tmp_path, monkeypatch)
-    assert pdpo.repo_id_for_arm("audit_dpo", 42) == "auditdpo/qwen3-0.6b-audit_dpo-seed42"
-    assert pdpo.repo_id_for_arm("full_dpo", 42, "qwen3-1.7b") == "auditdpo/qwen3-1.7b-full_dpo-seed42"
+    assert pdpo.repo_id_for_arm("audit_dpo") == "auditdpo/qwen3-0.6b-audit-dpo"
+    assert pdpo.repo_id_for_arm("full_dpo", "qwen3-1.7b") == "auditdpo/qwen3-1.7b-full-dpo"
     arm_dir = tmp_path / "qwen3-0.6b" / "audit_dpo" / "seed42"
     (arm_dir / "model").mkdir(parents=True)
     with pytest.raises(SystemExit, match="no finished DPO run"):
@@ -315,7 +315,7 @@ def test_publish_dpo_uploads_checkpoint_once_then_generations_and_updates_index(
     token_file.write_text("tok-123\n", encoding="utf-8")
     monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))
     repo, rev = pdpo.publish_arm("audit_dpo", 42, arm_dir, out_dir=tmp_path)
-    assert (repo, rev) == ("auditdpo/qwen3-0.6b-audit_dpo-seed42", "abcd1234" * 5)
+    assert (repo, rev) == ("auditdpo/qwen3-0.6b-audit-dpo", "abcd1234" * 5)
     assert "0.72" in (arm_dir / "model" / "README.md").read_text(encoding="utf-8")
     index = json.loads((tmp_path / "qwen3-0.6b" / "checkpoints.json").read_text(encoding="utf-8"))
     assert index["audit_dpo/seed42"]["revision"] == "abcd1234" * 5
@@ -339,10 +339,10 @@ def test_publish_dpo_uploads_the_weights_again_when_the_repo_name_changed(tmp_pa
     (arm_dir / "model").mkdir(parents=True)
     for name in ("done.json", "generations_done.json"):
         (arm_dir / name).write_text("{}", encoding="utf-8")
-    old = {"repo": "auditdpo/qwen3-0.6b-full-dpo", "revision": "f" * 40, "weights_uploaded": True}
+    old = {"repo": "auditdpo/qwen3-0.6b-full_dpo-seed42", "revision": "f" * 40, "weights_uploaded": True}
     (arm_dir / "published.json").write_text(json.dumps(old | {"generations_uploaded": True}), encoding="utf-8")
     repo, _ = pdpo.publish_arm("full_dpo", 42, arm_dir, out_dir=tmp_path)
-    assert repo == "auditdpo/qwen3-0.6b-full_dpo-seed42"
+    assert repo == "auditdpo/qwen3-0.6b-full-dpo"
     uploads = [c for c in calls if c[0] == "upload_folder"]
     assert [c[1] for c in uploads] == ["model", "seed42"]  # the weights, then the run logs and replies
 
@@ -395,15 +395,15 @@ def test_publish_dpo_creates_every_arm_s_repo_public(tmp_path, monkeypatch):
         (arm_dir / "done.json").write_text("{}", encoding="utf-8")
         pdpo.publish_arm(method, 42, arm_dir, out_dir=tmp_path)
     assert [c for c in calls if c[0] == "create_repo"] == [
-        ("create_repo", "auditdpo/qwen3-0.6b-full_dpo-seed42", "model", False),
-        ("create_repo", "auditdpo/qwen3-0.6b-audit_dpo-seed42", "model", False),
+        ("create_repo", "auditdpo/qwen3-0.6b-full-dpo", "model", False),
+        ("create_repo", "auditdpo/qwen3-0.6b-audit-dpo", "model", False),
     ]
 
 
 def test_publish_dpo_card_names_a_hub_model_as_base_and_keeps_a_local_sft_path_in_its_table(tmp_path, monkeypatch):
     tcfg, pdpo, _ = _load_publish_dpo(tmp_path, monkeypatch)
     local = str(tmp_path / "qwen3-0.6b" / "sft" / "seed42" / "model")
-    card = pdpo.arm_model_card({"sft_source": local, "method": "full_dpo"}, {}, "auditdpo/qwen3-0.6b-full_dpo-seed42")
+    card = pdpo.arm_model_card({"sft_source": local, "method": "full_dpo"}, {}, "auditdpo/qwen3-0.6b-full-dpo")
     assert "base_model: auditdpo/qwen3-0.6b-sft\n" in card and f"| `{local}` @ `local` |" in card
     hub = pdpo.arm_model_card({"sft_source": "auditdpo/qwen3-0.6b-sft", "sft_revision": "abc"}, {}, "repo")
     assert "base_model: auditdpo/qwen3-0.6b-sft\n" in hub and "`auditdpo/qwen3-0.6b-sft` @ `abc`" in hub
@@ -443,8 +443,8 @@ def test_dpo_logs_a_failed_upload_or_wandb_reference_and_goes_on(tmp_path, monke
     assert events == ["finish_wandb"]
     assert "audit_dpo seed42" in caplog.text and "503 from the Hub" in caplog.text
     events.clear()
-    stubs["publish_dpo"].maybe_publish_arm = lambda *args, **kwargs: ("auditdpo/qwen3-0.6b-full_dpo-seed42", "abc")
+    stubs["publish_dpo"].maybe_publish_arm = lambda *args, **kwargs: ("auditdpo/qwen3-0.6b-full-dpo", "abc")
     stubs["pair_dpo"].log_wandb_checkpoint_ref = fail
     dpo_mod._publish_and_finish_wandb("full_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
-    assert events == [("write_json", "manifest.json", "auditdpo/qwen3-0.6b-full_dpo-seed42"), "finish_wandb"]
+    assert events == [("write_json", "manifest.json", "auditdpo/qwen3-0.6b-full-dpo"), "finish_wandb"]
     assert "full_dpo seed42" in caplog.text

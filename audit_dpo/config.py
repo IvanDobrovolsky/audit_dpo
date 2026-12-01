@@ -15,7 +15,7 @@ OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the be
 
 RESULTS = REPO_ROOT / "results"  # every step's small final outputs, named <step>_<what>
 RUNS_DIR = REPO_ROOT / "runs"  # the GPU runs' outputs pulled from the hosts, the bundle and the judge logs
-# The length-subsets column each DPO method keeps; None keeps every pair.
+# The length step's subset column each DPO method keeps; None keeps every pair.
 METHODS = {
     "full_dpo": None,
     "selective_dpo": "in_easy50",
@@ -100,7 +100,7 @@ INPUTS: dict[str, Pin] = {
     **{
         name: Pin(
             repo="auditdpo/selective-dpo-difficulty-scores",
-            revision="7a1fa93b074d5cd0ae6680ac0b34579c76e7c295",
+            revision="3f2c378968cb566c629e265f8cb0422521e38c2a",
             file=f"selective-dpo/curricula/{model}_ultrafeedback_binarized_learning_order.csv",
         )
         for name, model in [
@@ -126,19 +126,19 @@ INPUTS: dict[str, Pin] = {
     },
     # The DPO training sets' manifest (train/publish.py): the rows of each set and the pins they are built from.
     "training_sets": Pin(
-        repo="auditdpo/dpo-training-sets",
-        revision="170c3d02551571b22eea2c667e5f73d2b1eb18e0",
+        repo="auditdpo/train",
+        revision="653e15161eb4504a78a2ebf236c8414b80e9f933",
         file="manifest.json",
     ),
     "length_subsets": Pin(
-        repo="auditdpo/length-subsets",
-        revision="552b529b59fc72c6bae9fc668c860fc1fe0ef713",
+        repo="auditdpo/length",
+        revision="a665c7996e3e5fbd8479b74129662af44a5461e3",
         file="length_subsets.csv",
     ),
     # The judge panel: every answer, the pair table and the audit table, which
     # panel/publish.py publishes together as one revision.
     **{
-        name: Pin(repo="auditdpo/panel", revision="48c8ae4c9f23ff1331289541922fd9d4a9f2cb61", file=file)
+        name: Pin(repo="auditdpo/panel", revision="f29929fde2984f09cbb88a84027ae6e0f236db48", file=file)
         for name, file in [
             ("panel", "panel.parquet"),
             ("panel_pairs", "pairs.parquet"),
@@ -204,5 +204,5 @@ RAW_INPUTS: dict[str, RawPin] = {
 # Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
 # (eval/publish.py), which reproduce reads.
 REVISIONS: dict[str, Revision] = {
-    "label_swap": Revision(repo="auditdpo/label-swap", revision="62c2fe0e809f66b6e8e52a93a0b01f475256cbe1"),
+    "eval": Revision(repo="auditdpo/eval", revision="ac0e65ba8863f59e2444356f633c383834e0f6e1"),
 }

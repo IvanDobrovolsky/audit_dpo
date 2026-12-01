@@ -45,7 +45,7 @@ def train_outputs() -> dict[Path, str | bytes]:
 
 def eval_outputs() -> dict[Path, str | bytes]:
     """Return the benchmark results and the analyses, from the pinned replies, judge calls and per-pair losses."""
-    runs = audit_dpo.config.REVISIONS["label_swap"].folder
+    runs = audit_dpo.config.REVISIONS["eval"].folder
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
     tables, results = audit_dpo.eval.score.score_all(runs, jobs.pulled(runs), gamed)
     return {

@@ -204,7 +204,7 @@ def _model_source(arm: str, seed: int) -> tuple[str, str | None]:
     if arm == "sft" and config.SFT_MODEL_REPO:
         return config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION or None
     if arm in config.DPO_MODEL_REVISIONS:
-        return publish_dpo.repo_id_for_arm(arm, seed), config.DPO_MODEL_REVISIONS[arm]
+        return publish_dpo.repo_id_for_arm(arm), config.DPO_MODEL_REVISIONS[arm]
     raise SystemExit(f"generate: no trained model for {arm} seed{seed} at {local}, and none pinned in config.py")
 
 

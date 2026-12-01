@@ -81,7 +81,7 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
         runs(path, GENERATIONS)
     publish.main()
     ((repo, files),) = sent
-    assert repo == publish.REPO == "label-swap"
+    assert repo == publish.REPO == "eval"
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())
     assert "| qwen3-0.6b/sft/seed42 | 2 | 0 |" in files["README.md"]
@@ -92,7 +92,7 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
 
 def test_the_card_names_both_judges_and_every_kind_of_file(runs):
     card = publish.card([])
-    assert card.startswith("---\nlicense: other\nconfigs:\n- config_name: replies\n")
+    assert card.startswith("---\nlicense: cc-by-nc-4.0\nconfigs:\n- config_name: replies\n")
     assert 'data_files: "eval/*/*.jsonl"' in card and "CC BY-NC 4.0" in card
     for name, pin in config.JUDGES.items():
         assert f"`{name}` ({pin['model']})" in card and f"{name} attempts" in card

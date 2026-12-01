@@ -10,15 +10,15 @@ from audit_dpo.train import bundle
 
 logger = logging.getLogger(__name__)
 
-REPO = "dpo-training-sets"
+REPO = "train"
 
 SOURCES = {
     "full_dpo": "every ranked pair of UltraFeedback-binarized train_prefs",
-    "selective_dpo": "`in_easy50` of auditdpo/length-subsets",
+    "selective_dpo": "`in_easy50` of auditdpo/length",
     "audit_dpo": "every pair, with chosen and rejected swapped on the `flip` pairs of auditdpo/panel",
-    "rand50_dpo": "`in_rand50` of auditdpo/length-subsets",
-    "len50_dpo": "`in_len50` of auditdpo/length-subsets",
-    "easylen50_dpo": "`in_easylen50` of auditdpo/length-subsets",
+    "rand50_dpo": "`in_rand50` of auditdpo/length",
+    "len50_dpo": "`in_len50` of auditdpo/length",
+    "easylen50_dpo": "`in_easylen50` of auditdpo/length",
 }
 
 
@@ -40,6 +40,9 @@ The six DPO training sets in https://github.com/IvanDobrovolsky/audit_dpo, one c
 the same validation split ({rows["validation"]:,} pairs of UltraFeedback-binarized test_prefs). The pairs are in TRL's
 conversational preference format: `prompt` is the user turn, `chosen` and `rejected` the assistant turns, and
 `prompt_id` is UltraFeedback's. `manifest.json` gives the rows of each file and the pinned inputs they come from.
+
+Licence: MIT, as UltraFeedback. The `audit_dpo` set swaps the pairs where all three judges of auditdpo/panel, Llama
+3.3 70B among them, prefer the rejected answer; built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
 
 | Config | Train pairs | Built from |
 |---|---|---|

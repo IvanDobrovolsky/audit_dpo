@@ -45,6 +45,14 @@ MODELS = {
         dataset_num_proc=8,
         sft_model_repo="auditdpo/qwen3-0.6b-sft",
         sft_model_revision="110743850a1f64398f941e530b1511172a367d6d",  # the SFT run, stopping at <|im_end|> too
+        dpo_model_revisions={  # auditdpo/qwen3-0.6b-<name>, the commit that answered the benchmarks (gen_summary.json)
+            "full_dpo": "0e2f26bbe969ca12576e87e6b2edba3915be16f4",
+            "selective_dpo": "1d82ed961e237ecb36f56bc893d60ccf4a34ae5e",
+            "audit_dpo": "bb75f55887521f4d44b3faf4ab2f495958911f11",
+            "rand50_dpo": "925cc6375fcef1e9a6b41904944b01edbb2d8842",
+            "len50_dpo": "7d6af0e7afe490c50945ed5a9009590f505793f3",
+            "easylen50_dpo": "d8a29c116ea90638fc495d2355971acfc628d3dc",
+        },
     ),
     # One 80 GB H100 or A100 on Vast.ai; DPO from the published SFT checkpoint pinned below.
     "qwen3-1.7b": ModelConfig(
@@ -63,7 +71,7 @@ MODELS = {
         dataset_num_proc=8,
         sft_model_repo="auditdpo/qwen3-1.7b-sft",
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
-        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<arm>-seed42, the commit each upload logged
+        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<name>, the commit each upload logged
             "full_dpo": "3c906ed4f159cd95c2411adcfa6b5b97f4fe3bc0",
             "selective_dpo": "79f8209fc6873c0fbe84de42cb63a6d25a457a57",
             "audit_dpo": "6731f6cb103c0160d7a7c7992959151ce62be696",
@@ -92,7 +100,15 @@ STAGES = MODEL.stages
 SFT_MODEL_REPO = MODEL.sft_model_repo
 SFT_MODEL_REVISION = MODEL.sft_model_revision
 DPO_MODEL_REVISIONS = MODEL.dpo_model_revisions
-HF_ORG = "auditdpo"  # publish_sft.py uploads <HF_ORG>/<slug>-sft, publish_dpo.py <HF_ORG>/<slug>-<method>-seed<seed>
+HF_ORG = "auditdpo"  # publish_sft.py uploads <HF_ORG>/<slug>-sft, publish_dpo.py <HF_ORG>/<slug>-<MODEL_NAMES[method]>
+MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no seed in the name
+    "full_dpo": "full-dpo",
+    "selective_dpo": "selective-dpo",
+    "audit_dpo": "audit-dpo",
+    "rand50_dpo": "rand-50-dpo",
+    "len50_dpo": "len-50-dpo",
+    "easylen50_dpo": "easy-len-50-dpo",
+}
 HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload with it, generate.py reads it
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).

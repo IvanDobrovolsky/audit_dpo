@@ -47,6 +47,7 @@ def test_generate_strips_each_reply_and_gives_turn_two_the_stripped_turn_one(tmp
 
 def test_generate_stops_on_a_dpo_arm_without_weights_but_not_on_sft_or_a_finished_arm(tmp_path, monkeypatch):
     tcfg, gen = _load_generate(tmp_path, monkeypatch)
+    monkeypatch.setattr(tcfg, "DPO_MODEL_REVISIONS", {})  # no published model pinned either
     with pytest.raises(SystemExit, match="no trained model for audit_dpo seed42"):
         gen.run_for_arm("audit_dpo", 42, [])
     assert gen._model_source("sft", 42) == (tcfg.SFT_MODEL_REPO, tcfg.SFT_MODEL_REVISION)
@@ -59,7 +60,7 @@ def test_generate_downloads_a_pinned_published_arm_with_the_token(tmp_path, monk
     tcfg, gen = _load_generate(tmp_path, monkeypatch)
     sha = "a" * 40
     monkeypatch.setattr(tcfg, "DPO_MODEL_REVISIONS", {"full_dpo": sha})
-    assert gen._model_source("full_dpo", 42) == ("auditdpo/qwen3-0.6b-full_dpo-seed42", sha)
+    assert gen._model_source("full_dpo", 42) == ("auditdpo/qwen3-0.6b-full-dpo", sha)
     with pytest.raises(SystemExit, match="none pinned"):
         gen._model_source("audit_dpo", 42)
     token = tmp_path / "hf"
@@ -72,8 +73,8 @@ def test_generate_downloads_a_pinned_published_arm_with_the_token(tmp_path, monk
         return "/cache/full_dpo"
 
     monkeypatch.setattr(gen, "snapshot_download", download)
-    assert gen._weights("auditdpo/qwen3-0.6b-full_dpo-seed42", sha) == "/cache/full_dpo"
-    assert calls == [("auditdpo/qwen3-0.6b-full_dpo-seed42", sha, "secret")]
+    assert gen._weights("auditdpo/qwen3-0.6b-full-dpo", sha) == "/cache/full_dpo"
+    assert calls == [("auditdpo/qwen3-0.6b-full-dpo", sha, "secret")]
     assert gen._weights("/root/out/model", None) == "/root/out/model"  # a local run is used as it is
 
 

@@ -248,7 +248,7 @@ builds four training sets of 30,340 pairs each:
 | Easy-Len-50 | the easiest half of each of 10 equal-count total-length groups (the PAP's deciles), by Selective DPO's scores |
 
 Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. The table of sets, one row per
-pair with a 0/1 column per set, is published as `auditdpo/length-subsets` and pinned in `audit_dpo/config.py`.
+pair with a 0/1 column per set, is published as `auditdpo/length` and pinned in `audit_dpo/config.py`.
 
 ## 6. Training [PAP §3.5]
 
@@ -314,7 +314,7 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **The length-controlled win rate's folds** deal the tied groups in numpy's introsort order, ported so it is the same
   on every platform;
   `results/eval_benchmarks.csv` records the numpy and scikit-learn versions. The
-  replies, the judge calls and the per-pair losses are published as `auditdpo/label-swap` and pinned for `make
+  replies, the judge calls and the per-pair losses are published as `auditdpo/eval` and pinned for `make
   reproduce`.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
   MT-Bench's turn-1, turn-2 and average scores. **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across
@@ -345,9 +345,10 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 ## Results
 
 AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, and MT-Bench's average score (1–10),
-per judge, seed 42. The paired differences with 90% and 95% intervals are in `results/analysis_comparison.csv`.
+per judge, seed 42, from `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences
+with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 
-**Qwen3-1.7B** (`results/eval_benchmarks.csv`, reproduced by `make reproduce`):
+**Qwen3-1.7B:**
 
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
 |---|---|---|---|---|
@@ -359,8 +360,7 @@ per judge, seed 42. The paired differences with 90% and 95% intervals are in `re
 | Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |
 | Easy-Len-50 DPO | 20.5 | 16.9 | 6.90 | 6.52 |
 
-**Qwen3-0.6B**, all seven runs judged (scored from the judge logs in `runs/eval/`; not yet published or in `results/`,
-so its paired differences are not computed yet):
+**Qwen3-0.6B:**
 
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
 |---|---|---|---|---|

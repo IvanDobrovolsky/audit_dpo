@@ -218,7 +218,7 @@ SUMMARY = '{\n "arms": {}\n}\n'
 def published(monkeypatch, tmp_path):
     """Pin a published table under tmp_path, put the summary there, and replace the build with a fake."""
     monkeypatch.setattr(audit_dpo.config, "REPO_ROOT", tmp_path)
-    pin = audit_dpo.config.Pin(repo="auditdpo/length-subsets", revision=REV, file="t.csv")
+    pin = audit_dpo.config.Pin(repo="auditdpo/length", revision=REV, file="t.csv")
     monkeypatch.setattr(audit_dpo.config, "INPUTS", {"length_subsets": pin})
     monkeypatch.setattr(subsets, "SUMMARY", tmp_path / "length_subsets.json")
     monkeypatch.setattr(subsets, "build", lambda: (TABLE, SUMMARY))

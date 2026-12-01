@@ -12,7 +12,7 @@ def test_main_uploads_the_table_with_its_card(monkeypatch):
     sent = []
     monkeypatch.setattr(huggingface, "upload", lambda repo, files: sent.append((repo, files)) or COMMIT)
     publish.main()
-    assert sent == [("length-subsets", {"README.md": publish.CARD, "length_subsets.csv": TABLE})]
+    assert sent == [("length", {"README.md": publish.CARD, "length_subsets.csv": TABLE})]
     assert config.INPUTS["length_subsets"].repo == f"{config.HF_ORG}/{publish.REPO}"
 
 

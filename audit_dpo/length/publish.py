@@ -8,7 +8,7 @@ from audit_dpo.length import subsets
 
 logger = logging.getLogger(__name__)
 
-REPO = "length-subsets"
+REPO = "length"
 CARD = """---
 license: mit
 ---

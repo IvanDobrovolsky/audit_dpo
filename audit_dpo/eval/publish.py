@@ -13,10 +13,10 @@ from audit_dpo.eval import config, jobs
 
 logger = logging.getLogger(__name__)
 
-REPO = "label-swap"
+REPO = "eval"
 
 CARD = """---
-license: other
+license: cc-by-nc-4.0
 configs:
 - config_name: replies
   data_files: "*/*/seed*/generations.jsonl"
@@ -31,8 +31,8 @@ arm (the SFT model or a DPO method) and a seed. The files keep their paths under
 reproduce` recomputes `results/eval_benchmarks.csv` and the `analysis_*` files from this revision. The
 length-controlled win rate depends on numpy and scikit-learn, which `eval_benchmarks.csv` records.
 
-The replies repeat each benchmark's prompts under its own licence: AlpacaEval 2.0 (`tatsu-lab/alpaca_eval`,
-CC BY-NC 4.0) and MT-Bench (`lm-sys/FastChat`, Apache-2.0), at the revisions the repository pins.
+Licence: CC BY-NC 4.0, as the AlpacaEval 2.0 prompts it repeats (`tatsu-lab/alpaca_eval`, CC BY-NC 4.0); the
+MT-Bench prompts are Apache-2.0 (`lm-sys/FastChat`), both at the revisions the repository pins.
 
 | File | One line or row per | Holds |
 |---|---|---|

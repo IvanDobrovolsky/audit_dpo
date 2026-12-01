@@ -146,6 +146,257 @@
   }
  },
  "our_runs": {
+  "qwen3-0.6b heldout_2fold": {
+   "n_pairs": 60679,
+   "qwen-2.5-7b": {
+    "vs_learning_order": {
+     "spearman": 0.7536,
+     "overlap": 0.7835,
+     "jaccard": 0.6441,
+     "kappa": 0.5671
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.752,
+      0.7539
+     ],
+     "overlap": [
+      0.7822,
+      0.7839
+     ],
+     "jaccard": [
+      0.6423,
+      0.6446
+     ],
+     "kappa": [
+      0.5645,
+      0.5678
+     ]
+    },
+    "vs_learning_order_95ci": {
+     "spearman": [
+      0.7497,
+      0.7575
+     ],
+     "overlap": [
+      0.7802,
+      0.7867
+     ],
+     "jaccard": [
+      0.6396,
+      0.6485
+     ],
+     "kappa": [
+      0.5604,
+      0.5735
+     ]
+    }
+   },
+   "gemma": {
+    "vs_learning_order": {
+     "spearman": 0.8315,
+     "overlap": 0.8243,
+     "jaccard": 0.7011,
+     "kappa": 0.6486
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7516,
+      0.8275
+     ],
+     "overlap": [
+      0.7861,
+      0.8202
+     ],
+     "jaccard": [
+      0.6476,
+      0.6952
+     ],
+     "kappa": [
+      0.5723,
+      0.6403
+     ]
+    }
+   },
+   "llama": {
+    "vs_learning_order": {
+     "spearman": 0.8178,
+     "overlap": 0.816,
+     "jaccard": 0.6892,
+     "kappa": 0.632
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.8168,
+      0.8171
+     ],
+     "overlap": [
+      0.8147,
+      0.8152
+     ],
+     "jaccard": [
+      0.6874,
+      0.688
+     ],
+     "kappa": [
+      0.6295,
+      0.6304
+     ]
+    }
+   },
+   "mistral": {
+    "vs_learning_order": {
+     "spearman": 0.7849,
+     "overlap": 0.8041,
+     "jaccard": 0.6724,
+     "kappa": 0.6082
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7818,
+      0.7869
+     ],
+     "overlap": [
+      0.8015,
+      0.8043
+     ],
+     "jaccard": [
+      0.6688,
+      0.6726
+     ],
+     "kappa": [
+      0.6031,
+      0.6086
+     ]
+    }
+   }
+  },
+  "qwen3-0.6b online_full_dpo": {
+   "n_pairs": 60679,
+   "qwen-2.5-7b": {
+    "vs_learning_order": {
+     "spearman": 0.6326,
+     "overlap": 0.7239,
+     "jaccard": 0.5673,
+     "kappa": 0.4478
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6312,
+      0.6331
+     ],
+     "overlap": [
+      0.7228,
+      0.7233
+     ],
+     "jaccard": [
+      0.566,
+      0.5665
+     ],
+     "kappa": [
+      0.4457,
+      0.4466
+     ]
+    },
+    "vs_learning_order_95ci": {
+     "spearman": [
+      0.6276,
+      0.638
+     ],
+     "overlap": [
+      0.7202,
+      0.7274
+     ],
+     "jaccard": [
+      0.5627,
+      0.5716
+     ],
+     "kappa": [
+      0.4403,
+      0.4548
+     ]
+    },
+    "spearman_within_step_bins": 0.6647
+   },
+   "gemma": {
+    "vs_learning_order": {
+     "spearman": 0.7211,
+     "overlap": 0.7584,
+     "jaccard": 0.6109,
+     "kappa": 0.5169
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6509,
+      0.7169
+     ],
+     "overlap": [
+      0.7289,
+      0.7569
+     ],
+     "jaccard": [
+      0.5734,
+      0.6089
+     ],
+     "kappa": [
+      0.4578,
+      0.5138
+     ]
+    }
+   },
+   "llama": {
+    "vs_learning_order": {
+     "spearman": 0.7018,
+     "overlap": 0.7506,
+     "jaccard": 0.6007,
+     "kappa": 0.5012
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.7003,
+      0.7018
+     ],
+     "overlap": [
+      0.7496,
+      0.75
+     ],
+     "jaccard": [
+      0.5995,
+      0.5999
+     ],
+     "kappa": [
+      0.4993,
+      0.4999
+     ]
+    }
+   },
+   "mistral": {
+    "vs_learning_order": {
+     "spearman": 0.6627,
+     "overlap": 0.7375,
+     "jaccard": 0.5842,
+     "kappa": 0.4751
+    },
+    "vs_single_seeds_range": {
+     "spearman": [
+      0.6599,
+      0.6645
+     ],
+     "overlap": [
+      0.7359,
+      0.7378
+     ],
+     "jaccard": [
+      0.5821,
+      0.5846
+     ],
+     "kappa": [
+      0.4718,
+      0.4757
+     ]
+    }
+   }
+  },
   "qwen3-1.7b heldout_2fold": {
    "n_pairs": 60679,
    "qwen-2.5-7b": {

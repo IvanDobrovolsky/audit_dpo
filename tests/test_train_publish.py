@@ -39,7 +39,7 @@ def test_main_uploads_the_card_and_every_file_in_one_commit(monkeypatch, logs):
     monkeypatch.setattr(huggingface, "upload", lambda repo, f: sent.append((repo, f)) or "c0ffee")
     publish.main()
     ((repo, uploaded),) = sent
-    assert repo == publish.REPO == "dpo-training-sets" and list(uploaded) == [
+    assert repo == publish.REPO == "train" and list(uploaded) == [
         "README.md",
         "dpo.parquet",
         "manifest.json",

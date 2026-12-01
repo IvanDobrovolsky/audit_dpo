@@ -62,7 +62,7 @@ def test_the_check_stops_on_a_missing_subset_row_or_a_wrong_size(monkeypatch):
     bundle.check(pairs, sets)
     with pytest.raises(SystemExit, match="training set sizes"):
         bundle.check(pairs, sets | {"rand50_dpo": sets["full_dpo"]})
-    with pytest.raises(SystemExit, match="no length-subsets row"):
+    with pytest.raises(SystemExit, match="no row in the length step's subsets"):
         bundle.check(pairs.assign(in_len50=[1, None, 0, 1]), sets)
 
 

@@ -20,7 +20,7 @@ INPUTS = ["uf_binarized", "uf_test", "selector", "length_subsets", "panel_pairs"
 
 
 def ranked_pairs() -> pd.DataFrame:
-    """Return the 60,679 ranked pairs with the length-subsets columns and the panel's flip (0 outside H50 and E20)."""
+    """Return the 60,679 ranked pairs with the length step's subset columns and the panel's flip (0 outside H50 and E20)."""
     pairs = ultrafeedback.load_ranked_pairs()[["prompt_id", "instruction", "chosen_text", "rejected_text"]]
     path = audit_dpo.config.INPUTS["length_subsets"].path
     subsets = pd.read_csv(path, usecols=["prompt_id", *SUBSET_COLUMNS], dtype={"prompt_id": str})
@@ -66,7 +66,7 @@ def validation_set() -> pd.DataFrame:
 def check(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> None:
     """Stop with one line unless every subset column is filled, the full sets have every pair and each half 30,340."""
     if pairs[SUBSET_COLUMNS].isna().any(axis=None):
-        sys.exit("bundle: a ranked pair has no length-subsets row; are the pins from the same pairs?")
+        sys.exit("bundle: a ranked pair has no row in the length step's subsets; are the pins from the same pairs?")
     n = audit_dpo.config.N_PAIRS
     sizes = {m: len(s) for m, s in sets.items() if m in audit_dpo.config.METHODS}
     expected = {
