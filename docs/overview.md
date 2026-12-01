@@ -58,7 +58,7 @@ Alignment in Practice, L9 Personalization, L14 Inversion, L16 Social Choice.
 
 ## 1. Judge panel [PAP §3.3]
 
-All of H50 and E20, **42,474 pairs**, go to three judges in both answer orders: 254,844 calls [verified]
+All of H50 and E20, **42,474 pairs**, go to three judges in both answer orders: 254,844 jobs, 255,845 call attempts with retries [verified]
 (`audit_dpo/panel/judge.py`).
 
 | Judge | Model | Endpoint | Price per M tokens (in / out), at the run |
@@ -208,7 +208,9 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
   seed): κ, α and AC1 across the three authors; across the authors and the three judges, a judge counting only where its
   two orders agree; and across the authors and the six judge × order runs. Also Cohen's κ and raw agreement of the
   author majority with each judge, and agreement with the panel in Part F and Part A, next to the "pick the longer"
-  rule.
+  rule. Fleiss' κ uses only the units every rater labels; α and AC1 use every unit with two or more values. With a
+  judge counted only where its orders agree, κ rests on 69 of the 100 audit pairs (19 of Part A's 50) [verified,
+  `panel_reliability.json`].
 - **Within each part** [Review; added after the results]: the same three groups within Part F and within Part A (`panel_reliability.json`, `audit`). Part
   F was drawn as six of six reversed, so its κ is near 0 by prevalence; AC1 and raw agreement are the readable figures
   there.
@@ -338,7 +340,7 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
     single-seed columns; and the online Full DPO training loss, also as ρ inside 10 bins of training step.
   - Reading: against chance (ρ 0, overlap 0.5, Jaccard 1/3, κ 0) and against Selective DPO's agreement with itself, in
     the same file and on the same 60,679 pairs: seed against seed, ρ 0.995–0.997 for Qwen2.5-7B, Llama and Mistral but 0.81 for Gemma; base
-    model against base model, ρ 0.77–0.89 and Jaccard 0.67–0.76.
+    model against base model, ρ 0.77–0.89 and Jaccard 0.67–0.76 on the averaged scores (0.77–0.90 and 0.66–0.76 with single seeds).
 - **Training-set composition** (`analysis/composition.py`): per method, the pairs from Selective DPO's hard and easy
   halves, the labels flipped, and the hard pairs by the panel's class, reported next to the benchmark scores.
 
@@ -354,7 +356,7 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 |---|---|---|---|---|
 | SFT | 6.7 | 7.6 | 5.64 | 5.29 |
 | Full DPO | 16.3 | 13.1 | 6.69 | 6.36 |
-| Selective DPO | 20.4 | 16.5 | 6.92 | 6.57 |
+| Selective DPO | 20.4 | 16.5 | 6.93 | 6.57 |
 | Audit DPO | 18.7 | 15.0 | 6.83 | 6.44 |
 | Rand-50 DPO | 13.6 | 11.5 | 6.34 | 6.06 |
 | Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |

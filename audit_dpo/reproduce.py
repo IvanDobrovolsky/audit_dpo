@@ -13,6 +13,7 @@ import audit_dpo.figures.eval_table
 import audit_dpo.figures.hardness_map
 import audit_dpo.figures.length
 import audit_dpo.figures.overview
+import audit_dpo.figures.rank_agreement
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.score
@@ -68,6 +69,7 @@ def figure_outputs() -> dict[Path, str | bytes]:
         audit_dpo.figures.length,
         audit_dpo.figures.audit,
         audit_dpo.figures.eval_table,
+        audit_dpo.figures.rank_agreement,
     )
     return {path: data for script in scripts for path, data in script.figures().items()}
 

@@ -1,6 +1,7 @@
 """Draw the benchmark tables, one block per model size, scores coloured by their gap to Full DPO: results/figure_eval.pdf."""
 
 import logging
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -57,7 +58,7 @@ def draw_cells(ax: Axes, values: pd.DataFrame, gap: pd.DataFrame, left: float) -
             ink = "white" if luminance(GAPS(share)) < 0.45 else style.INK  # dark ink on light cells
             value = values.loc[arm, (column, judge)]
             best = "bold" if value == values[(column, judge)].max() else "normal"  # each column's highest score
-            text = f"{value:.{decimals}f}"
+            text = f"{Decimal(str(float(value))).quantize(Decimal(10) ** -decimals, rounding=ROUND_HALF_UP)}"  # 6.925 -> 6.93
             ax.text(left + c + 0.5, -r - 0.5, text, ha="center", va="center", color=ink, fontsize=7, fontweight=best)
 
 

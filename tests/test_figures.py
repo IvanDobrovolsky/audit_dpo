@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from audit_dpo.figures import audit, eval_table, hardness_map, length, votes
+from audit_dpo.figures import audit, eval_table, hardness_map, length, rank_agreement, votes
 
 
 def pairs_with(**columns: list[str]) -> pd.DataFrame:
@@ -84,7 +84,7 @@ def test_the_benchmark_figure_is_one_byte_stable_pdf():
     assert first == eval_table.figures()
 
 
-@pytest.mark.parametrize("module", [hardness_map, length, audit])
+@pytest.mark.parametrize("module", [hardness_map, length, audit, rank_agreement])
 def test_the_panel_figures_are_byte_stable_pdfs(module):
     if not all(audit_dpo.config.INPUTS[name].path.exists() for name in ("panel_pairs", "panel_audit")):
         pytest.skip("the panel's tables are not downloaded (make data)")

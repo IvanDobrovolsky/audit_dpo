@@ -1,4 +1,4 @@
-"""Draw how length shapes Selective DPO's ranking and whether it explains the gain: results/figure_length.pdf."""
+"""Draw length along Selective DPO's ranking and the length controls against it: results/figure_length.pdf."""
 
 import json
 import logging
@@ -50,7 +50,7 @@ def draw_ranking(ax: Axes, lengths: dict[str, JsonValue]) -> None:
     ax.set_xticks([0, 25, 50, 75, 100])
     ax.set_ylim(0, None)
     ax.set_xlabel("Hardness percentile, Selective DPO’s ranking")
-    ax.set_ylabel("Both answers' length (thousand characters)")
+    ax.set_ylabel("Both answers’ length (thousand characters)")
     ax.set_title("(a) Length shapes the ranking", loc="left", fontweight="bold")
 
 
@@ -86,8 +86,8 @@ def draw_gain(ax: Axes, differences: pd.DataFrame) -> None:
     ax.text(0, 0.55, "Selective DPO", ha="center", va="bottom", fontsize=6.5, color=style.MUTED)  # over the line's end
     ax.set_yticks(ticks, labels)
     ax.set_ylim(y + 0.6, 0.85)
-    ax.set_xlabel("LC win rate gap to Selective DPO (points)")
-    ax.set_title("(b) Length does not explain the gain", loc="left", fontweight="bold")
+    ax.set_xlabel("LC win rate minus Selective DPO’s (95% CI)")
+    ax.set_title("(b) The length controls", loc="left", fontweight="bold")
     handles = [
         Line2D([], [], marker="o", linestyle="", color=style.INK, markersize=4.5, label="GPT-4o"),
         Line2D(

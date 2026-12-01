@@ -23,7 +23,7 @@ STATISTICS = {  # marker, colour, name; AC1 in colour, as it parts from Îº and Î
     "gwet_ac1": ("D", style.CONFIRMED, "Gwet AC1"),
 }
 AUDITED = 3  # the first rater sets are on the 100 audited pairs, with intervals; the rest on whole slices
-BARS = (0.67, 0.80)  # Krippendorff's bars for tentative conclusions and for relying on the data
+BARS = (0.667, 0.8)  # Krippendorff's bars for tentative conclusions and for relying on the data
 Row = tuple[
     float, str, dict[str, float] | None, str
 ]  # position, label, share with its interval (None: a header), colour
@@ -100,7 +100,7 @@ def draw_reliability(ax: Axes, sets: dict[str, dict[str, JsonValue]]) -> None:
             ax.plot(values[statistic]["value"], y, marker, color=shade, markersize=size, **point)
     for bar in BARS:
         ax.axvline(bar, color=style.MUTED, linewidth=0.8, linestyle=(0, (3, 2)), zorder=1.5)  # above the grid
-        ax.text(bar, 0.65, f"{bar:.2f}", ha="center", va="bottom", fontsize=6, color=style.MUTED)
+        ax.text(bar, 0.65, f"{bar:g}", ha="center", va="bottom", fontsize=6, color=style.MUTED)
     gap = (rows[AUDITED - 1] + rows[AUDITED]) / 2
     ax.axhline(gap, color=style.RULE, linewidth=0.8, zorder=0)
     ax.set_yticks(rows, list(sets))

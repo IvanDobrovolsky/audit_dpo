@@ -83,6 +83,7 @@ To reproduce every experiment and result individually, including those that requ
 |  | `make figures-hardness_map` | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
 |  | `make figures-length` | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
 |  | `make figures-audit` | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
+|  | `make figures-rank_agreement` | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' hardness rank of each pair against Selective DPO's |
 |  | `make figures-eval_table` | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 
 ## Datasets and models

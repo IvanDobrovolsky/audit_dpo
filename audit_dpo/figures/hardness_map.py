@@ -54,7 +54,14 @@ def bracket_slices(ax: Axes, by_slice: dict[str, pd.DataFrame]) -> None:
             (lo, 103.5),
             (hi, 103.5),
             annotation_clip=False,
-            arrowprops={"arrowstyle": "|-|", "linewidth": 0.6, "color": style.INK, "mutation_scale": 2},
+            arrowprops={
+                "arrowstyle": "|-|",
+                "linewidth": 0.6,
+                "color": style.INK,
+                "mutation_scale": 2,
+                "shrinkA": 0,
+                "shrinkB": 0,
+            },
         )
         ax.text((lo + hi) / 2, 105.5, label, ha="center", va="bottom", clip_on=False)
     gap = (by_slice[E20].index.max() + 2 + by_slice[H50].index.min()) / 2
