@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from audit_dpo.figures import hardness_map, length_signature, method_map, vote_matrix, votes
+from audit_dpo.figures import audit, eval_table, hardness_map, length, votes
 
 
 def pairs_with(**columns: list[str]) -> pd.DataFrame:
@@ -26,12 +26,12 @@ def test_a_judge_s_two_orders_become_one_verdict_and_a_split_counts_half():
     verdicts = votes.judge_verdicts(pairs)
     assert verdicts.claude.tolist() == ["C", "R", "S", "X", "R"]
     assert votes.net(verdicts).tolist() == [-3, -1, -2, -2, 2]  # a split or a missing order counts 0
-    assert votes.classes(votes.net(verdicts)).map(lambda name: votes.CLASSES[name][2]).tolist() == [
+    assert votes.classes(votes.net(verdicts)).tolist() == [
         "Confirmed",
-        "lean to label",
-        "lean to label",
-        "lean to label",
-        "lean against",
+        "Lean confirm",
+        "Lean confirm",
+        "Lean confirm",
+        "Lean reverse",
     ]
 
 
@@ -43,31 +43,45 @@ def test_the_hardness_shares_leave_out_pairs_with_a_missing_vote_and_sum_to_one_
     assert shares.loc[98].tolist() == pytest.approx([1, 0, 0, 0, 0]) and len(shares) == 2
 
 
-def test_a_judge_s_agreement_counts_only_pairs_where_its_two_orders_agree():
-    table = pd.DataFrame(
-        {
-            "majority": ["R", "R", "C", "C"],
-            "claude": ["R", "S", "R", "C"],
-            "gemini": ["X", "R", "C", "C"],
-            "llama": ["S", "S", "S", "C"],
-        }
-    )
-    assert vote_matrix.agreement(table) == {"claude": (2, 3), "gemini": (3, 3), "llama": (1, 1)}
-
-
 def is_paper_pdf(data: bytes) -> bool:
     """Return whether the bytes are a PDF with no creation date and no Type 3 font, as conference checks want."""
     return data.startswith(b"%PDF") and b"/CreationDate" not in data and b"/Type3" not in data
 
 
-def test_the_method_map_is_a_byte_stable_pdf():
-    first = method_map.figure()
-    assert first == method_map.figure() and is_paper_pdf(first)
+def test_each_run_s_gap_is_its_score_minus_full_dpo_s_for_the_same_judge():
+    runs = pd.DataFrame(
+        {
+            "arm": ["full_dpo", "audit_dpo"] * 2,
+            "judge": ["gpt-4o"] * 2 + ["deepseek-v3.1"] * 2,
+            "ae_lc_win_rate": [10.0, 12.5, 8.0, 7.0],
+            "mt_average": [6.0, 6.5, 5.0, 5.25],
+        }
+    )
+    values, gap = eval_table.gaps(runs)
+    assert gap.loc["audit_dpo", ("ae_lc_win_rate", "gpt-4o")] == 2.5
+    assert gap.loc["audit_dpo", ("mt_average", "deepseek-v3.1")] == 0.25
+    assert values.index.tolist()[:3] == ["sft", "full_dpo", "selective_dpo"]  # the runs in the paper's order
 
 
-@pytest.mark.parametrize("module", [hardness_map, length_signature, vote_matrix])
+def test_the_audit_panel_reads_each_estimate_with_its_interval():
+    report = {
+        "precision": {"precision": {"p": 0.76, "lo": 0.6, "hi": 0.9}, "length_rule_agrees_with_majority": {"p": 0.5}},
+        "estimates": {"all_h50": {key: {"theta": 0.4, "lo": 0.3, "hi": 0.5} for key in ("l_1", "l_star", "l_0")}},
+    }
+    rows = {label: value for _, label, value, _ in audit.estimates(report)}
+    assert rows["Precision of the flips"] is None and rows["Authors agree"]["p"] == 0.76  # a header, then its rows
+    assert rows["Active PPI (l = 1)"] == {"p": 0.4, "lo": 0.3, "hi": 0.5}  # active PPI's theta, under p
+
+
+def test_the_benchmark_figure_is_one_byte_stable_pdf():
+    first = eval_table.figures()
+    assert list(first) == [eval_table.OUT] and all(is_paper_pdf(data) for data in first.values())
+    assert first == eval_table.figures()
+
+
+@pytest.mark.parametrize("module", [hardness_map, length, audit])
 def test_the_panel_figures_are_byte_stable_pdfs(module):
     if not all(audit_dpo.config.INPUTS[name].path.exists() for name in ("panel_pairs", "panel_audit")):
         pytest.skip("the panel's tables are not downloaded (make data)")
-    first = module.figure()
-    assert first == module.figure() and is_paper_pdf(first)
+    first = module.figures()
+    assert first == module.figures() and all(is_paper_pdf(data) for data in first.values())

@@ -79,10 +79,11 @@ To reproduce every experiment and result individually, including those that requ
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
-| figures | `make figures-hardness_map` | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
-|  | `make figures-length_signature` | [`figure_length_signature.pdf`](results/figure_length_signature.pdf) | H50 pairs by their answers' lengths and verdict |
-|  | `make figures-vote_matrix` | [`figure_vote_matrix.pdf`](results/figure_vote_matrix.pdf) | the authors and the AI judges on the 100 audited pairs |
-|  | `make figures-method_map` | [`figure_method_map.pdf`](results/figure_method_map.pdf) | LC win rate against reply length, per method |
+| figures | `make figures-overview` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
+|  | `make figures-hardness_map` | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
+|  | `make figures-length` | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
+|  | `make figures-audit` | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
+|  | `make figures-eval_table` | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 
 ## Datasets and models
 
@@ -156,7 +157,7 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |
 |  | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 |
 |  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94) |  | $52.62 |
-| Tracking | training curves | W&B |  | ? |
+| Tracking | training curves | W&B |  | free |
 | CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | 3.7 min | free |
 | Storage | 14 models (70.9 GB), 5 datasets (0.6 GB) | Hugging Face |  | free (public repos) |
 

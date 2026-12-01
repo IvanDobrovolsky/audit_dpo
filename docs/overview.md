@@ -379,7 +379,7 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 | 3 seeds per model, 36 runs [§3.5] | seed 42 only: 12 DPO runs | the course deadline and budget |
 | data, training and evaluation written from scratch in PyTorch [§3.5.1] | Hugging Face TRL | the PAP's risk plan allows an off-the-shelf trainer first [§4] |
 | AlpacaEval 2.0, Arena-Hard-Auto and MT-Bench [§3.6] | AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
-| Pareto curves of each metric against average output tokens [§3.6] | the LC win rate only, one point per method (`results/figure_method_map.pdf`) | one seed and no sweep give one point per method; the raw win rate and MT-Bench against length are not drawn, and `eval_benchmarks.csv` holds the lengths they need |
+| Pareto curves of each metric against average output tokens [§3.6] | not drawn; `results/eval_benchmarks.csv` holds each run's mean reply length | one seed and no sweep give one point per method, not a curve |
 | no benchmark judge named [§3.6]; the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | GPT-4o and DeepSeek V3.1 | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines, and both judges get GPT-4's MT-Bench reference answers |
 | reproduce Selective DPO [§1]; its own trainer goes through the kept half from easy to hard | every method, Selective DPO included, sees its pairs in random order | the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
 | Len-50 matches Easy-50's length distribution [§3.4] | Len-50 matches Easy-50's count in each cell of length group, which answer is longer, and chat or task | a finer match of the same distribution |
@@ -444,4 +444,4 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   comes from which labels it flips.
 - Flip the reversed pairs, drop the contested ones and keep the confirmed hard pairs: Selective DPO drops both the
   contested and the confirmed hard pairs, so this separates which of them its extra gain over Audit DPO comes from.
-- The raw win rate and MT-Bench against average reply length, as the PAP planned for each metric.
+- Pareto curves of each metric against average reply length, as the PAP planned.

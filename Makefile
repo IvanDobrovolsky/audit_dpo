@@ -4,7 +4,7 @@ RUFF := .venv/bin/ruff
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-hardness \
 	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
 	analysis-agreement analysis-comparison analysis-composition \
-	figures figures-hardness_map figures-length_signature figures-vote_matrix figures-method_map
+	figures figures-overview figures-hardness_map figures-length figures-audit figures-eval_table
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -76,16 +76,19 @@ analysis-comparison: data
 analysis-composition: data
 	$(PY) -m audit_dpo.analysis.composition
 
-figures: figures-hardness_map figures-length_signature figures-vote_matrix figures-method_map
+figures: figures-overview figures-hardness_map figures-length figures-audit figures-eval_table
+
+figures-overview: data
+	$(PY) -m audit_dpo.figures.overview
 
 figures-hardness_map: data
 	$(PY) -m audit_dpo.figures.hardness_map
 
-figures-length_signature: data
-	$(PY) -m audit_dpo.figures.length_signature
+figures-length: data
+	$(PY) -m audit_dpo.figures.length
 
-figures-vote_matrix: data
-	$(PY) -m audit_dpo.figures.vote_matrix
+figures-audit: data
+	$(PY) -m audit_dpo.figures.audit
 
-figures-method_map: data
-	$(PY) -m audit_dpo.figures.method_map
+figures-eval_table: data
+	$(PY) -m audit_dpo.figures.eval_table

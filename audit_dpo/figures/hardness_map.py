@@ -1,6 +1,7 @@
 """Draw the hardness map, the AI judges' verdicts along Selective DPO's order: results/figure_hardness_map.pdf."""
 
 import logging
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,8 +17,8 @@ logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "figure_hardness_map.pdf"
 E20, H50 = audit_dpo.config.E20, audit_dpo.config.H50
-SLICES = {E20: f"{E20}, the easiest fifth", H50: f"{H50}, the half Selective DPO drops"}
-STACK = list(votes.CLASSES)[::-1]  # bottom to top: Confirmed first, Reversed last
+SLICES = {E20: f"{E20} – Easiest 20%", H50: f"{H50} – Hardest 50%"}
+STACK = list(votes.CLASSES)  # bottom to top: Confirmed first, Reversed last
 
 
 def shares(pairs: pd.DataFrame) -> dict[str, pd.DataFrame]:
@@ -50,8 +51,8 @@ def bracket_slices(ax: Axes, by_slice: dict[str, pd.DataFrame]) -> None:
         lo, hi = by_slice[name].index.min(), by_slice[name].index.max() + 2
         ax.annotate(
             "",
-            (lo + 0.3, 103.5),
-            (hi - 0.3, 103.5),
+            (lo, 103.5),
+            (hi, 103.5),
             annotation_clip=False,
             arrowprops={"arrowstyle": "|-|", "linewidth": 0.6, "color": style.INK, "mutation_scale": 2},
         )
@@ -61,38 +62,41 @@ def bracket_slices(ax: Axes, by_slice: dict[str, pd.DataFrame]) -> None:
 
 
 def draw(by_slice: dict[str, pd.DataFrame]) -> Figure:
-    """Return the share of pairs in each class along Selective DPO's hardness order, the classes named at the right."""
-    fig = style.figure(2.4)
+    """Return the share of pairs in each class along Selective DPO's hardness order, the classes named below."""
+    fig = style.figure(2.5)
     ax = fig.subplots()
     for part in by_slice.values():
         draw_areas(ax, part)
     bracket_slices(ax, by_slice)
     ax.set_xlim(0, 100)
+    ax.set_xticks([0, 10, 20, 50, 60, 70, 80, 90, 100])  # ticks where pairs were judged, so 20 and 50 are marked
     ax.set_ylim(0, 100)
-    ax.set_xlabel("Hardness percentile under Selective DPO’s order (0 = easiest)")
+    ax.set_xlabel("Hardness percentile (Selective DPO loss)")
     ax.set_ylabel("Share of pairs (%)")
-    handles = [Patch(color=color, label=name) for name, (_, color, _) in votes.CLASSES.items()]
+    handles = [Patch(color=color, label=f"{name} ({split})") for name, (_, color, split) in votes.CLASSES.items()]
     fig.legend(
         handles=handles,
-        loc="outside right center",
+        loc="outside lower center",
+        ncol=len(handles),
         handlelength=1,
-        title="Three AI judges",
-        title_fontsize=8,
-        alignment="left",
+        columnspacing=1.2,
+        title="Six verdicts (3 judges × 2 orders), backing–against the UF label",
+        title_fontsize=style.STYLE["legend.fontsize"],
     )
     return fig
 
 
-def figure() -> bytes:
-    """Return the figure as PDF bytes, drawn from the pinned per-pair panel table."""
+def figures() -> dict[Path, bytes]:
+    """Return the figure as PDF bytes by its path, drawn from the pinned per-pair panel table."""
     pairs = pd.read_parquet(audit_dpo.config.INPUTS["panel_pairs"].path)
-    return style.pdf(lambda: draw(shares(pairs)))
+    return {OUT: style.pdf(lambda: draw(shares(pairs)))}
 
 
 def main() -> None:
     """Write the figure to results/."""
-    OUT.write_bytes(figure())
-    logger.info("wrote %s", OUT)
+    for path, data in figures().items():
+        path.write_bytes(data)
+        logger.info("wrote %s", path)
 
 
 if __name__ == "__main__":

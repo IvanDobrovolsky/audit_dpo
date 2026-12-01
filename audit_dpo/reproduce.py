@@ -8,12 +8,16 @@ import pandas as pd
 
 import audit_dpo.config
 import audit_dpo.eval.score
+import audit_dpo.figures.audit
+import audit_dpo.figures.eval_table
+import audit_dpo.figures.hardness_map
+import audit_dpo.figures.length
+import audit_dpo.figures.overview
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.score
 from audit_dpo.analysis import agreement, comparison, composition
 from audit_dpo.eval import jobs
-from audit_dpo.figures import hardness_map, length_signature, method_map, vote_matrix
 from audit_dpo.length import hardness, subsets
 from audit_dpo.panel import audit
 from audit_dpo.train import bundle
@@ -58,7 +62,14 @@ def eval_outputs() -> dict[Path, str | bytes]:
 
 def figure_outputs() -> dict[Path, str | bytes]:
     """Return every figure, drawn from the pinned inputs and the results files."""
-    return {module.OUT: module.figure() for module in (hardness_map, length_signature, vote_matrix, method_map)}
+    scripts = (
+        audit_dpo.figures.overview,
+        audit_dpo.figures.hardness_map,
+        audit_dpo.figures.length,
+        audit_dpo.figures.audit,
+        audit_dpo.figures.eval_table,
+    )
+    return {path: data for script in scripts for path, data in script.figures().items()}
 
 
 def compare(files: dict[Path, str | bytes]) -> dict[Path, bool | None]:

@@ -59,7 +59,7 @@ LABELS = {
     "easylen50_dpo": "Easy-Len-50 DPO",
 }
 JUDGES = {"gpt-4o": "GPT-4o", "deepseek-v3.1": "DeepSeek V3.1"}  # GPT-4o's points are filled, DeepSeek's hollow
-MODELS = {"qwen3-1.7b": ("Qwen3-1.7B", "o"), "qwen3-0.6b": ("Qwen3-0.6B", "s")}  # name and marker
+MODELS = {"qwen3-0.6b": ("Qwen3-0.6B", "s"), "qwen3-1.7b": ("Qwen3-1.7B", "o")}  # name and marker, small to large
 REVERSED, CONTESTED, CONFIRMED = "#D55E00", "#D9D9D9", "#0072B2"  # the panel's verdict classes
 BACKING = {"facecolor": "white", "edgecolor": "none", "pad": 0.4}  # behind a value written over a line
 
