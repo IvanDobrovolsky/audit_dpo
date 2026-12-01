@@ -197,7 +197,7 @@ def test_every_model_seed_and_judge_is_compared_separately_into_the_results(monk
     rows = pd.read_csv(comparison.OUT)
     assert len(rows) == 2 * 2 * 4 * 6 and (rows.difference == 0).all() and rows.complete.all()
     assert rows.groupby(["model", "seed", "judge"]).size().tolist() == [24] * 4
-    assert {"numpy", "scikit_learn", "platform"} <= set(rows.columns)  # what the LC's folds follow
+    assert {"numpy", "scikit_learn"} <= set(rows.columns) and "platform" not in rows  # the LC fit's versions
 
 
 def test_comparing_stops_without_the_per_prompt_tables(monkeypatch, tmp_path):
@@ -236,3 +236,9 @@ def test_an_arm_with_no_arena_hard_replies_yet_is_compared_on_the_rest(monkeypat
     comparison.main()  # no Arena-Hard table
     found = pd.read_csv(comparison.OUT)
     assert len(found) == 4 * 5 and "ah_win_rate" not in set(found.statistic)
+
+
+def test_the_resamples_do_not_depend_on_the_order_of_the_tables():
+    sizes = {"alpaca_eval": 7, "mt_bench": 5}
+    one, other = comparison.draws(sizes), comparison.draws(dict(reversed(sizes.items())))
+    assert all((one[name] == other[name]).all() for name in sizes)

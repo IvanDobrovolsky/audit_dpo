@@ -83,7 +83,8 @@ def fake_judges(monkeypatch, serve=lambda judge, user: None):
         return httpx.Client(transport=httpx.MockTransport(handle))
 
     monkeypatch.setattr(openrouter, "client", client)
-    monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: None)
+    nap = openrouter.time.sleep
+    monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: nap(0.002))  # retries and polling, made short
     return posts
 
 
@@ -220,3 +221,19 @@ def test_a_line_torn_by_a_crash_is_skipped_and_the_next_answer_starts_a_line_of_
     judge.main()
     assert log.read_text(encoding="utf-8").splitlines()[1] == whole[:20]
     assert len(judge.read_answers("claude")) == 1 + N_JOBS
+
+
+def test_ctrl_c_during_a_call_stops_every_judge(panel_env, monkeypatch):
+    panel_env.append(make_pairs())
+    count = {"calls": 0}
+
+    def serve(name, user):
+        count["calls"] += 1
+        if count["calls"] == 3:
+            raise KeyboardInterrupt
+        return None
+
+    posts = fake_judges(monkeypatch, serve)
+    with pytest.raises(KeyboardInterrupt):
+        judge.main()
+    assert len(posts) < 3 + 3 * config.WORKERS < N_JOBS * 3  # only calls already in flight finish

@@ -9,7 +9,6 @@ import sklearn
 from pydantic import JsonValue
 from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
 from sklearn.metrics import make_scorer
-from sklearn.model_selection import GroupKFold
 
 
 def switched(instruction: str) -> bool:
@@ -125,13 +124,27 @@ def doubled(train: pd.DataFrame, weight: np.ndarray) -> tuple[pd.DataFrame, np.n
     return x, np.repeat([1.0, 0.0], len(p)), np.concatenate([p, 1 - p]), np.concatenate([weight, weight])
 
 
+def group_folds(n: int, k: int = 5) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Return GroupKFold(k)'s splits of n groups of two rows (row i and row n + i), dealt in heapsort's tie order.
+
+    GroupKFold deals the groups, largest first, to the lightest fold. Every group here has two rows, so the order of
+    the tie decides the folds; numpy's default argsort breaks it differently by platform, heapsort the same everywhere
+    (and as AlpacaEval's leaderboard does).
+    """
+    order = np.argsort(np.full(n, 2), kind="heapsort")[::-1]
+    fold = np.empty(n, dtype=int)
+    fold[order] = np.arange(n) % k
+    row_fold = np.tile(fold, 2)
+    return [(np.flatnonzero(row_fold != f), np.flatnonzero(row_fold == f)) for f in range(k)]
+
+
 def fitted(train: pd.DataFrame, weight: np.ndarray) -> LogisticRegressionCV:
-    """Fit glm_winrate.fit_LogisticRegressionCV: C chosen by GroupKFold(5), each row in the fold of its copy."""
+    """Fit glm_winrate.fit_LogisticRegressionCV: C chosen over GroupKFold(5)'s folds, each row in the fold of its copy."""
     x, y, true_prob, true_weight = doubled(train, weight)
     scorer = make_scorer(logloss_continuous, response_method="predict_proba", greater_is_better=False)
     with sklearn.config_context(enable_metadata_routing=True):
         model = LogisticRegressionCV(
-            cv=GroupKFold(n_splits=5),  # deals out the tied groups in numpy's argsort order, which may vary by platform
+            cv=group_folds(len(train)),
             scoring=scorer.set_score_request(true_sample_weight=True, true_prob=True),
             **GLM,
         )
@@ -140,7 +153,6 @@ def fitted(train: pd.DataFrame, weight: np.ndarray) -> LogisticRegressionCV:
             x,
             y,
             sample_weight=true_prob * true_weight,
-            groups=np.tile(np.arange(len(train)), 2),
             true_sample_weight=true_weight,
             true_prob=true_prob,
         )

@@ -27,8 +27,10 @@ def download(pin: config.Pin) -> Path:
 
 def download_revision(pin: config.Revision) -> Path:
     """Download a whole pinned dataset revision into ``pin.folder`` unless it is already there; return the folder."""
-    if not pin.folder.exists():
-        snapshot_download(pin.repo, repo_type="dataset", revision=pin.revision, local_dir=pin.folder)
+    if not pin.folder.exists():  # a stopped download stays in .part and resumes there; only a whole one is renamed
+        partial = pin.folder.with_name(pin.folder.name + ".part")
+        snapshot_download(pin.repo, repo_type="dataset", revision=pin.revision, local_dir=partial)
+        partial.replace(pin.folder)
     return pin.folder
 
 
@@ -55,10 +57,11 @@ def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
     """Upload ``{path in repo: text or bytes}`` in one commit to the public dataset HF_ORG/repo; return the commit id."""
     data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
     check_no_account_id(data)
-    token = Path(config.HF_TOKEN_FILE)
-    if not token.is_file():
-        raise SystemExit(f"publish: no Hugging Face write token in {token}; publishing needs one there")
-    hub = HfApi(token=token.read_text(encoding="utf-8").strip())
+    path = Path(config.HF_TOKEN_FILE)
+    token = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    if not token:
+        raise SystemExit(f"publish: no Hugging Face write token in {path}; publishing needs one there")
+    hub = HfApi(token=token)
     repo_id = f"{config.HF_ORG}/{repo}"
     added = [CommitOperationAdd(path, x) for path, x in data.items()]
     try:

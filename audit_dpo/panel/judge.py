@@ -4,6 +4,7 @@ import itertools
 import logging
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
@@ -75,7 +76,7 @@ def send(jobs: list[Job], texts: Texts) -> None:
                 line = dict(zip(JOB, job, strict=True)) | attempt.model_dump(include=ATTEMPT)
                 with lock:
                     openrouter.append(config.NEW_ANSWERS / f"{judge}.jsonl", line)
-        except SystemExit:
+        except BaseException:  # a stop, an error or Ctrl-C ends every judge's calls not yet sent
             stopped.set()
             raise
 
@@ -93,7 +94,15 @@ def send(jobs: list[Job], texts: Texts) -> None:
         openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as http,
         ThreadPoolExecutor(len(config.JUDGES)) as pool,
     ):
-        list(pool.map(run, config.JUDGES))
+        futures = [pool.submit(run, judge) for judge in config.JUDGES]
+        try:
+            while not all(f.done() for f in futures):
+                time.sleep(0.5)  # a sleep, unlike a wait on the pool, lets Ctrl-C through on every system
+        except BaseException:
+            stopped.set()
+            raise
+        for future in futures:
+            future.result()  # raises a judge's stop
 
 
 def log_status(jobs: list[Job]) -> None:

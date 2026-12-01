@@ -2,8 +2,6 @@
 
 import logging
 import math
-import platform
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -167,12 +165,8 @@ def reply_shares(rows: pd.DataFrame, prefix: str) -> dict[str, float]:
 
 
 def environment() -> dict[str, str]:
-    """Return what the LC's folds depend on: GroupKFold breaks ties by numpy's argsort, which can vary by platform."""
-    return {
-        "numpy": np.__version__,
-        "scikit_learn": sklearn.__version__,
-        "platform": f"{sys.platform}-{platform.machine()}",
-    }
+    """Return the numpy and scikit-learn the length-controlled fit ran with."""
+    return {"numpy": np.__version__, "scikit_learn": sklearn.__version__}
 
 
 def run_columns(run: str, judge: str) -> dict[str, str | int]:
@@ -233,7 +227,7 @@ def write(tables: dict[str, pd.DataFrame], results: pd.DataFrame) -> None:
     for name, table in tables.items():
         table.to_parquet(config.EVAL / f"judgments_{name}.parquet", index=False)
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(results_text(results), encoding="utf-8")
+    OUT.write_text(results_text(results), encoding="utf-8", newline="\n")
 
 
 def main() -> None:

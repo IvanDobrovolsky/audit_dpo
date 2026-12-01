@@ -230,7 +230,7 @@ def parsed(line: str) -> dict[str, JsonValue] | None:
 
 def read_lines(path: Path) -> list[dict[str, JsonValue]]:
     """Return a log's lines, oldest first; a line torn by a crash is skipped, so its job is sent again."""
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []  # a torn last line
     return [line for line in map(parsed, lines) if line is not None]
 
 

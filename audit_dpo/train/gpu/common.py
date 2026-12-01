@@ -162,6 +162,7 @@ def runtime_metadata(seed: int, extra: dict[str, object]) -> dict[str, object]:
         "cuda_version": torch.version.cuda,
         "bf16": use_bf16(),
         "deterministic_algorithms": True,
+        "tf32": True,  # TF32 matmuls are allowed, so CUDA runs are not bit-exact
         "packages": versions,
         **extra,
     }

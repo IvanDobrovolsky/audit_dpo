@@ -40,7 +40,7 @@ def table_text() -> str:
 def main() -> None:
     """Write results/analysis_composition.csv."""
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(table_text(), encoding="utf-8")
+    OUT.write_text(table_text(), encoding="utf-8", newline="\n")
     logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
 
 

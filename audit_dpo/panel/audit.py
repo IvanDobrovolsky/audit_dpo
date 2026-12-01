@@ -80,8 +80,11 @@ def read_text_csv(source: str | Path) -> pd.DataFrame:
     return pd.read_csv(io.StringIO(source) if isinstance(source, str) else source, dtype=str, keep_default_na=False)
 
 
-def checks() -> dict[Path, bool]:
+def checks() -> dict[Path, bool | None]:
     """Return, for the draw and each label file, whether it matches the audit recomputed from the pinned answers."""
+    files = [config.LABELS / "audit_draw.csv", *(config.LABELS / f"{a}.csv" for a in config.AUTHORS)]
+    if not all(path.exists() for path in files):
+        return {path: path.exists() or None for path in files}
     draw = read_text_csv(config.LABELS / "audit_draw.csv")
     items = judge.panel_pairs()
     drawn = read_text_csv(draw_audit(score.pair_table(items, score.complete_job_table(items))).to_csv(index=False))

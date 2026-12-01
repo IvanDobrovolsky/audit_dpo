@@ -1,4 +1,4 @@
-"""Train the shared SFT reference checkpoint from Qwen3-0.6B-Base on pinned UltraChat-200k using TRL SFTTrainer.
+"""Train the shared SFT reference checkpoint from the model's Qwen3 base on pinned UltraChat-200k using TRL SFTTrainer.
 
 Uses Hugging Face TRL's ``SFTTrainer`` (Apache-2.0) and Qwen3's ChatML format (Apache-2.0), adding explicit
 ``{% generation %}`` assistant-mask delimiters with thinking disabled so loss is computed only on assistant tokens.
@@ -104,7 +104,7 @@ def run_sft(
     packing: bool = config.SFT_PACKING,
     use_wandb: bool = True,
 ) -> Path:
-    """Run 1-epoch SFT on Qwen3-0.6B-Base and save weights, logs, val_metrics.json, manifest.json and done.json."""
+    """Run 1-epoch SFT on the model's Qwen3 base and save weights, logs, val_metrics.json, manifest.json and done.json."""
     folder = common.run_dir("sft", seed, out_dir)
     if common.is_done(folder):
         logger.info("sft seed%s: already done at %s; skipping", seed, folder)

@@ -38,7 +38,7 @@ def length_outputs() -> dict[Path, str | bytes]:
 
 def train_outputs() -> dict[Path, str | bytes]:
     """Return the published training sets' manifest, rebuilt from the pinned inputs."""
-    return {audit_dpo.config.INPUTS["training_sets"].path: bundle.files()["manifest.json"]}
+    return {audit_dpo.config.INPUTS["training_sets"].path: bundle.manifest(*bundle.built())}
 
 
 def eval_outputs() -> dict[Path, str | bytes]:
@@ -65,6 +65,12 @@ def compare(files: dict[Path, str | bytes]) -> dict[Path, bool | None]:
 
 def main() -> int:
     """Log [same], [differs] or [missing] for the audit files, the results and the published tables; 0 if all match."""
+    pins = [
+        *(p.path for p in audit_dpo.config.INPUTS.values()),
+        *(p.folder for p in audit_dpo.config.REVISIONS.values()),
+    ]
+    if not all(path.exists() for path in pins):
+        raise SystemExit("reproduce: the pinned inputs are not all in data/; run make data first (make reproduce does)")
     checks = audit.checks() | compare(panel_outputs() | length_outputs() | train_outputs() | eval_outputs())
     for path, same in checks.items():
         logger.info("[%s] %s", MARK[same], path.relative_to(audit_dpo.config.REPO_ROOT).as_posix())

@@ -120,7 +120,9 @@ def conversation(item: dict[str, object], turn: int, first_reply: str) -> list[d
 def read_progress(path: Path | None) -> dict[tuple[str, str, int], dict[str, object]]:
     """Return the replies a stopped run saved, by benchmark, prompt id and turn; a line a crash tore is skipped."""
     saved: dict[tuple[str, str, int], dict[str, object]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines() if path is not None and path.exists() else []:
+    for line in (
+        path.read_text(encoding="utf-8", errors="replace").splitlines() if path is not None and path.exists() else []
+    ):
         try:
             reply = json.loads(line)
         except json.JSONDecodeError:
@@ -147,6 +149,9 @@ def generate_for_items(
         replies = generate_batch(model, tokenizer, convs, setting(items[batch[0]]), 1000 * seed + number)
         saved |= dict(zip(keys, replies, strict=True))
         if progress is not None:
+            if progress.exists() and progress.stat().st_size and not progress.read_bytes().endswith(b"\n"):
+                with progress.open("a", encoding="utf-8") as handle:  # end a line a crash tore before appending
+                    handle.write("\n")
             with progress.open("a", encoding="utf-8") as handle:
                 for key, reply in zip(keys, replies, strict=True):
                     line = {"benchmark": key[0], "prompt_id": key[1], "turn": key[2], **reply}
@@ -208,7 +213,7 @@ def _weights(name: str, revision: str | None) -> str:
     if revision is None:
         return name
     token_file = Path(config.HF_TOKEN_FILE)
-    token = token_file.read_text(encoding="utf-8").strip() if token_file.exists() else None
+    token = (token_file.read_text(encoding="utf-8").strip() if token_file.exists() else "") or None
     return snapshot_download(name, revision=revision, token=token)
 
 
@@ -243,6 +248,7 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     elapsed_s = round(time.monotonic() - t0, 1)
     decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
     decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
+    decoding["batch_size"] = config.GEN_BATCH_SIZE  # with the seed, it fixes each batch's sampling and padding
     source_info = {"arm": arm, "seed": seed, "model": name, "revision": revision, "decoding": decoding}
     source_info["benchmarks"] = list(config.GEN_BENCHMARKS)
     common.write_json(folder / "gen_summary.json", {**source_info, "elapsed_s": elapsed_s, **summary})

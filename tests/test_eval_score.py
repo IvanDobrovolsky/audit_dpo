@@ -2,8 +2,6 @@
 
 import json
 import math
-import platform
-import sys
 
 import httpx
 import numpy as np
@@ -124,7 +122,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     assert (row.ae_share_special_tokens, row.mt_share_special_tokens) == (161 / 805, 0.5)
     assert (row.ae_share_empty, row.mt_share_empty) == (0, 1 / 160)
     assert (row.numpy, row.scikit_learn) == (np.__version__, sklearn.__version__)
-    assert row.platform == f"{sys.platform}-{platform.machine()}"
+    assert "platform" not in row  # the folds are the same on every platform
     arena_hard_holds(row)
     alpaca = pd.read_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     assert len(alpaca) == 805 * 2 and alpaca.loc[alpaca.alpaca_index == 1, "status"].eq("unjudged").all()

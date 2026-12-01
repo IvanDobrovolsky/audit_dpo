@@ -203,3 +203,14 @@ def test_the_pinned_judge_prompt_becomes_a_system_and_a_user_message():
     assert [template.count("{" + n + "}") for n in ("instruction", "output_1", "output_2")] == [1, 1, 1]
     sent = alpaca_eval.messages(template, "Name a colour.", "Blue.", "Red.")
     assert [m["role"] for m in sent] == ["system", "user"] and sent[1]["content"].endswith("## Best Model Identifier")
+
+
+def test_the_folds_are_group_k_fold_s_with_heapsort_ties(monkeypatch):
+    from sklearn.model_selection import GroupKFold, _split
+
+    argsort = np.argsort
+    monkeypatch.setattr(_split.np, "argsort", lambda a, *args, **kw: argsort(a, *args, **{"kind": "heapsort", **kw}))
+    groups = np.tile(np.arange(803), 2)
+    theirs = list(GroupKFold(n_splits=5).split(np.zeros(len(groups)), groups=groups))
+    ours = alpaca_eval.group_folds(803)
+    assert all((a == c).all() and (b == d).all() for (a, b), (c, d) in zip(ours, theirs, strict=True))

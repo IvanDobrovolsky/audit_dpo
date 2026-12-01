@@ -86,8 +86,14 @@ def manifest(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> str:
 
 
 def training_files() -> dict[str, bytes]:
-    """Return every file in gpu/ by its path there, without Python caches."""
-    paths = (p for p in config.GPU.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+    """Return every file in gpu/ by its path there, without Python caches or hidden files such as .DS_Store."""
+    paths = (
+        p
+        for p in config.GPU.rglob("*")
+        if p.is_file()
+        and p.suffix != ".pyc"
+        and not any(part.startswith((".", "__pycache__")) for part in p.relative_to(config.GPU).parts)
+    )
     return {p.relative_to(config.GPU).as_posix(): p.read_bytes() for p in paths}
 
 
@@ -102,13 +108,19 @@ def pack(files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def files() -> dict[str, bytes]:
-    """Return the published files by name: each method's training set, the validation set and the manifest."""
+def built() -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+    """Return the ranked pairs and every set built from them, each method's and the validation set, checked."""
     pairs = ranked_pairs()
     sets = {method: training_set(pairs, method) for method in audit_dpo.config.METHODS} | {
         "validation": validation_set()
     }
     check(pairs, sets)
+    return pairs, sets
+
+
+def files() -> dict[str, bytes]:
+    """Return the published files by name: each method's training set, the validation set and the manifest."""
+    pairs, sets = built()
     out = {f"{name}.parquet": huggingface.parquet(s) for name, s in sets.items()}
     return out | {"manifest.json": manifest(pairs, sets).encode("utf-8")}
 

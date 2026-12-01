@@ -41,7 +41,7 @@ def runs(tmp_path, monkeypatch):
 
     def write(path: str, text: str = "{}\n") -> None:
         (audit_dpo.config.RUNS_DIR / path).parent.mkdir(parents=True, exist_ok=True)
-        (audit_dpo.config.RUNS_DIR / path).write_text(text, encoding="utf-8")
+        (audit_dpo.config.RUNS_DIR / path).write_text(text, encoding="utf-8", newline="\n")
 
     return write
 

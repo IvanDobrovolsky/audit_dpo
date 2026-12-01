@@ -311,8 +311,8 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **Calls** follow the panel's statuses, and a content-filter refusal (OpenRouter's `content_policy_violation` or
   `refusal` 403) is also `rejected`. Every attempt is logged in `runs/eval/<judge>/<run>.jsonl`, a rerun sends only the
   calls not done, and a call's identity is what the judge sees: model, messages, token limit, sampling and options.
-- **One machine** judges and scores every run, so the length-controlled win rate's folds, which follow numpy's sort
-  ties, are the same for all of them; `results/eval_benchmarks.csv` records numpy, scikit-learn and the platform. The
+- **The length-controlled win rate's folds** deal the tied groups in heapsort order, the same on every platform;
+  `results/eval_benchmarks.csv` records the numpy and scikit-learn versions. The
   replies, the judge calls and the per-pair losses are published as `auditdpo/label-swap` and pinned for `make
   reproduce`.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
@@ -340,6 +340,36 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
     model against base model, ρ 0.77–0.89 and Jaccard 0.67–0.76.
 - **Training-set composition** (`analysis/composition.py`): per method, the pairs from Selective DPO's hard and easy
   halves, the labels flipped, and the hard pairs by the panel's class, reported next to the benchmark scores.
+
+## Results
+
+AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, and MT-Bench's average score (1–10),
+per judge, seed 42. The paired differences with 90% and 95% intervals are in `results/analysis_comparison.csv`.
+
+**Qwen3-1.7B** (`results/eval_benchmarks.csv`, reproduced by `make reproduce`):
+
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
+|---|---|---|---|---|
+| SFT | 6.7 | 7.6 | 5.64 | 5.29 |
+| Full DPO | 16.3 | 13.1 | 6.69 | 6.36 |
+| Selective DPO | 20.4 | 16.5 | 6.92 | 6.57 |
+| Audit DPO | 18.7 | 15.0 | 6.83 | 6.44 |
+| Rand-50 DPO | 13.6 | 11.5 | 6.34 | 6.06 |
+| Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |
+| Easy-Len-50 DPO | 20.5 | 16.9 | 6.90 | 6.52 |
+
+**Qwen3-0.6B**, four of the seven runs judged so far (scored from the judge logs in `runs/eval/`; not yet published
+or in `results/`):
+
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
+|---|---|---|---|---|
+| SFT | 2.7 | 3.8 | 4.79 | 4.14 |
+| Full DPO | 7.6 | 6.7 | 5.13 | 4.63 |
+| Selective DPO | 9.0 | 7.2 | 5.54 | 4.90 |
+| Audit DPO | 8.7 | 7.4 | 5.21 | 4.51 |
+| Rand-50 DPO | | | | |
+| Len-50 DPO | | | | |
+| Easy-Len-50 DPO | | | | |
 
 ## Deviations from the PAP
 
@@ -392,25 +422,14 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 | Wen | Data ingestion; length-control experiments and analysis |
 | All | Experiments, analysis, figures, code and paper |
 
-## Open questions
-
-1. **IRB:** ask the course staff whether the author audit needs review.
-2. **Reference answers:** compare the panel's pick with the datasets' reference answers. FalseQA records have none
-   [verified], and FLAN's need a matching rule.
-3. **The reliability chain** with Spearman's correction for attenuation [L14] is not built; it can be computed from
-   the scoring outputs.
-4. **Placebo flips,** random or length-matched flips of the same number of labels, are not among the PAP's six
-   methods.
-
 ## Notes
 
 - 70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.
 - DPO's policy and reference keep fp32 weights with bf16 compute: in bf16 an update of 5e-6 (more than the DPO learning
   rate of 8e-7) cannot change 96.7% of Qwen3-1.7B-Base's weight-matrix entries, and one of 2e-5 cannot change 87.0%
   [verified: |w| · 2⁻⁸ > update, counted over the pinned weights]. The SFT models were trained with bf16 weights.
-- `make reproduce` matches byte for byte on macOS arm64, where the results were computed. `eval_benchmarks.csv` and
-  `analysis_comparison.csv` record numpy, scikit-learn and the platform, because the LC win rate's GroupKFold breaks
-  ties by numpy's argsort, which can vary by platform; elsewhere those two files report `[differs]`.
+- The LC win rate's five folds deal AlpacaEval's tied groups in heapsort order, which is the same on every platform
+  and matches AlpacaEval's leaderboard; numpy's default sort breaks the tie differently on Linux and Windows.
 
 ## Future work
 
@@ -419,4 +438,6 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
   batch 128), with no search for Qwen3.
 - Arena-Hard-Auto: its generation, judging and scoring code is in the repository and tested, but not run.
 - Larger models, beyond Qwen3 0.6B and 1.7B.
+- Placebo flips: random or length-matched flips of as many labels as Audit DPO flips, to test whether its gain
+  comes from which labels it flips.
 - Pareto curves of each metric against average reply length, as the PAP planned.

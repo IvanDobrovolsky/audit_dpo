@@ -18,14 +18,14 @@ length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on A
 results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and investigate if
 Selective DPO’s gains are indeed from length bias.
 
-## Research Questions
+## Research questions
 
 1. How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
    many are actually hard?
 2. Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
 3. How much of the ranking, and of the gain, comes from response length?
 
-## Pipeline
+## Study design
 
 ```mermaid
 flowchart LR
@@ -51,14 +51,14 @@ Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.12.14 and the ex
 uv sync
 ```
 
-Downloads the datasets and reproduces every result. This step does not require API and GPU compute: the
+Quick start the project from pre-computed results. It does not require API and GPU compute: the
 outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth for results calculation. 
 
 ```bash
 make reproduce
 ```
 
-Reproduce every experiment and result individually:
+To reproduce every experiment and result individually, including those that require computationally-heavy experiments with API and GPU:
 
 | Step | Command | Output | What |
 |---|---|---|---|
@@ -80,7 +80,7 @@ Reproduce every experiment and result individually:
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
 
-## Datasets and Models
+## Datasets and models
 
 ### Third-party datasets
 
@@ -140,20 +140,24 @@ Reproduce every experiment and result individually:
 
 ## Runtime and compute
 
-| Type | Service and size | Work | Time | Cost | Status |
+| Type | Work | Service and size | Time | Cost | Status |
 |---|---|---|---|---|---|
-| API | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | judge panel, 254,844 calls | 3 h | $38.87 | done |
-| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | 17 min | $24.45 | done |
-| API | OpenRouter: GPT-4o, DeepSeek V3.1 | 0.6B benchmark judges | | about $24 | in progress |
-| GPU | Vast.ai, 1× H100 NVL | 1.7B SFT | 7.75 h | $26.82 | done |
-| GPU | Vast.ai, 1× H100 PCIe | 1.7B DPO, six methods, and the 2-fold check | 16.1 h | about $46 | done |
-| GPU | Vast.ai, 1× H100 NVL | 1.7B benchmark replies, 7 models | about 6 h | ? | done |
-| GPU | Vast.ai, 1× A100 | 0.6B SFT, DPO, 2-fold check, replies | ? | ? | in progress |
-| Tracking | W&B | training curves | | ? | |
-| CPU | laptop, Apple M1 Max, 32 GB | `make reproduce`: every result recomputed | 3.7 min | free | done |
-| Storage | Hugging Face | 14 models (70.9 GB), 5 datasets (0.6 GB) | | free (public repos) | |
+| API | judge panel, 254,844 calls | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | 3 h | $38.87 | done |
+|  | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 17 min | $24.44 | done |
+|  | 0.6B benchmark judges | OpenRouter: GPT-4o, DeepSeek V3.1 |  | about $24 | in progress |
+|  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter |  | $5.11 | done |
+| GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 | done |
+|  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 | done |
+|  | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 | done |
+|  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai, 1× A100 | ? | ? | in progress |
+| Tracking | training curves | W&B |  | ? |  |
+| CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | 3.7 min | free | done |
+| Storage | 14 models (70.9 GB), 5 datasets (0.6 GB) | Hugging Face |  | free (public repos) |  |
 
-GPU commands: see the [GPU instructions](audit_dpo/train/gpu/README.md).
+GPU commands: see the
+[GPU instructions](audit_dpo/train/gpu/README.md).
+
+Secrets required for compute experiments:
 
 | Secret | File |
 |---|---|

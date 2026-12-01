@@ -36,7 +36,8 @@ RUN = ["model", "seed", "judge"]
 def draws(sizes: dict[str, int]) -> dict[str, np.ndarray]:
     """Return the resampled prompt positions every arm shares, one row per replicate, for each benchmark in turn."""
     rng = np.random.default_rng(config.BOOTSTRAP_SEED)
-    return {name: rng.integers(0, n, (config.BOOTSTRAP_REPLICATES, n)) for name, n in sizes.items()}
+    order = [name for name in jobs.COUNTS if name in sizes]  # a fixed order, whatever order the tables come in
+    return {name: rng.integers(0, sizes[name], (config.BOOTSTRAP_REPLICATES, sizes[name])) for name in order}
 
 
 def gamed_at(by_model: list[pd.DataFrame], instructions: np.ndarray) -> pd.DataFrame:
@@ -149,7 +150,7 @@ def main() -> None:
     tables = {name: pd.read_parquet(path) for name, path in paths.items() if path.exists()}
     text = differences_text(tables, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path))
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(text, encoding="utf-8")
+    OUT.write_text(text, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

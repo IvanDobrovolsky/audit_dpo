@@ -72,6 +72,9 @@ def test_the_tar_is_byte_identical_on_a_rebuild_and_keeps_its_modes(tmp_path, mo
     (training / "train.py").write_text("x = 1\n")
     (training / "setup.sh").write_text("echo ok\n")
     (training / "__pycache__" / "train.cpython-312.pyc").write_bytes(b"cache")
+    (training / ".DS_Store").write_bytes(b"finder")
+    (training / ".pytest_cache").mkdir()
+    (training / ".pytest_cache" / "v").write_text("x")
     monkeypatch.setattr(config, "GPU", training)
     files = bundle.training_files() | {"data/dpo.parquet": b"table"}
     assert sorted(files) == ["data/dpo.parquet", "setup.sh", "train.py"]

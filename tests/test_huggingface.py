@@ -233,10 +233,23 @@ def test_a_pinned_revision_downloads_once_into_its_own_folder(tmp_path, monkeypa
     calls = []
 
     def fake_snapshot(repo, repo_type, revision, local_dir):
-        calls.append((repo, repo_type, revision))
-        local_dir.mkdir(parents=True)
+        calls.append((repo, repo_type, revision, local_dir.name))
+        local_dir.mkdir(parents=True, exist_ok=True)
+        if len(calls) == 1:
+            raise OSError("connection reset")  # the first download stops halfway
 
     monkeypatch.setattr(huggingface, "snapshot_download", fake_snapshot)
+    with pytest.raises(OSError):
+        huggingface.download_revision(pin)
+    assert not pin.folder.exists()  # a stopped download never looks finished
     assert huggingface.download_revision(pin) == pin.folder
     huggingface.download_revision(pin)
-    assert calls == [("org/outputs", "dataset", REV)]
+    assert calls == [("org/outputs", "dataset", REV, f"{REV}.part")] * 2
+
+
+def test_an_empty_token_file_counts_as_missing(hub, monkeypatch, tmp_path):
+    (tmp_path / "empty").write_text("  \n")
+    monkeypatch.setattr(config, "HF_TOKEN_FILE", str(tmp_path / "empty"))
+    with pytest.raises(SystemExit, match="no Hugging Face write token"):
+        huggingface.upload("ds", {"t.csv": "x\n"})
+    assert hub.calls == []

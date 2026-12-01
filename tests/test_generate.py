@@ -1,5 +1,6 @@
 """Unit tests for the GPU bundle's generate.py: stripping, model sources and arm selection (no torch or network)."""
 
+import json
 import sys
 import types
 
@@ -161,6 +162,8 @@ def test_generate_saves_each_batch_and_a_stopped_run_resumes_without_redoing_the
     calls.clear()
     whole = gen.generate_for_items(None, None, items, None, 42)
     assert resumed == whole and [seed for _, _, seed in calls] == [42000, 42001, 42002, 42003]
+    lines = progress.read_text(encoding="utf-8").splitlines()
+    assert lines[3] == '{"benchmark": "torn' and all(json.loads(line) for line in lines[4:])  # appended on new lines
     assert calls[0][1] == (0.7, 2048)
     assert resumed[4]["responses"] == ["r(P1)", "r(P1 / r(P1) / F1)"]  # turn 2 sees the saved turn-1 reply
 

@@ -31,7 +31,8 @@ import sys
 from pathlib import Path
 key = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
 netrc = Path.home() / ".netrc"
-netrc.write_text(f"machine api.wandb.ai\n  login user\n  password {key}\n", encoding="utf-8")
+with netrc.open("a", encoding="utf-8") as f:  # keep any other machine already in ~/.netrc
+    f.write(f"machine api.wandb.ai\n  login user\n  password {key}\n")
 netrc.chmod(0o600)
 EOF
   fi
@@ -55,6 +56,10 @@ finish() {
 }
 
 if [[ -z "${TRAIN_IN_TMUX:-}" ]]; then
+  if tmux has-session -t train 2>/dev/null; then
+    echo "a tmux session 'train' is already running: tmux attach -t train"
+    exit 1
+  fi
   setup
   tmux new-session -d -s train "TRAIN_IN_TMUX=1 AUTO_STOP=${AUTO_STOP:-0} ${HERE}/run_and_stop_vast.sh ${MODEL}"
   echo "started ${MODEL} in tmux session 'train': tmux attach -t train, or tail -f ${HERE}/out/run.log"

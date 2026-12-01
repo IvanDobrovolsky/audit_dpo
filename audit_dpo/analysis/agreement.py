@@ -169,7 +169,7 @@ def main() -> None:
     if not any((root / model / relative).exists() for model in audit_dpo.config.TRAINED_MODELS for relative in losses):
         raise SystemExit("agreement: no per-pair losses pulled into runs/ yet; make reproduce reads the published ones")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(report_text(audit_dpo.config.RUNS_DIR), encoding="utf-8")
+    OUT.write_text(report_text(audit_dpo.config.RUNS_DIR), encoding="utf-8", newline="\n")
     logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
 
 
