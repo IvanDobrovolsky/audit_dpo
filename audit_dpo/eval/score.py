@@ -108,12 +108,12 @@ def arena_hard_rows(generations: Generations, judge: str, last: jobs.Last) -> pd
 
 
 def alpaca_eval_scores(rows: pd.DataFrame, gamed: pd.DataFrame) -> dict[str, float | int]:
-    """Return AlpacaEval's raw, discrete and length-controlled win rates, NaN if the judge scored none, and the gaps."""
-    names = ("win_rate", "standard_error", "discrete_win_rate", "n_total", "lc_win_rate", "lc_se")
+    """Return AlpacaEval's raw, discrete and length-controlled win rates, the LC fit's C, NaN if none, and the gaps."""
+    names = ("win_rate", "standard_error", "discrete_win_rate", "n_total", "lc_win_rate", "lc_se", "lc_c")
     scores = {f"ae_{k}": np.nan for k in names}
     if (rows.status == "ok").any():
         rates = alpaca_eval.win_rates(rows.preference)
-        lc = alpaca_eval.lc_win_rate(rows, gamed)[:2]
+        lc = alpaca_eval.lc_win_rate(rows, gamed)
         scores = {f"ae_{k}": v for k, v in zip(names, [*(rates[k] for k in names[:4]), *lc], strict=True)}
     gaps = {"ae_n_missing": int(rows.preference.isna().sum()), "ae_n_rejected": int((rows.status == "rejected").sum())}
     return scores | gaps

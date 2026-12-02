@@ -28,7 +28,8 @@ class ModelConfig:
 
 
 MODELS = {
-    # One 80 GB H100 or A100 (or 40 GB A100) on Vast.ai; matches qwen3-1.7b's DPO settings (batch 128).
+    # DPO on one 80 GB A100 or H100 (it peaked at 40.4 GiB allocated, more than a 40 GB A100 holds); SFT ran on one
+    # L4. Matches qwen3-1.7b's DPO settings (batch 128).
     "qwen3-0.6b": ModelConfig(
         base_model="Qwen/Qwen3-0.6B-Base",
         base_model_revision="da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
@@ -130,10 +131,12 @@ MT_BENCH_QUESTIONS = (
 
 SEEDS = (42,)
 
-# Benchmark decoding (2026-11-30, before any judging), as Selective DPO follows SimPO: AlpacaEval sampled at temperature
-# 0.7 with 2,048 new tokens, Arena-Hard greedy with 4,096, MT-Bench at FastChat's temperature for the question's category
-# with 1,024 (fastchat/llm_judge at 587d5cf). Sampling keeps transformers' top-p 1 and top-k 50, as both leave them;
-# below 1e-4 FastChat decodes greedily. Greedy decoding left Qwen3 replies looping to the cap (its model card warns of it).
+# Benchmark decoding (2026-11-30, before any judging), as Selective DPO follows SimPO: AlpacaEval sampled at
+# temperature 0.7 with 2,048 new tokens, Arena-Hard greedy with 4,096, MT-Bench at FastChat's temperature for the
+# question's category with 1,024 (fastchat/llm_judge at 587d5cf). Sampling keeps transformers' top-p 1 and top-k 50,
+# as FastChat leaves them; SimPO's AlpacaEval configs (SimPO at 1b3e8f3) sample with vLLM and set no top-k, so every
+# token stays a candidate there. Below 1e-4 FastChat decodes greedily. Greedy decoding left Qwen3 replies looping to
+# the cap (its model card warns of it).
 GEN_TEMPERATURE = {"alpaca_eval": 0.7, "arena_hard": 0.0}  # MT-Bench's comes from MT_BENCH_TEMPERATURES
 MT_BENCH_TEMPERATURES = {
     "writing": 0.7,
@@ -154,6 +157,9 @@ GEN_BENCHMARKS = ("alpaca_eval", "mt_bench")
 DATASET_POINTER = Path(__file__).resolve().with_name("dataset.json")
 OUT_DIR = Path(__file__).resolve().with_name("out")
 
+# Selective DPO's limits, run under TRL 0.24's keep_end: every prompt keeps its last 512 tokens, then the chosen and
+# the rejected sequence each keep their last 1,024. Selective DPO's TRL 0.11.4 cuts the prompt only when prompt and
+# longer answer pass 1,024, then, if still too long, both answers to their first 512 (docs/overview.md, deviations).
 MAX_LENGTH = 1024
 MAX_PROMPT_LENGTH = 512
 TRUNCATION_MODE = "keep_end"
@@ -171,7 +177,8 @@ SFT_PACKING = True
 
 DPO_EPOCHS = 1
 # Selective DPO's recipe for Qwen2.5-7B (selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml @52653aa): beta 0.01,
-# lr 8e-7, batch 128 (4 x 4 x 8 GPUs), cosine, warmup 0.1, 1 epoch, max length 1024 / prompt 512.
+# lr 8e-7, batch 128 (4 x 4 x 8 GPUs), cosine, warmup 0.1, 1 epoch, max length 1024 / prompt 512 under TRL 0.11.4
+# (see MAX_LENGTH for how TRL 0.24 truncates them here).
 DPO_BETA = 0.01
 DPO_LR = 8e-7
 DPO_BATCH_SIZE = MODEL.dpo_batch_size

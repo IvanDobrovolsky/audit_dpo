@@ -96,7 +96,7 @@ def test_the_card_names_both_judges_and_every_kind_of_file(runs):
     assert 'data_files: "eval/*/*.jsonl"' in card and "CC BY-NC 4.0" in card
     for name, pin in config.JUDGES.items():
         assert f"`{name}` ({pin['model']})" in card and f"{name} attempts" in card
-    for word in ("generations.jsonl", "gen_summary.json", "_seed<k>.jsonl"):
+    for word in ("generations.jsonl", "gen_summary.json", "_seed<k>.jsonl", "`chosen_tokens`", "before truncation"):
         assert word in card
 
 

@@ -1,4 +1,5 @@
 """MT-Bench's single-answer grading as FastChat's code at the pinned commit runs it: prompts, ratings and scores."""
+# Ported with changes from github.com/lm-sys/FastChat at 587d5cf (Apache-2.0, LICENSES/FastChat.txt).
 
 import json
 import re

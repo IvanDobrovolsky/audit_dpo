@@ -1,4 +1,5 @@
 """Arena-Hard-Auto v0.1's judging rules as its code at the pinned commit runs them: prompts, verdicts, win rates."""
+# Ported with changes from github.com/lmarena/arena-hard-auto at 3071ef9 (Apache-2.0, LICENSES/arena-hard-auto.txt).
 
 import json
 import math

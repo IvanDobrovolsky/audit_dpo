@@ -1,4 +1,4 @@
-"""Selective DPO 2-fold held-out DPO scoring on Qwen3-0.6B-SFT to compare its hardness order against Selective DPO.
+"""2-fold held-out DPO scoring on the model's SFT checkpoint to compare its hardness order against Selective DPO.
 
 Implements the 2-fold held-out validation-loss scoring protocol of Selective DPO (Gao et al., ICML 2025,
 https://github.com/glorgao/SelectiveDPO, Apache-2.0) on top of our ``PairLoggingDPOTrainer`` using a deterministic

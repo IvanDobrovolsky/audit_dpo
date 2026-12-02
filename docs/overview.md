@@ -51,8 +51,9 @@ Alignment in Practice, L9 Personalization, L14 Inversion, L16 Social Choice.
 - **Score ties** (16.6% of H50 [verified]): GPT-4 gave both answers the same score, so UF-binarized set the direction
   arbitrarily, and DPO trains on it anyway. Ties are judged and classified like every other pair.
 - **The UF label** is GPT-4's per-response critique score. It goes against GPT-4's own aspect ratings in 4.9% of the
-  easiest-20% pairs and in 37.6% of the hardest 20% [verified]. 10 of UF's 17 generators are Llama-based and one (Bard)
-  is Google's [verified], so the Llama and Gemini judges sometimes grade their own family.
+  non-tie E20 pairs and in 37.6% of the non-tie pairs in the hardest 20% [verified: recomputed from the pinned
+  UltraFeedback files; no script in the repo]. 10 of UF's 17 generators are Llama-based and one (Bard) is Google's
+  [verified], so the Llama and Gemini judges sometimes grade their own family.
 - **Samples** are drawn by hash rank on the public seed in `audit_dpo/config.py`. The audit's ids and A/B orders are
   random instead, so nobody can recompute them from the seed.
 
@@ -96,8 +97,8 @@ Reply with only the letter A or B.
   message, no system message and no criteria; no scores, model names, ids or dataset names.
 - **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. Without the "must pick one" line, Gemini
   answered A or B 94 times in 100 on a test of 50 middle-ranked pairs in both orders (none from H50 or E20); with it,
-  100 in 100, as did Claude and Llama. A verdict is A or B when the stripped answer is exactly A, B, A. or B.; anything
-  else is a missing verdict (`score.verdict_from_text`).
+  100 in 100, as did Claude and Llama [agent-reported: prompt test of 2026-11-24; answers not kept]. A verdict is A or
+  B when the stripped answer is exactly A, B, A. or B.; anything else is a missing verdict (`score.verdict_from_text`).
 - **Both orders** [TA]: every pair goes once with UF-chosen in slot A and once in slot B. A judge whose two verdicts
   differ followed the position, so each judge's order consistency is its position-bias check.
 - **The prompt is fixed** once the run starts.
@@ -113,7 +114,7 @@ Reply with only the letter A or B.
 
   Any other reply stops the run with one line and is not logged: HTTP 401, 402, any other 403 (a key or budget limit)
   or 404, any other status, a 200 with a field of the wrong type, or a served model or provider that is not the pinned
-  one. The shared code now also counts a content-filter refusal (OpenRouter's `content_policy_violation` or `refusal`
+  one. The shared code also counts a content-filter refusal (OpenRouter's `content_policy_violation` or `refusal`
   403) as `rejected`; during the panel run such a refusal stopped the run instead.
 - **Published:** every answer is one public table, `panel.parquet` on `auditdpo/panel`, pinned in `audit_dpo/config.py`.
   `panel/publish.py` uploads it with the pair table `pairs.parquet` and, once the labels are in, the audit table
@@ -227,6 +228,10 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
   θ̂(l) ± 1.96 √V̂(l).
 - **Uniform comparison:** the interval width a uniform random sample of the same size would have given, estimated from
   the labelled pairs.
+- **How it came out:** the active design's interval is wider than a uniform 100-pair sample's: 0.225 against 0.178 at
+  l = 1, and 0.224 against 0.176 at l* [verified, `panel_audit.json`]. Part F spends 50 of the 100 labels on the 14% of
+  H50 the panel reverses, and Part A's 50 pairs carry 98% of the variance at l = 1 [verified: recomputed from
+  `audit.parquet`].
 
 **Precision of the flips** [TA: "when the jury unanimously says a label is wrong, how often do humans agree?"]:
 - The share of Part F where the author majority prefers UF-rejected, with a Wilson 95% interval, next to the "pick the
@@ -252,6 +257,9 @@ builds four training sets of 30,340 pairs each:
 Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. The table of sets, one row per
 pair with a 0/1 column per set, is published as `auditdpo/length` and pinned in `audit_dpo/config.py`.
 
+Easy-Len-50 shares 26,951 of its 30,340 pairs with Easy-50 [verified, `analysis_composition.csv`]: the PAP's definition
+ranks by the same scores within length groups, so the two sets differ in only 3,389 pairs.
+
 ## 6. Training [PAP §3.5]
 
 Six methods share the trainer, the hyperparameters, the seed and the evaluation; only the training data changes. The
@@ -269,14 +277,26 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **Models:** Qwen3-0.6B-Base and Qwen3-1.7B-Base [PAP §3.5], each first fine-tuned for one epoch on
   `HuggingFaceH4/ultrachat_200k` (SFT, published as `auditdpo/qwen3-<size>-sft`), then trained with DPO for one epoch on
   each method's set, at seed 42: 12 DPO models.
-- **Trainer:** Hugging Face TRL, `SFTTrainer` and a `DPOTrainer` subclass that logs every pair's DPO loss, run on a
-  Vast.ai H100 for 1.7B and an A100 for 0.6B.
-- **Hyperparameters:** Selective DPO's own recipe for Qwen2.5-7B (`selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml`
-  at `52653aa`): β 0.01, learning rate 8e-7, batch 128, cosine schedule, warmup 0.1, 1 epoch, max length 1,024 and
-  prompt 512, for every method and both sizes. AdamW (theirs is `paged_adamw_32bit`, the same update). The PAP does not
-  fix them.
-- **Validation:** 2,000 pairs of UltraFeedback-binarized `test_prefs`, none of whose prompts is in training, for the
-  loss and KL curves.
+- **Trainer:** Hugging Face TRL 0.24.0, `SFTTrainer` and a `DPOTrainer` subclass that logs every pair's DPO loss. The
+  0.6B SFT ran on an NVIDIA L4, the 0.6B DPO runs and 2-fold check on an A100-SXM4-80GB, the 1.7B SFT on an H100 NVL,
+  and the 1.7B DPO runs and 2-fold check on an H100 PCIe [verified: the published `run/manifest.json` files; the 2-fold
+  checks' in the SFT repos' `run/hardness_2fold/`].
+- **SFT:** the 207,865 `train_sft` conversations at `8049631`, learning rate 2e-5, cosine schedule, warmup 0.05,
+  effective batch 64, packed into 1,024-token sequences, loss on the assistant turns only, bf16 weights; validation on
+  2,000 `test_sft` conversations [verified: `train/gpu/config.py`, `sft.py` and the SFT manifests].
+- **DPO hyperparameters:** Selective DPO's own recipe for Qwen2.5-7B
+  (`selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml` at `52653aa`): β 0.01, learning rate 8e-7, batch 128,
+  cosine schedule, warmup 0.1, 1 epoch, max length 1,024 and prompt 512 under TRL 0.24.0's `keep_end` (see the
+  deviations), for every method and both sizes. AdamW (theirs is `paged_adamw_32bit`, the same update). The PAP does
+  not fix them.
+- **Reference log-probs** are computed once per size, in Full DPO's run, and reused: every method's per-pair reference
+  log-probs, and the 2-fold check's, equal Full DPO's, with Audit DPO's swapped on its 4,213 flipped pairs, and every
+  DPO model's manifest names the pinned SFT revision [verified: `run/pair_losses_train.parquet` and `run/manifest.json`
+  at the pinned revisions, `pair_losses_heldout.parquet` in `auditdpo/eval`].
+- **Validation:** 2,000 pairs of UltraFeedback-binarized `test_prefs`, none of whose prompts is in training, scored
+  every 100 steps. The curves and logs are in each model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`).
+- **Determinism:** GPU runs are seeded, with deterministic algorithms in warn-only mode and TF32 matmuls allowed
+  (`train/gpu/common.py`), so a rerun need not be bit-exact; no rerun measured the spread.
 - **The 2-fold hardness check:** Selective DPO's own measure of difficulty, run on our SFT model. The pairs are split
   in two, a DPO model is trained on each half, and each pair's loss is taken from the model that did not see it.
 
@@ -305,22 +325,40 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **Decoding** follows Selective DPO, which follows SimPO's public configs: AlpacaEval is sampled at temperature 0.7
   with up to 2,048 new tokens, Arena-Hard is greedy with up to 4,096, and MT-Bench uses FastChat's temperature for the
   question's category (0.7 for writing and roleplay, 0.1 for STEM and humanities, greedy otherwise) with up to 1,024.
-  Sampling keeps transformers' top-p 1 and top-k 50; a batch holds one setting (16 prompts) and is seeded by its
-  number; replies are stripped. Greedy decoding with a 1,024-token cap was tried first and dropped before any judging:
-  46 of 805 AlpacaEval and 44 of 500 Arena-Hard replies of the 1.7B SFT model hit the cap, most of them looping (35 and 29), and Qwen3's
-  model card warns that greedy decoding causes endless repetition. Those replies are kept in `runs/greedy_1024/`
-  and are not judged.
-- **Calls** follow the panel's statuses, and a content-filter refusal (OpenRouter's `content_policy_violation` or
-  `refusal` 403) is also `rejected`. Every attempt is logged in `runs/eval/<judge>/<run>.jsonl`, a rerun sends only the
+  Sampling keeps transformers' top-p 1 and top-k 50 for every method, while SimPO's AlpacaEval configs sample through
+  vLLM, which applies no top-k; a batch holds one setting (16 prompts) and is seeded by its number; replies are
+  stripped. Greedy decoding with a 1,024-token cap was tried first and dropped before any judging: 46 of 805 AlpacaEval
+  and 44 of 500 Arena-Hard replies of the 1.7B SFT model hit the cap [verified: `runs/greedy_1024/`, not published],
+  most of them repeating earlier text, and Qwen3's model card warns that greedy decoding causes endless repetition.
+  Those replies are not judged.
+- **Calls** start from the panel's statuses, under which OpenRouter's blocking 403 is `rejected`. On top of them,
+  `eval/judge.py` logs any content-filter refusal (a `content_filter` finish reason or error) as `rejected` and goes
+  on. An unusable reply (HTTP 400, 413 or 422 without a content filter, an AlpacaEval answer that is not one token with
+  its top logprobs, or an empty MT-Bench judgment) is logged as `error` and stops both judges; the same call unusable
+  again on a rerun is `rejected`. Every attempt is logged in `runs/eval/<judge>/<run>.jsonl`, a rerun sends only the
   calls not done, and a call's identity is what the judge sees: model, messages, token limit, sampling and options.
+- **Refusals:** GPT-4o's Azure content filter refused `alpaca_0096` and `alpaca_0698` in every run and `alpaca_0291` in
+  0.6B Rand-50 DPO (HTTP 400, code `content_filter`; 29 calls); DeepSeek refused none, and no call was unusable
+  [verified: the pinned judge logs]. A refused prompt is left out of that run's raw win rate and LC fit. `n` on the
+  AlpacaEval rows of `results/analysis_comparison.csv` counts all 805 instructions; every compared pair of runs misses
+  the same prompts.
 - **The length-controlled win rate's folds** deal the tied groups in numpy's introsort order, ported so it is the same
-  on every platform;
-  `results/eval_benchmarks.csv` records the numpy and scikit-learn versions. The
-  replies, the judge calls and the per-pair losses are published as `auditdpo/eval` and pinned for `make
+  on every platform; `results/eval_benchmarks.csv` records the numpy and scikit-learn versions and, in `ae_lc_c`, the
+  regularisation C that cross-validation picked for each run. Its `ae_lc_se` is AlpacaEval's standard error of the 805
+  fitted per-prompt probabilities, not a standard error of the LC win rate; the LC intervals are the bootstrap's in
+  step 8. The replies, the judge calls and the per-pair losses are published as `auditdpo/eval` and pinned for `make
   reproduce`.
+- **Runaway replies:** 8 AlpacaEval replies in 7 runs hit the 2,048-token cap and are over 80% whitespace: 0.6B
+  Selective DPO, Len-50 DPO and Rand-50 DPO (2), and 1.7B SFT, Full DPO, Rand-50 DPO (89,160 characters) and
+  Easy-Len-50 DPO (136,615 characters) [verified: the pinned generations]. Both judges scored all 8 as losses.
+  AlpacaEval's LC divides each length gap by the run's own standard deviation, so the two long 1.7B replies widen it.
+  Collapsing each whitespace run in the 8 replies to one space moves 1.7B Easy-Len-50 DPO minus Selective DPO from 0.07
+  to 0.72 (GPT-4o) and from 0.44 to 0.73 (DeepSeek), inside the 95% intervals and with no sign change; every other
+  compared LC difference moves by 0.05 or less [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no script
+  in the repo]. The published LC stays the result.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
   MT-Bench's turn-1, turn-2 and average scores. **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across
-  sequence length, and the panel's agreement rates.
+  sequence length, and the panel's agreement rates; the first two are not reported as planned (see the deviations).
 
 ## 8. Analysis
 
@@ -337,7 +375,9 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
     with a 95% pair-bootstrap interval (2,000 resamples, seed 20261129).
   - Secondary: the overlap, Jaccard and Cohen's κ of the two hardest halves (each score's own n // 2 highest, ties
     broken by `prompt_id`); the same against the Gemma, Llama and Mistral orders; the range against each order's
-    single-seed columns; and the online Full DPO training loss, also as ρ inside 10 bins of training step.
+    single-seed columns; and the online Full DPO training loss, also as ρ inside 10 bins of training step. With
+    equal-size halves, Jaccard is o / (2 − o) and κ is about 2o − 1 for overlap o, so the three carry the same
+    information [verified on every triple in `analysis_agreement.json`].
   - Reading: against chance (ρ 0, overlap 0.5, Jaccard 1/3, κ 0) and against Selective DPO's agreement with itself, in
     the same file and on the same 60,679 pairs: seed against seed, ρ 0.995–0.997 for Qwen2.5-7B, Llama and Mistral but 0.81 for Gemma; base
     model against base model, ρ 0.77–0.89 and Jaccard 0.67–0.76 on the averaged scores (0.77–0.90 and 0.66–0.76 with single seeds).
@@ -380,12 +420,15 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 |---|---|---|
 | 3 seeds per model, 36 runs [§3.5] | seed 42 only: 12 DPO runs | the course deadline and budget |
 | data, training and evaluation written from scratch in PyTorch [§3.5.1] | Hugging Face TRL | the PAP's risk plan allows an off-the-shelf trainer first [§4] |
+| no length limit; step 6 takes max length 1,024 and prompt 512 from Selective DPO's recipe, which ran TRL 0.11.4 (its README at `52653aa`) | TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4 cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
 | AlpacaEval 2.0, Arena-Hard-Auto and MT-Bench [§3.6] | AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
 | Pareto curves of each metric against average output tokens [§3.6] | not drawn; `results/eval_benchmarks.csv` holds each run's mean reply length | one seed and no sweep give one point per method, not a curve |
-| no benchmark judge named [§3.6]; the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | GPT-4o and DeepSeek V3.1 | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines, and both judges get GPT-4's MT-Bench reference answers |
-| reproduce Selective DPO [§1]; its own trainer goes through the kept half from easy to hard | every method, Selective DPO included, sees its pairs in random order | the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
+| secondary metrics: "validation loss curves, KL divergence KL(πθ‖πref) across sequence length" [§3.6] | each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/config.py`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
+| no benchmark judge named [§3.6]; the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | GPT-4o and DeepSeek V3.1 | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and both judges get GPT-4's MT-Bench reference answers |
+| reproduce Selective DPO [§1], whose scores come from 2-fold DPO training on an SFT model [§3.2]; its own trainer goes through the kept half from easy to hard | the kept half comes from Selective DPO's released Qwen2.5-7B order (the "existing scores" of §3.4), not from 2-fold scoring of Qwen3 models; the 2-fold check of step 8 measures how well the two agree. Every method, Selective DPO included, sees its pairs in random order | the PAP ranks Easy-Len-50 by the existing scores [§3.4], so no scoring models are trained; the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
 | Len-50 matches Easy-50's length distribution [§3.4] | Len-50 matches Easy-50's count in each cell of length group, which answer is longer, and chat or task | a finer match of the same distribution |
 | no decision rule for Q2 and Q3 | none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
+| no correction for multiple comparisons | none applied: `results/analysis_comparison.csv` holds 80 differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | as planned; a correction chosen after the results would be post hoc |
 | | agreement within Part F and within Part A [Review] | added after the panel results were seen |
 | | the SFT models are judged too | checks that each method improves on its starting point; enters no comparison |
 | | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
@@ -397,8 +440,10 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   authors, forced choice, both orders, several agreement measures, the precision of the flips), the Review's (the
   length baseline, Part F, α and AC1 next to κ) and L14's (Part A and PPI). Anything else needs a stated reason and the
   team's go-ahead.
-- **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before any
-  result they touch was seen, except the per-part agreement and the missing decision rule, both listed above.
+- **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before the
+  results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
+  missing decision rule, the reporting of the secondary metrics and the post-hoc check of the runaway replies, all
+  marked as such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -429,8 +474,9 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 
 - 70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.
 - DPO's policy and reference keep fp32 weights with bf16 compute: in bf16 an update of 5e-6 (more than the DPO learning
-  rate of 8e-7) cannot change 96.7% of Qwen3-1.7B-Base's weight-matrix entries, and one of 2e-5 cannot change 87.0%
-  [verified: |w| · 2⁻⁸ > update, counted over the pinned weights]. The SFT models were trained with bf16 weights.
+  rate of 8e-7) leaves up to 96.7% of Qwen3-1.7B-Base's weight-matrix entries unchanged, and one of 2e-5 up to 87.0%
+  [agent-reported: counted once on the GPU host as |w| · 2⁻⁸ > update; no script]. The SFT models were trained with
+  bf16 weights at a peak learning rate of 2e-5; every method starts from the same SFT model.
 - The LC win rate's five folds deal AlpacaEval's tied groups in numpy's introsort order, ported
   (`alpaca_eval.tie_order`) so it is the same on every platform, and match AlpacaEval's leaderboard; numpy's own argsort
   breaks the tie differently on x86-64 (Linux and Windows), whatever sort kind it is asked for.

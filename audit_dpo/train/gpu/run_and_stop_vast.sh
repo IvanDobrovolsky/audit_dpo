@@ -20,7 +20,7 @@ setup() {
   else
     echo "[run_and_stop_vast] WARNING: /etc/secrets/hf not found; DPO checkpoints will stay on local disk only"
   fi
-  python3 -c 'import sys; assert sys.version_info >= (3, 11), "use an image with Python 3.11 or newer"'
+  python3 -c 'import sys; assert sys.version_info >= (3, 12), "use an image with Python 3.12 or newer"'
   if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
     .venv/bin/pip install -q -r requirements.txt
@@ -31,9 +31,10 @@ import sys
 from pathlib import Path
 key = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
 netrc = Path.home() / ".netrc"
+netrc.touch(mode=0o600)
+netrc.chmod(0o600)  # private before the key is written, also when the file already existed
 with netrc.open("a", encoding="utf-8") as f:  # keep any other machine already in ~/.netrc
     f.write(f"machine api.wandb.ai\n  login user\n  password {key}\n")
-netrc.chmod(0o600)
 EOF
   fi
   command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq tmux)

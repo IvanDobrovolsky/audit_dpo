@@ -22,7 +22,7 @@ def main() -> None:
     """Run each stage in config.STAGES in order, each skipping its finished runs; SFT is skipped if one is published."""
     logger.info("run_all: %s, stages %s", config.MODEL_SLUG, ", ".join(config.STAGES))
     for stage in config.STAGES:
-        if stage in ("sft", "publish_sft") and config.SFT_MODEL_REPO:
+        if stage == "sft" and config.SFT_MODEL_REPO:
             logger.info("using published SFT checkpoint %s@%s", config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION)
             continue
         _run_stage(f"{stage}.py")

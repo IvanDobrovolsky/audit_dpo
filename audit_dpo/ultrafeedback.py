@@ -32,7 +32,10 @@ def read_uf(split: str = "uf_binarized") -> pd.DataFrame:
 def read_selector() -> pd.DataFrame:
     """Return Selective DPO's learning order (Qwen2.5-7B's held-out loss) for each prompt_id, as exact strings."""
     path = config.INPUTS["selector"].path
-    return pd.read_csv(path, usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False)
+    selector = pd.read_csv(path, usecols=["prompt_id", "learning_order"], dtype=str, keep_default_na=False)
+    if not selector.learning_order.str.fullmatch(r"0\.\d*[1-9]").all():  # rank_pairs sorts them as text
+        raise ValueError(f"{path}: a learning_order is not 0.<digits> ending in 1-9, as sorting them as text needs")
+    return selector
 
 
 def rank_pairs(uf: pd.DataFrame, selector: pd.DataFrame) -> pd.DataFrame:

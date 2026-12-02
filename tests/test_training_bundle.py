@@ -193,6 +193,9 @@ def test_publish_sft_writes_the_card_and_uploads_only_a_finished_run(tmp_path, m
     manifest |= {"max_length": 1024, "lr": 2e-5, "effective_batch_size": 64, "train_loss": 1.2}
     (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (run / "done.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(tmp_path / "missing"))
+    with pytest.raises(SystemExit, match="put a Hugging Face token"):
+        ps.publish(run, "auditdpo/qwen3-1.7b-sft")
     token_file = tmp_path / "hf_token"
     token_file.write_text("fake-token\n", encoding="utf-8")
     monkeypatch.setattr(tcfg, "HF_TOKEN_FILE", str(token_file))

@@ -1,4 +1,5 @@
 """AlpacaEval 2.0's judging rules as its code at the pinned commit runs them: prompt, order, preference, win rates."""
+# Ported with changes from github.com/tatsu-lab/alpaca_eval at cd543a1 (Apache-2.0, LICENSES/alpaca_eval.txt).
 
 import math
 import random
@@ -125,11 +126,12 @@ def doubled(train: pd.DataFrame, weight: np.ndarray) -> tuple[pd.DataFrame, np.n
 
 
 def tie_order(n: int) -> np.ndarray:
-    """Return numpy's introsort argsort of n equal keys (npysort/quicksort.cpp, aquicksort_), the same on every system.
+    """Return numpy's introsort argsort of n equal keys (npysort/quicksort.hpp, aquicksort_), the same on every system.
 
     Equal keys never compare less, so only the partition's swaps move them, and its insertion sort and heapsort
     fallback never do. numpy's argsort runs this introsort on arm64 but a SIMD sort on x86-64, which breaks ties
-    in another order, whatever kind it is asked for.
+    in another order, whatever kind it is asked for. Derived from numpy 2.5.3's numpy/_core/src/npysort/quicksort.hpp
+    (BSD-3-Clause, Copyright (c) 2005-2025, NumPy Developers; LICENSES/numpy.txt).
     """
     order, segments = np.arange(n), [(0, n - 1)]
     while segments:

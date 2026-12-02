@@ -20,8 +20,6 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 
 ## Rules
 
-- **The PAP decides the design.** Add nothing beyond it (stages, gates, extra training runs) without a stated reason
-  and the team's go-ahead.
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
 - **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
@@ -37,7 +35,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Record AI-assisted work** in the team's AI-use log (`data/ai-use-log.md`, not tracked); the course requires three
   AI disclosures with the submission.
 - **Names:** the steps are panel, length, train, eval, analysis and figures, answering the PAP's Q1, Q2 and Q3; no experiment
-  numbers. Never "pilot".
+  numbers.
 
 ## Academic integrity
 
@@ -66,8 +64,9 @@ checks, review).
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules, each with a `make <step>-<script>` target
-  (`make panel-judge`, `make eval-score`). Settings live in the step's `config.py`; a script may take a command-line
-  argument that picks one of the configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).
+  (`make panel-judge`, `make eval-score`); the figures share one `make figures`. Settings live in the step's
+  `config.py`; a script may take a command-line argument that picks one of the configurations defined there (the GPU's
+  training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.
@@ -95,10 +94,10 @@ checks, review).
   `figures/<what>.py` with no creation date, so they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
   recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
   file in `results/` has no script.
-- Sample by hash rank (`audit_dpo/sampling.py`, the only hashing in the repo). Only the bootstrap and the blinded
-  label-file ids and orders use a random generator, apart from AlpacaEval's own seeded rules, ported unchanged in
-  `audit_dpo/eval/alpaca_eval.py`. On GPU, turn on deterministic algorithms and measure what
-  nondeterminism remains.
+- Sample by hash rank (`audit_dpo/sampling.py`; elsewhere only the GPU host's code hashes, for its reference cache
+  and 2-fold split). Only the bootstrap and the blinded label-file ids and orders use a random generator, apart from
+  AlpacaEval's own seeded rules, ported unchanged in `audit_dpo/eval/alpaca_eval.py`. On GPU, turn on deterministic
+  algorithms and measure what nondeterminism remains.
 - New logic gets a test. Tests block the network, skip cleanly without `data/`, and the suite stays under a minute.
 
 ## Writing and evidence

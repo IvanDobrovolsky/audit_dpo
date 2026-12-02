@@ -1,3 +1,5 @@
+# Python 3.12 or newer (numpy 2.5.5 and scipy 1.18.1 require it). torch 2.8.0 from PyPI is its CUDA 12.8 build,
+# the cuda_version every published run's manifest.json records.
 accelerate==1.16.0
 datasets==3.6.0
 huggingface_hub==0.36.2

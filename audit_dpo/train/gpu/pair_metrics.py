@@ -1,4 +1,4 @@
-"""Pure-pandas/numpy per-pair DPO metrics, batch health stats, and KL-by-length summaries (no torch/trl)."""
+"""Pure-pandas/numpy per-pair DPO metrics, batch health stats, and log-ratio-by-length summaries (no torch/trl)."""
 
 import math
 import time
@@ -51,8 +51,10 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-clipped))
 
 
+# The kl and k3 names, kept as the published logs use them, are built from log pi_theta - log pi_ref on the dataset's
+# own answers (k3 of each answer's per-token mean), not KL(policy || reference), which needs samples from the policy.
 def _k3_kl(log_ratio_per_tok: np.ndarray) -> np.ndarray:
-    """Return Schulman's non-negative k3 KL estimator exp(-r) + r - 1 for per-token log-ratios."""
+    """Return exp(-r) + r - 1 (the form of Schulman's k3) of each answer's mean per-token log-ratio r."""
     clipped = np.clip(-log_ratio_per_tok, -MAX_EXP_ARG, MAX_EXP_ARG)
     return np.exp(clipped) + log_ratio_per_tok - 1.0
 
@@ -113,7 +115,7 @@ def _extract_arrays(rows: list[dict[str, float | int | str]]) -> dict[str, np.nd
 
 
 def _kl_and_displacement_metrics(a: dict[str, np.ndarray], p: str) -> dict[str, float]:
-    """Compute signed/unsigned/k3 KL shifts and likelihood displacement rates for a batch."""
+    """Compute signed, absolute and k3 log-ratio shifts on the batch's answers (kl/*) and displacement rates."""
     c_shift, r_shift = a["c_shift"], a["r_shift"]
     c_pt, r_pt = a["c_per_tok"], a["r_per_tok"]
     return {
@@ -200,7 +202,7 @@ def _reward_loss_length_metrics(a: dict[str, np.ndarray], p: str, beta: float) -
 
 
 def extra_batch_metrics(batch_rows: list[dict[str, float | int | str]], prefix: str, beta: float) -> dict[str, float]:
-    """Compute comprehensive per-batch DPO health metrics (KL, perplexity, displacement, rewards, lengths)."""
+    """Compute per-batch DPO health metrics (log-ratio shifts, perplexity, displacement, rewards, lengths)."""
     if not batch_rows:
         return {}
     arrays = _extract_arrays(batch_rows)
@@ -212,7 +214,7 @@ def extra_batch_metrics(batch_rows: list[dict[str, float | int | str]], prefix: 
 
 
 def _enrich_pair_frame(df: pd.DataFrame) -> pd.DataFrame:
-    """Add per-pair derived columns (shifts, per-token KL, k3 KL, total tokens) for summary aggregation."""
+    """Add per-pair derived columns (log-ratio shifts, per-token means, their k3, total tokens) for summaries."""
     work = df.copy()
     c_tok = np.maximum(work["chosen_tokens"].to_numpy(dtype=np.float64), 1.0)
     r_tok = np.maximum(work["rejected_tokens"].to_numpy(dtype=np.float64), 1.0)
@@ -234,7 +236,7 @@ def _enrich_pair_frame(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def kl_by_length_bins(df: pd.DataFrame, n_bins: int = 10) -> list[dict[str, float | int | None]]:
-    """Return KL shifts, accuracy, perplexity, and displacement binned into total completion-token deciles."""
+    """Return log-ratio shifts, accuracy, perplexity, and displacement binned into total completion-token deciles."""
     if df.empty:
         return []
     work = _enrich_pair_frame(df)
@@ -323,9 +325,9 @@ def _corpus_ppl_summary(work: pd.DataFrame) -> dict[str, float | None]:
 
 
 def summarize_val_pairs(
-    df: pd.DataFrame, curve: list[dict[str, float | int | str]] | None = None, *, beta: float = 0.1
+    df: pd.DataFrame, curve: list[dict[str, float | int | str]] | None = None, *, beta: float
 ) -> dict[str, object]:
-    """Return val_metrics.json payload: full corpus loss, accuracy, perplexity, displacement, verbosity, and KL."""
+    """Return val_metrics.json: corpus loss, accuracy, perplexity, displacement, verbosity and log-ratio shifts."""
     if df.empty:
         return {"n_pairs": 0, "eval_curve": curve or [], "kl_by_length": []}
     work = _enrich_pair_frame(df)

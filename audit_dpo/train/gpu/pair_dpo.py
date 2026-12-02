@@ -134,7 +134,7 @@ def lookup_cached_ref_logps(cache_path: Path, raw_dataset: Dataset) -> tuple[lis
 
 
 def log_wandb_val_summary(val_pairs: pd.DataFrame, val_summary: dict[str, object]) -> None:
-    """Log rich end-of-arm validation histograms, KL-by-length table, and all summary scalars to active W&B run."""
+    """Log end-of-arm validation histograms, the kl_by_length table and all summary scalars to the active W&B run."""
     try:
         import wandb
     except ImportError:
@@ -254,7 +254,7 @@ class PairLoggingDPOTrainer(DPOTrainer):
     def get_batch_loss_metrics(
         self, model: PreTrainedModel, batch: dict[str, torch.Tensor], train_eval: str = "train"
     ) -> tuple[torch.Tensor, dict[str, float]]:
-        """Stash batch pair_idx and completion lengths, delegate to TRL, and attach rich KL/loss/length metrics."""
+        """Stash batch pair_idx and completion lengths, delegate to TRL, and attach log-ratio/loss/length metrics."""
         pair_idx = batch["pair_idx"].detach().cpu().tolist() if "pair_idx" in batch else []
         pad_id = int(getattr(self.processing_class, "pad_token_id", 0) or 0)
         chosen_tok = _completion_lengths(batch, "chosen", pad_id)

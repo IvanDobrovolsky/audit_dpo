@@ -1,4 +1,4 @@
-"""Train every DPO method from the shared SFT checkpoint and save per-pair DPO log-losses and KL stats."""
+"""Train every DPO method from the shared SFT checkpoint and save per-pair DPO log-losses and log-ratio stats."""
 
 import gc
 import logging

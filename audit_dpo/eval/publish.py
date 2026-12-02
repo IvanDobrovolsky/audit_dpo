@@ -42,6 +42,9 @@ MT-Bench prompts are Apache-2.0 (`lm-sys/FastChat`), both at the revisions the r
 | `<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` | training pair | its DPO loss under the 2-fold check's model that did not train on it |
 | `eval/<judge>/<model>_<arm>_seed<k>.jsonl` | call attempt | every attempt logged; a call's last line counts; the account's user id is removed |
 
+In both per-pair loss tables, `chosen_tokens` and `rejected_tokens` count the whole answer plus 3 tokens
+(`<|im_end|>`, a newline and EOS), before truncation to 1,024 tokens.
+
 {table}
 """
 

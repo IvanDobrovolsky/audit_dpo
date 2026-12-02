@@ -55,6 +55,8 @@ def publish(folder: Path, repo_id: str) -> str:
     """Upload folder/model with its model card, then the run's logs under run/; return the commit to pin."""
     if not common.is_done(folder):
         sys.exit(f"publish_sft: no finished SFT run at {folder}")
+    if not Path(config.HF_TOKEN_FILE).is_file():
+        sys.exit(f"publish_sft: put a Hugging Face token that can write to {config.HF_ORG} in {config.HF_TOKEN_FILE}")
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     (folder / "model" / "README.md").write_text(model_card(manifest, repo_id), encoding="utf-8")
     hub = HfApi(token=Path(config.HF_TOKEN_FILE).read_text(encoding="utf-8").strip())

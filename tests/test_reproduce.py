@@ -1,7 +1,5 @@
 """Tests of reproduce.py: every file is compared byte for byte, and a missing, changed or stray file fails the run."""
 
-import pytest
-
 from audit_dpo import config, reproduce
 
 
@@ -38,7 +36,9 @@ def test_main_logs_each_check_and_passes_only_when_all_match(monkeypatch, tmp_pa
     monkeypatch.setattr(reproduce, "train_outputs", dict)
     monkeypatch.setattr(reproduce, "eval_outputs", dict)
     monkeypatch.setattr(reproduce, "figure_outputs", dict)
-    assert reproduce.main() == 1
+    downloads = []
+    monkeypatch.setattr(reproduce.audit_dpo.huggingface, "main", lambda: downloads.append(1))
+    assert reproduce.main() == 1 and downloads == [1]
     assert logs() == [
         "[same] annotations/rater1.csv",
         "[same] results/panel_summary.json",
@@ -48,12 +48,6 @@ def test_main_logs_each_check_and_passes_only_when_all_match(monkeypatch, tmp_pa
     assert reproduce.main() == 0
     annotations[tmp_path / "annotations" / "rater1.csv"] = False
     assert reproduce.main() == 1 and "[differs] annotations/rater1.csv" in "\n".join(logs())
-
-
-def test_main_asks_for_make_data_when_a_pinned_input_is_missing(monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
-    with pytest.raises(SystemExit, match="run make data first"):
-        reproduce.main()
 
 
 def test_a_missing_label_file_is_reported_missing(monkeypatch, tmp_path):

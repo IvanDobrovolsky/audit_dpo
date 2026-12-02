@@ -3,8 +3,7 @@ RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-hardness \
 	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
-	analysis-agreement analysis-comparison analysis-composition \
-	figures figures-overview figures-hardness_map figures-length figures-audit figures-eval_table figures-rank_agreement
+	analysis-agreement analysis-comparison analysis-composition figures
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -76,22 +75,10 @@ analysis-comparison: data
 analysis-composition: data
 	$(PY) -m audit_dpo.analysis.composition
 
-figures: figures-overview figures-hardness_map figures-length figures-audit figures-eval_table figures-rank_agreement
-
-figures-overview: data
+figures: data
 	$(PY) -m audit_dpo.figures.overview
-
-figures-hardness_map: data
 	$(PY) -m audit_dpo.figures.hardness_map
-
-figures-length: data
 	$(PY) -m audit_dpo.figures.length
-
-figures-audit: data
 	$(PY) -m audit_dpo.figures.audit
-
-figures-eval_table: data
 	$(PY) -m audit_dpo.figures.eval_table
-
-figures-rank_agreement: data
 	$(PY) -m audit_dpo.figures.rank_agreement

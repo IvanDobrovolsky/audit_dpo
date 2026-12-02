@@ -129,7 +129,8 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     assert set(alpaca[["model", "arm", "seed"]].itertuples(index=False, name=None)) == {("qwen3-0.6b", "sft", 42)}
     mine = alpaca[alpaca.judge == "gpt-4o"]  # the tables give the results again, as the Q3 analysis will use them
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
-    assert alpaca_eval.lc_win_rate(mine, gamed)[0] == pytest.approx(row.ae_lc_win_rate, abs=1e-5)
+    lc, _, c = alpaca_eval.lc_win_rate(mine, gamed)
+    assert (lc, c) == (pytest.approx(row.ae_lc_win_rate, abs=1e-5), pytest.approx(row.ae_lc_c, abs=1e-6))
     mt = pd.read_parquet(config.EVAL / "judgments_mt_bench.parquet")
     assert mt_bench.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
     assert mt.reply_empty.sum() == 2 and set(mt.reply_special_tokens) == {0, 2}  # one blank reply, for each judge
@@ -180,6 +181,7 @@ def test_a_judge_with_no_calls_yet_gets_no_scores(pulled):
     score.main()  # nothing judged: only the tie has a preference
     results = pd.read_csv(score.OUT)
     assert results.ae_win_rate.isna().all() and results.ae_lc_win_rate.isna().all() and not results.complete.any()
+    assert results.ae_lc_c.isna().all()
     assert (results.mt_n_rated == 0).all()
 
 

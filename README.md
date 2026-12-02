@@ -52,10 +52,16 @@ uv sync
 ```
 
 Quick start the project from pre-computed results. It does not require API and GPU compute: the
-outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth for results calculation. 
+outputs of those experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth for results calculation. The script might take around 7 minutes to complete.
 
 ```bash
 make reproduce
+```
+
+On Windows, if you don't have `make`, run:
+
+```bash
+uv run python -m audit_dpo.reproduce
 ```
 
 To reproduce every experiment and result individually, including those that require computationally-heavy experiments with API and GPU:
@@ -79,12 +85,12 @@ To reproduce every experiment and result individually, including those that requ
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
-| figures | `make figures-overview` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
-|  | `make figures-hardness_map` | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
-|  | `make figures-length` | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
-|  | `make figures-audit` | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
-|  | `make figures-rank_agreement` | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' hardness rank of each pair against Selective DPO's |
-|  | `make figures-eval_table` | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
+| figures | `make figures` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
+|  |  | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
+|  |  | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
+|  |  | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
+|  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' hardness rank of each pair against Selective DPO's |
+|  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 
 ## Datasets and models
 
@@ -109,12 +115,15 @@ To reproduce every experiment and result individually, including those that requ
 
 ### Third-party repositories
 
-| Name | Revision | Licence |
-|---|---|---|
-| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) | `cd543a1` | Apache-2.0 |
-| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) | `587d5cf` | Apache-2.0 |
-| [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) | `3071ef9` | Apache-2.0 |
-| [lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) Space | `a4b674c` | other, no terms stated; read by tests only, not redistributed |
+| Name | Revision | Licence | Ported in |
+|---|---|---|---|
+| [github.com/tatsu-lab/alpaca_eval](https://github.com/tatsu-lab/alpaca_eval) | `cd543a1` | Apache-2.0 | [`audit_dpo/eval/alpaca_eval.py`](audit_dpo/eval/alpaca_eval.py) |
+| [github.com/lm-sys/FastChat](https://github.com/lm-sys/FastChat) | `587d5cf` | Apache-2.0 | [`audit_dpo/eval/mt_bench.py`](audit_dpo/eval/mt_bench.py) |
+| [github.com/lmarena/arena-hard-auto](https://github.com/lmarena/arena-hard-auto) | `3071ef9` | Apache-2.0 | [`audit_dpo/eval/arena_hard.py`](audit_dpo/eval/arena_hard.py) |
+| [github.com/numpy/numpy](https://github.com/numpy/numpy) | `v2.5.3` | BSD-3-Clause | [`audit_dpo/eval/alpaca_eval.py`](audit_dpo/eval/alpaca_eval.py): `tie_order`, numpy's argsort order of equal keys |
+| [huggingface.co/spaces/lmsys/mt-bench](https://huggingface.co/spaces/lmsys/mt-bench) | `a4b674c` | other, no terms stated; read by tests only, not redistributed | |
+
+The upstream licence texts are in [`LICENSES/`](LICENSES/).
 
 ### Released datasets
 
@@ -152,26 +161,25 @@ Each revision is the commit whose weights answered the benchmarks.
 |---|---|---|---|---|
 | API | judge panel, 254,844 calls | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | 3 h | $38.87 |
 |  | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 17 min | $24.44 |
-|  | 0.6B benchmark judges, 13,502 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 |  | $24.67 |
-|  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter |  | $5.11 |
+|  | 0.6B benchmark judges, 13,502 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 18 min | $24.67 |
+|  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |
 |  | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 |
-|  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94) |  | $52.62 |
-| Tracking | training curves | W&B |  | free |
-| CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | 3.7 min | free |
-| Storage | 14 models (70.9 GB), 5 datasets (0.6 GB) | Hugging Face |  | free (public repos) |
+|  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94); SFT on 1× L4, DPO and the 2-fold check on 1× A100-SXM4-80GB | about 46 h | $52.62 |
+| CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | about 7 min | free |
+| Storage | 14 models (70.9 GB), 5 datasets (0.6 GB) | Hugging Face | — | free |
 
 GPU commands: see the
 [GPU instructions](audit_dpo/train/gpu/README.md).
 
-Secrets required for compute experiments:
+Secrets for the paid and publishing steps
 
 | Secret | File |
 |---|---|
 | OpenRouter API key | `/etc/secrets/open-router` |
 | Hugging Face token | `/etc/secrets/hf` |
-| W&B API key | `/etc/secrets/forge` |
+| W&B API key (optional) | `/etc/secrets/forge` |
 
 ## Project structure
 

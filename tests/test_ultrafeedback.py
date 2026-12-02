@@ -74,6 +74,14 @@ def test_read_selector_keeps_each_learning_order_as_written(monkeypatch, tmp_pat
     assert ultrafeedback.read_selector().to_dict("list") == orders
 
 
+@pytest.mark.parametrize("order", ["0.50", "1.25", "0.5e-3", "", " 0.5", "0.", "0.0"])
+def test_read_selector_stops_on_a_learning_order_text_order_would_misrank(monkeypatch, tmp_path, order):
+    folder = fake_pins(monkeypatch, tmp_path, {"selector": "order.csv"})
+    (folder / "order.csv").write_text(f"prompt_id,learning_order\na,0.7\nb,{order}\n")
+    with pytest.raises(ValueError, match="a learning_order is not 0"):
+        ultrafeedback.read_selector()
+
+
 def test_rank_pairs_sorts_by_learning_order_then_prompt_id_and_adds_the_slices():
     pairs = ultrafeedback.rank_pairs(fake_uf(), fake_selector())
     easiest_first = [*range(19, 6, -1), 5, 6, *range(4, -1, -1)]  # p05 and p06 tie and are split by prompt_id
