@@ -1,7 +1,7 @@
 PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
-.PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-hardness \
+.PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
 	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
 	analysis-agreement analysis-comparison analysis-composition figures
 
@@ -41,8 +41,8 @@ panel-score: data
 panel-publish: data
 	$(PY) -m audit_dpo.panel.publish
 
-length-hardness: data
-	$(PY) -m audit_dpo.length.hardness
+length-difficulty: data
+	$(PY) -m audit_dpo.length.difficulty
 
 length-subsets: data
 	$(PY) -m audit_dpo.length.subsets
@@ -77,7 +77,7 @@ analysis-composition: data
 
 figures: data
 	$(PY) -m audit_dpo.figures.overview
-	$(PY) -m audit_dpo.figures.hardness_map
+	$(PY) -m audit_dpo.figures.difficulty_map
 	$(PY) -m audit_dpo.figures.length
 	$(PY) -m audit_dpo.figures.audit
 	$(PY) -m audit_dpo.figures.eval_table

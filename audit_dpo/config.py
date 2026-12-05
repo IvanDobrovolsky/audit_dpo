@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SEED = "dpo-margin-audit|phase0|v1"
-E20, MID, H50 = "E20", "MID", "H50"  # the easiest 20%, the middle and the hardest 50% by learning order
+E20, MID, H50 = "E20", "MID", "H50"  # the easiest 20%, the middle and the most difficult 50% by learning order
 N_PAIRS = 60679  # UF-binarized pairs with a unique prompt_id that Selective DPO ranks
 
 HF_ORG = "auditdpo"  # the team's Hugging Face organization, which holds the published data

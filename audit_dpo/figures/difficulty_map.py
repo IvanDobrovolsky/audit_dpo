@@ -1,4 +1,4 @@
-"""Draw the hardness map, the AI judges' verdicts along Selective DPO's order: results/figure_hardness_map.pdf."""
+"""Draw the difficulty map, the AI judges' verdicts along Selective DPO's order: results/figure_difficulty_map.pdf."""
 
 import logging
 from pathlib import Path
@@ -15,14 +15,14 @@ from audit_dpo.figures import style, votes
 
 logger = logging.getLogger(__name__)
 
-OUT = audit_dpo.config.RESULTS / "figure_hardness_map.pdf"
+OUT = audit_dpo.config.RESULTS / "figure_difficulty_map.pdf"
 E20, H50 = audit_dpo.config.E20, audit_dpo.config.H50
-SLICES = {E20: f"{E20} – Easiest 20%", H50: f"{H50} – Hardest 50%"}
+SLICES = {E20: f"{E20} – Easiest 20%", H50: f"{H50} – Most difficult 50%"}
 STACK = list(votes.CLASSES)  # bottom to top: Confirmed first, Reversed last
 
 
 def shares(pairs: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Return per slice, for each 2% hardness bin, the share of pairs in each class, of the pairs every judge answered."""
+    """Return per slice, for each 2% difficulty bin, the share of pairs in each class, of the pairs every judge answered."""
     verdicts = votes.judge_verdicts(pairs)
     whole = ~(verdicts == "X").any(axis=1)  # every judge has both orders
     percentile = 100 * (pairs["rank"] + 0.5) / (pairs["rank"].max() + 1)
@@ -35,7 +35,7 @@ def shares(pairs: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 
 def draw_areas(ax: Axes, part: pd.DataFrame) -> None:
-    """Stack one slice's class shares as steps over its hardness bins, Confirmed at the bottom."""
+    """Stack one slice's class shares as steps over its difficulty bins, Confirmed at the bottom."""
     edges = np.append(part.index.to_numpy(), part.index[-1] + 2)
     x = np.repeat(edges, 2)[1:-1]
     bottom = np.zeros(len(x))
@@ -69,7 +69,7 @@ def bracket_slices(ax: Axes, by_slice: dict[str, pd.DataFrame]) -> None:
 
 
 def draw(by_slice: dict[str, pd.DataFrame]) -> Figure:
-    """Return the share of pairs in each class along Selective DPO's hardness order, the classes named below."""
+    """Return the share of pairs in each class along Selective DPO's difficulty order, the classes named below."""
     fig = style.figure(2.5)
     ax = fig.subplots()
     for part in by_slice.values():
@@ -78,7 +78,7 @@ def draw(by_slice: dict[str, pd.DataFrame]) -> Figure:
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 10, 20, 50, 60, 70, 80, 90, 100])  # ticks where pairs were judged, so 20 and 50 are marked
     ax.set_ylim(0, 100)
-    ax.set_xlabel("Hardness percentile (Selective DPO loss)")
+    ax.set_xlabel("Difficulty percentile (Selective DPO loss)")
     ax.set_ylabel("Share of pairs (%)")
     handles = [Patch(color=color, label=f"{name} ({split})") for name, (_, color, split) in votes.CLASSES.items()]
     fig.legend(

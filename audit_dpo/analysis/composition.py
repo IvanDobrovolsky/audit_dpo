@@ -1,4 +1,4 @@
-"""Count what each DPO method trains on: pairs from Selective DPO's hard and easy halves, and flipped labels."""
+"""Count what each DPO method trains on: pairs from Selective DPO's difficult and easy halves, and flipped labels."""
 
 import logging
 
@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "analysis_composition.csv"
 
-CLASSES = ("Reversed", "Confirmed", "Contested", "Missing")  # the panel's class of each pair in the hard half
+CLASSES = ("Reversed", "Confirmed", "Contested", "Missing")  # the panel's class of each pair in the difficult half
 
 
 def pairs() -> pd.DataFrame:
@@ -22,12 +22,17 @@ def pairs() -> pd.DataFrame:
 
 
 def composition(table: pd.DataFrame, method: str, column: str | None) -> dict[str, str | int]:
-    """Return one method's pairs: how many, from which half, how many with flipped labels, its hard pairs by class."""
+    """Return one method's pairs: how many, from which half, how many flipped, its difficult pairs by class."""
     kept = table if column is None else table[table[column].astype(bool)]
-    hard = kept[kept.slice.eq(audit_dpo.config.H50)]
+    difficult = kept[kept.slice.eq(audit_dpo.config.H50)]
     flipped = int(kept.flip.sum()) if method == audit_dpo.config.FLIPPED else 0
-    counts = {"method": method, "pairs": len(kept), "hard_half": len(hard), "easy_half": len(kept) - len(hard)}
-    return counts | {"flipped": flipped} | {f"hard_{c.lower()}": int(hard.cls.eq(c).sum()) for c in CLASSES}
+    counts = {
+        "method": method,
+        "pairs": len(kept),
+        "difficult_half": len(difficult),
+        "easy_half": len(kept) - len(difficult),
+    }
+    return counts | {"flipped": flipped} | {f"difficult_{c.lower()}": int(difficult.cls.eq(c).sum()) for c in CLASSES}
 
 
 def table_text() -> str:

@@ -1,10 +1,10 @@
-"""Tests of the figures: one verdict per judge from its two orders, the hardness shares, and byte-stable PDFs."""
+"""Tests of the figures: one verdict per judge from its two orders, the difficulty shares, and byte-stable PDFs."""
 
 import pandas as pd
 import pytest
 
 import audit_dpo.config
-from audit_dpo.figures import audit, eval_table, hardness_map, length, rank_agreement, votes
+from audit_dpo.figures import audit, difficulty_map, eval_table, length, rank_agreement, votes
 
 
 def pairs_with(**columns: list[str]) -> pd.DataFrame:
@@ -35,10 +35,10 @@ def test_a_judge_s_two_orders_become_one_verdict_and_a_split_counts_half():
     ]
 
 
-def test_the_hardness_shares_leave_out_pairs_with_a_missing_vote_and_sum_to_one_per_bin():
+def test_the_difficulty_shares_leave_out_pairs_with_a_missing_vote_and_sum_to_one_per_bin():
     pairs = pairs_with(v_claude_o1=["R", "R", "C", "X"], v_claude_o2=["R", "C", "C", "C"])
     pairs = pairs.assign(slice=["H50"] * 4, rank=[96, 97, 98, 99])
-    shares = hardness_map.shares(pairs)["H50"]  # percentiles 96.5 and 97.5 share the 96% bin, 98.5 is in 98%
+    shares = difficulty_map.shares(pairs)["H50"]  # percentiles 96.5 and 97.5 share the 96% bin, 98.5 is in 98%
     assert shares.loc[96].tolist() == pytest.approx([0, 1, 0, 0, 0])  # nets -1 and -2 both lean to the label
     assert shares.loc[98].tolist() == pytest.approx([1, 0, 0, 0, 0]) and len(shares) == 2
 
@@ -84,7 +84,7 @@ def test_the_benchmark_figure_is_one_byte_stable_pdf():
     assert first == eval_table.figures()
 
 
-@pytest.mark.parametrize("module", [hardness_map, length, audit, rank_agreement])
+@pytest.mark.parametrize("module", [difficulty_map, length, audit, rank_agreement])
 def test_the_panel_figures_are_byte_stable_pdfs(module):
     if not all(audit_dpo.config.INPUTS[name].path.exists() for name in ("panel_pairs", "panel_audit")):
         pytest.skip("the panel's tables are not downloaded (make data)")

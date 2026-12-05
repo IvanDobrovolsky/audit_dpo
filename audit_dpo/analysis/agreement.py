@@ -45,17 +45,17 @@ def tie_break(prompt_ids: pd.Index) -> np.ndarray:
     return np.argsort(np.argsort(prompt_ids.to_numpy(dtype=str), kind="stable"), kind="stable")
 
 
-def hardest_half(score: np.ndarray, ids: np.ndarray) -> np.ndarray:
+def most_difficult_half(score: np.ndarray, ids: np.ndarray) -> np.ndarray:
     """Mark the n // 2 highest scores, breaking ties by the id key so the cut is reproducible."""
     ranked = np.lexsort((ids, score))
-    hard = np.zeros(len(score), dtype=bool)
-    hard[ranked[len(score) - len(score) // 2 :]] = True
-    return hard
+    difficult = np.zeros(len(score), dtype=bool)
+    difficult[ranked[len(score) - len(score) // 2 :]] = True
+    return difficult
 
 
 def agreement(ours: np.ndarray, theirs: np.ndarray, ids: np.ndarray) -> dict[str, float]:
-    """Spearman's rho of two scores, and the overlap, Jaccard and Cohen's kappa of their hardest halves."""
-    a, b = hardest_half(ours, ids), hardest_half(theirs, ids)
+    """Spearman's rho of two scores, and the overlap, Jaccard and Cohen's kappa of their most difficult halves."""
+    a, b = most_difficult_half(ours, ids), most_difficult_half(theirs, ids)
     n, k, both = len(ids), int(a.sum()), int((a & b).sum())
     observed = (both + int((~a & ~b).sum())) / n
     expected = (k / n) ** 2 + (1 - k / n) ** 2

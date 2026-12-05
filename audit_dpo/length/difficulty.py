@@ -1,4 +1,4 @@
-"""Write results/length_hardness.json: answer length against model loss, GPT-4 score gap and human preference."""
+"""Write results/length_difficulty.json: answer length against model loss, GPT-4 score gap and human preference."""
 
 import gzip
 import json
@@ -17,7 +17,7 @@ from audit_dpo import ultrafeedback
 
 logger = logging.getLogger(__name__)
 
-OUT = audit_dpo.config.RESULTS / "length_hardness.json"
+OUT = audit_dpo.config.RESULTS / "length_difficulty.json"
 ORDERINGS = {
     "Qwen2.5-7B": "selector",
     "Gemma": "selector_gemma",
@@ -52,18 +52,18 @@ def load_pairs() -> pd.DataFrame:
     return pairs
 
 
-def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JsonValue]:
+def uf_model_difficulty(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     """Return length and chosen-longer shares by model-loss percentile bin and by length decile, per ordering."""
     out = {}
     len_dec = pd.qcut(pairs.total, 10, labels=False)
     for name in ORDERINGS:
         pct, z = pairs[f"pct_{name}"], pairs[f"z_{name}"]
-        hbin = np.minimum((pct // 5).astype(int), 19)  # 20 bins of 5 percentiles
-        by_h = []
+        difficulty_bin = np.minimum((pct // 5).astype(int), 19)  # 20 bins of 5 percentiles
+        by_difficulty = []
         for b in range(20):
-            group = pairs[hbin == b]
+            group = pairs[difficulty_bin == b]
             non_tie = group[~group.tie]
-            by_h.append(
+            by_difficulty.append(
                 {
                     "bin": b,
                     "pct_lo": 5 * b,
@@ -98,7 +98,7 @@ def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JsonValue]:
                 }
             )
         out[name] = {
-            "by_hardness": by_h,
+            "by_difficulty": by_difficulty,
             "by_length_decile": by_len,
             "spearman_abs_margin_vs_total": rounded(spearmanr(z.abs(), pairs.total).statistic),
             "spearman_margin_vs_total": rounded(spearmanr(z, pairs.total).statistic),
@@ -106,8 +106,8 @@ def uf_model_hardness(pairs: pd.DataFrame) -> dict[str, JsonValue]:
     return out
 
 
-def uf_label_hardness(pairs: pd.DataFrame) -> list[dict[str, JsonValue]]:
-    """Return length and chosen-longer shares by GPT-4's score gap, chosen minus rejected (0 = tie = hardest call)."""
+def uf_label_difficulty(pairs: pd.DataFrame) -> list[dict[str, JsonValue]]:
+    """Return length and chosen-longer shares by GPT-4's score gap, chosen minus rejected (0 = tie = most difficult)."""
     gap = pairs.score_chosen - pairs.score_rejected
     # ranges up to each label, so the few gaps off the 0.5 grid (one pair has 1.3) fall in a bin too
     bins = [
@@ -174,13 +174,13 @@ def hs3() -> dict[str, JsonValue]:
 
 
 def report() -> str:
-    """Return the text of results/length_hardness.json."""
+    """Return the text of results/length_difficulty.json."""
     pairs = load_pairs()
     res = {
         "uf_n": len(pairs),
         "uf_regime_counts": pairs.regime.value_counts().to_dict(),
-        "uf_model_hardness": uf_model_hardness(pairs),
-        "uf_label_hardness": uf_label_hardness(pairs),
+        "uf_model_difficulty": uf_model_difficulty(pairs),
+        "uf_label_difficulty": uf_label_difficulty(pairs),
         "helpsteer3": hs3(),
     }
     return json.dumps(res, indent=1, ensure_ascii=False) + "\n"

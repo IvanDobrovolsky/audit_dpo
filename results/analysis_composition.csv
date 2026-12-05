@@ -1,4 +1,4 @@
-method,pairs,hard_half,easy_half,flipped,hard_reversed,hard_confirmed,hard_contested,hard_missing
+method,pairs,difficult_half,easy_half,flipped,difficult_reversed,difficult_confirmed,difficult_contested,difficult_missing
 full_dpo,60679,30339,30340,0,4213,9251,16514,361
 selective_dpo,30340,0,30340,0,0,0,0,0
 audit_dpo,60679,30339,30340,4213,4213,9251,16514,361

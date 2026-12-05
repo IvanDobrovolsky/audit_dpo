@@ -16,7 +16,7 @@ import audit_dpo.config
 import audit_dpo.log
 from audit_dpo.analysis import comparison
 from audit_dpo.figures import style
-from audit_dpo.length import hardness
+from audit_dpo.length import difficulty
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +27,13 @@ JUDGES = {"gpt-4o": True, "deepseek-v3.1": False}  # filled marker for GPT-4o, h
 
 
 def curve(lengths: dict[str, JsonValue], order: str, key: str) -> tuple[np.ndarray, np.ndarray]:
-    """Return an order's 5% hardness bins' centres and one length statistic per bin, in thousand characters."""
-    bins = lengths["uf_model_hardness"][order]["by_hardness"]
+    """Return an order's 5% difficulty bins' centres and one length statistic per bin, in thousand characters."""
+    bins = lengths["uf_model_difficulty"][order]["by_difficulty"]
     return np.array([b["pct_lo"] + 2.5 for b in bins]), np.array([b[key] / 1000 for b in bins])
 
 
 def draw_ranking(ax: Axes, lengths: dict[str, JsonValue]) -> None:
-    """Draw the median pair length per hardness bin under Selective DPO's ranking, its middle half, and the cut."""
+    """Draw the median pair length per difficulty bin under Selective DPO's ranking, its middle half, and the cut."""
     x, median = curve(lengths, MAIN_ORDER, "median_total")
     low, high = (curve(lengths, MAIN_ORDER, key)[1] for key in ("q25_total", "q75_total"))
     ax.fill_between(x, low, high, color=style.INK, alpha=0.08, linewidth=0)
@@ -49,7 +49,7 @@ def draw_ranking(ax: Axes, lengths: dict[str, JsonValue]) -> None:
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 25, 50, 75, 100])
     ax.set_ylim(0, None)
-    ax.set_xlabel("Hardness percentile, Selective DPO’s ranking")
+    ax.set_xlabel("Difficulty percentile, Selective DPO’s ranking")
     ax.set_ylabel("Both answers’ length (thousand characters)")
     ax.set_title("(a) Length shapes the ranking", loc="left", fontweight="bold")
 
@@ -119,7 +119,7 @@ def draw(lengths: dict[str, JsonValue], differences: pd.DataFrame) -> Figure:
 
 def figures() -> dict[Path, bytes]:
     """Return the figure as PDF bytes by its path, drawn from the length and comparison results."""
-    lengths = json.loads(hardness.OUT.read_text(encoding="utf-8"))
+    lengths = json.loads(difficulty.OUT.read_text(encoding="utf-8"))
     table = pd.read_csv(comparison.OUT)
     differences = table[(table.statistic == "ae_lc_win_rate") & table.arm.isin(CONTROLS)]
     differences = differences[differences.baseline == "selective_dpo"]

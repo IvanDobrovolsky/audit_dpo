@@ -21,7 +21,7 @@ def h(purpose, key):
 
 
 def fake_pairs(n=201, seed=0):
-    """Fake ranked pairs: unique ranks, H50 = the hardest n // 2, many equal totals, and a regime per pair."""
+    """Fake ranked pairs: unique ranks, H50 = the most difficult n // 2, many equal totals, and a regime per pair."""
     rng = np.random.default_rng(seed)
     rank = rng.permutation(n)
     return pd.DataFrame(

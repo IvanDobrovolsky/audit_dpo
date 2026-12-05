@@ -12,7 +12,7 @@ from scipy.stats import ks_2samp
 import audit_dpo.config
 import audit_dpo.log
 from audit_dpo import sampling, ultrafeedback
-from audit_dpo.length import config, hardness
+from audit_dpo.length import config, difficulty
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +97,11 @@ def balance(t: pd.DataFrame) -> dict[str, JsonValue]:
             "median_total": float(s.total.median()),
             "mean_total": round(float(s.total.mean()), 1),
             "ks_total_vs_easy50": round(float(ks_2samp(s.total, easy_total).statistic), 4),
-            "task_share": hardness.share(s.regime == "task"),
-            "score_tie_share": hardness.share(s.tie == 1),
+            "task_share": difficulty.share(s.regime == "task"),
+            "score_tie_share": difficulty.share(s.tie == 1),
             "empty_chosen": int((s.lc == 0).sum()),
             "empty_rejected": int((s.lr == 0).sum()),
-            "chosen_longer_share": {r: hardness.share(chosen_longer[decided.regime == r]) for r in ["chat", "task"]},
+            "chosen_longer_share": {r: difficulty.share(chosen_longer[decided.regime == r]) for r in ["chat", "task"]},
         }
     return out
 

@@ -9,19 +9,19 @@
 ## Abstract
 
 Data selection methods for Direct Preference Optimization (DPO) often drop a large amount of costly and scarce
-preference data. For example, Selective DPO removes the 50% of preference pairs that a model finds hardest to learn,
-reporting increased performance. However, a high DPO loss can also indicate examples with incorrectly flipped labels,
-or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using a
-judge panel. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
+preference data. For example, Selective DPO removes the 50% of preference pairs that a model finds most difficult to
+learn, reporting increased performance. However, a high DPO loss can also indicate examples with incorrectly flipped
+labels, or simply reflect sequence-length bias. We present Audit DPO, which identifies mislabeled preference data using
+a judge panel. Furthermore, we decouple difficulty from verbosity using two length-controlled baselines: Len-50 (random
 sampling matching Selective DPO’s length distribution) and Easy-Len-50 (Selective DPO difficulty filtering within each
-length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0 and MT-Bench. Our
-results demonstrate when it is beneficial to relabel hard pairs rather than discarding them, and investigate if
-Selective DPO’s gains are indeed from length bias.
+length decile). We train on a Qwen3 model ladder (0.6B–1.7B) and evaluate on AlpacaEval 2.0 and MT-Bench. Our results
+demonstrate when it is beneficial to relabel difficult pairs rather than discarding them, and investigate if Selective
+DPO’s gains are indeed from length bias.
 
 ## Research questions
 
 1. How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
-   many are actually hard?
+   many are actually difficult?
 2. Does fixing the mislabeled pairs give a better model than dropping them (Selective DPO) or keeping them (Full DPO)?
 3. How much of the ranking, and of the gain, comes from response length?
 
@@ -31,7 +31,7 @@ Selective DPO’s gains are indeed from length bias.
 flowchart LR
     data[("UltraFeedback pairs,<br/>ranked by difficulty")]
     panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
-    length["<b>length</b><br/>Answer length vs Selective DPO's hardness,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
+    length["<b>length</b><br/>Answer length vs Selective DPO's difficulty,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
     train["<b>train</b><br/>SFT, then DPO on 6 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO"]
     eval["<b>eval</b><br/>GPT-4o and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
     analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
@@ -73,23 +73,23 @@ To reproduce every experiment and result individually, including those that requ
 |  | `make panel-rater` | `annotations/<rater>.csv` | labelling page in a browser. Prompt, Answer A and answer B|
 |  | `make panel-score` | [`panel_summary.json`](results/panel_summary.json), [`panel_reliability.json`](results/panel_reliability.json), [`panel_audit.json`](results/panel_audit.json) | class shares, agreement, audit |
 |  | `make panel-publish` | [`auditdpo/panel`](https://huggingface.co/datasets/auditdpo/panel) | answers and tables exported to Hugging Face |
-| length | `make length-hardness` | [`length_hardness.json`](results/length_hardness.json) | length vs hardness split |
+| length | `make length-difficulty` | [`length_difficulty.json`](results/length_difficulty.json) | length vs difficulty split |
 |  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
 |  | `make length-publish` | [`auditdpo/length`](https://huggingface.co/datasets/auditdpo/length) | subset table exported to Hugging Face |
 | train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the six training sets |
 |  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
-|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold hardness and replies on the GPU host |
+|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold difficulty and replies on the GPU host |
 | eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
 |  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
-|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our hardness vs Selective DPO's comparison |
+|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our difficulty vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
 | figures | `make figures` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
-|  |  | [`figure_hardness_map.pdf`](results/figure_hardness_map.pdf) | AI judges' verdicts along Selective DPO's hardness order |
+|  |  | [`figure_difficulty_map.pdf`](results/figure_difficulty_map.pdf) | AI judges' verdicts along Selective DPO's difficulty order |
 |  |  | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
 |  |  | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
-|  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' hardness rank of each pair against Selective DPO's |
+|  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' difficulty rank of each pair against Selective DPO's |
 |  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 
 ## Datasets and models
@@ -188,7 +188,7 @@ Secrets for the paid and publishing steps
 
 - [`audit_dpo/`](audit_dpo/): Common code and pinned revisions
   - [`panel/`](audit_dpo/panel/): judge panel and the authors' audit
-  - [`length/`](audit_dpo/length/): length vs hardness and the training subsets 
+  - [`length/`](audit_dpo/length/): length vs difficulty and the training subsets 
   - [`train/`](audit_dpo/train/): training sets and the bundle; [`gpu/`](audit_dpo/train/gpu/) is the GPU host's code
   - [`eval/`](audit_dpo/eval/): benchmark judges and scores
   - [`analysis/`](audit_dpo/analysis/): method comparisons

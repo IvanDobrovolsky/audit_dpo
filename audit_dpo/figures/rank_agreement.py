@@ -1,4 +1,4 @@
-"""Draw our models' hardness rank against Selective DPO's, pair by pair: results/figure_rank_agreement.pdf."""
+"""Draw our models' difficulty rank against Selective DPO's, pair by pair: results/figure_rank_agreement.pdf."""
 
 import json
 import logging
@@ -22,7 +22,7 @@ BIN = 2  # percentiles per bin of Selective DPO's ranking
 
 
 def ranks(folder: Path) -> pd.DataFrame:
-    """Return each pair's hardness percentile under Selective DPO's ranking and under each of our models' held-out loss."""
+    """Return each pair's difficulty percentile under Selective DPO's ranking and under each of our models' held-out loss."""
     table = pd.read_csv(audit_dpo.config.INPUTS["selector"].path, usecols=["prompt_id", "learning_order"])
     for model in COLORS:
         path = folder / model / audit_dpo.train.config.PER_PAIR_LOSSES["heldout_2fold"]
@@ -54,8 +54,8 @@ def draw(table: pd.DataFrame, rho: dict[str, tuple[float, float]]) -> Figure:
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_aspect("equal")
     ax.grid()
-    ax.set_xlabel("Hardness percentile, Selective DPO (Qwen2.5-7B)")
-    ax.set_ylabel("Hardness percentile, our model")
+    ax.set_xlabel("Difficulty percentile, Selective DPO (Qwen2.5-7B)")
+    ax.set_ylabel("Difficulty percentile, our model")
     key = ax.legend(loc="upper left", fontsize=6.5, handlelength=1.4, frameon=True, facecolor="white", edgecolor="none")
     key.set_zorder(0.9)  # over the grid and the cuts, under the data
     return fig

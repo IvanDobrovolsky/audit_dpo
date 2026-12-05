@@ -105,10 +105,10 @@ def draw_data(ax: Axes, counts: Counts) -> None:
     _, x, _ = STAGES["data"]
     w, h, rows = 0.26, 0.66, 12
     top, pitch = MID + h / 2, h / rows
-    shade = LinearSegmentedColormap.from_list("hardness", ["#EDEDED", "#6E6E6E"])
+    shade = LinearSegmentedColormap.from_list("difficulty", ["#EDEDED", "#6E6E6E"])
     box(ax, x, top - h, w, h)
     cell = (w - 0.08) / 2
-    for i in range(rows):  # each row a pair, the chosen and the rejected answer, darker as it gets harder
+    for i in range(rows):  # each row a pair, the chosen and the rejected answer, darker as it gets more difficult
         y = top - (i + 1) * pitch + 0.012
         for j in range(2):
             ax.add_patch(

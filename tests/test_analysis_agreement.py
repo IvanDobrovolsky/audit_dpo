@@ -23,19 +23,19 @@ def test_identical_scores_agree_fully_and_reversed_scores_disagree_fully():
     assert (reverse["overlap"], reverse["jaccard"], reverse["kappa"]) == (0.0, 0.0, -1.0)
 
 
-def test_hardest_half_takes_the_top_n_over_2_and_breaks_ties_by_prompt_id():
-    hard = agreement.hardest_half(np.zeros(5), _ids(5))
-    assert hard.tolist() == [False, False, False, True, True]
-    assert agreement.hardest_half(np.array([5.0, 1.0, 4.0, 2.0]), _ids(4)).tolist() == [True, False, True, False]
+def test_most_difficult_half_takes_the_top_n_over_2_and_breaks_ties_by_prompt_id():
+    difficult = agreement.most_difficult_half(np.zeros(5), _ids(5))
+    assert difficult.tolist() == [False, False, False, True, True]
+    assert agreement.most_difficult_half(np.array([5.0, 1.0, 4.0, 2.0]), _ids(4)).tolist() == [True, False, True, False]
 
 
-def test_each_order_is_judged_by_its_own_hardest_half():
+def test_each_order_is_judged_by_its_own_most_difficult_half():
     ids = _ids(8)
     order_a = np.arange(8.0)
-    order_b = np.array([0.0, 1.0, 2.0, 7.0, 6.0, 5.0, 3.0, 4.0])  # its hardest half is p003, p004, p005, p007
+    order_b = np.array([0.0, 1.0, 2.0, 7.0, 6.0, 5.0, 3.0, 4.0])  # its most difficult half is p003, p004, p005, p007
     ours = order_b.copy()
     assert agreement.agreement(ours, order_b, ids)["overlap"] == 1.0
-    assert agreement.agreement(ours, order_a, ids)["overlap"] == 0.75  # A's hardest half is p004 to p007
+    assert agreement.agreement(ours, order_a, ids)["overlap"] == 0.75  # A's most difficult half is p004 to p007
 
 
 def test_seed_scores_average_each_seeds_checkpoints():

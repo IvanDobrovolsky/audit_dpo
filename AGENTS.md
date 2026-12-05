@@ -9,7 +9,7 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 
 - `audit_dpo/`: one package. Its root holds the code and pins more than one step shares and `reproduce.py`; one
   subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit), `length/` (length
-  against hardness and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
+  against difficulty and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
   host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of the results) and
   `figures/` (the paper's figures, one script each, with their shared `style.py`). A step imports only `audit_dpo/`'s
   root and earlier steps.

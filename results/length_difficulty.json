@@ -4,9 +4,9 @@
   "chat": 38525,
   "task": 22154
  },
- "uf_model_hardness": {
+ "uf_model_difficulty": {
   "Qwen2.5-7B": {
-   "by_hardness": [
+   "by_difficulty": [
     {
      "bin": 0,
      "pct_lo": 0,
@@ -394,7 +394,7 @@
    "spearman_margin_vs_total": 0.2413
   },
   "Gemma": {
-   "by_hardness": [
+   "by_difficulty": [
     {
      "bin": 0,
      "pct_lo": 0,
@@ -782,7 +782,7 @@
    "spearman_margin_vs_total": 0.1628
   },
   "Llama": {
-   "by_hardness": [
+   "by_difficulty": [
     {
      "bin": 0,
      "pct_lo": 0,
@@ -1170,7 +1170,7 @@
    "spearman_margin_vs_total": 0.1735
   },
   "Mistral": {
-   "by_hardness": [
+   "by_difficulty": [
     {
      "bin": 0,
      "pct_lo": 0,
@@ -1558,7 +1558,7 @@
    "spearman_margin_vs_total": 0.1503
   }
  },
- "uf_label_hardness": [
+ "uf_label_difficulty": [
   {
    "gap": "tie (0)",
    "n": 7290,

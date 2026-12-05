@@ -9,8 +9,8 @@ import pandas as pd
 import audit_dpo.config
 import audit_dpo.eval.score
 import audit_dpo.figures.audit
+import audit_dpo.figures.difficulty_map
 import audit_dpo.figures.eval_table
-import audit_dpo.figures.hardness_map
 import audit_dpo.figures.length
 import audit_dpo.figures.overview
 import audit_dpo.figures.rank_agreement
@@ -20,7 +20,7 @@ import audit_dpo.panel.config
 import audit_dpo.panel.score
 from audit_dpo.analysis import agreement, comparison, composition
 from audit_dpo.eval import jobs
-from audit_dpo.length import hardness, subsets
+from audit_dpo.length import difficulty, subsets
 from audit_dpo.panel import audit
 from audit_dpo.train import bundle
 
@@ -41,7 +41,7 @@ def length_outputs() -> dict[Path, str | bytes]:
     """Return the length step's results and its published subset table."""
     table, summary = subsets.build()
     pinned = audit_dpo.config.INPUTS["length_subsets"].path
-    return {hardness.OUT: hardness.report(), subsets.SUMMARY: summary, pinned: table}
+    return {difficulty.OUT: difficulty.report(), subsets.SUMMARY: summary, pinned: table}
 
 
 def train_outputs() -> dict[Path, str | bytes]:
@@ -66,7 +66,7 @@ def figure_outputs() -> dict[Path, str | bytes]:
     """Return every figure, drawn from the pinned inputs and the results files."""
     scripts = (
         audit_dpo.figures.overview,
-        audit_dpo.figures.hardness_map,
+        audit_dpo.figures.difficulty_map,
         audit_dpo.figures.length,
         audit_dpo.figures.audit,
         audit_dpo.figures.eval_table,
