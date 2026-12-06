@@ -1,7 +1,18 @@
+% references.bib: "Are Hard Examples Hard or Mislabeled? A Label-Swap Test of Discarded Pairs in
+% Direct Preference Optimization".
+%
+% One entry per reference: 230 kept in the 2026-10-06 consolidation of the project's literature notes
+% (deduplicated) plus 5 added for the analysis methods and two cite-only papers (235 entries).
+% docs/related-work.md lists the same keys by category with one line each.
+% Metadata was fetched from the arXiv API, ACL Anthology, Crossref, OpenAlex, Open Library, PMLR, the
+% NeurIPS/ICLR/COLM accepted-paper lists, AAAI OJS, Hugging Face and the publishers' pages on
+% 2026-10-06. Published
+% venues are used where they exist; arXiv otherwise. Entries whose metadata could not be checked
+% against an authoritative record carry note = {metadata not verified ...}.
 % Keys: first-author surname + year + first non-stopword of the title.
 
 
-% ======== The pre-analysis plan's references, Selective DPO first (24) ========
+% ======== Closest prior work (31) ========
 
 @inproceedings{gao2025principled,
   author       = {Chengqian Gao and Haonan Li and Liu Liu and Zeke Xie and Peilin Zhao and Zhiqiang Xu},
@@ -14,162 +25,6 @@
   url          = {https://proceedings.mlr.press/v267/gao25f.html}
 }
 
-@inproceedings{rafailov2023direct,
-  author       = {Rafael Rafailov and Archit Sharma and Eric Mitchell and Stefano Ermon and Christopher D. Manning and Chelsea Finn},
-  title        = {Direct Preference Optimization: Your Language Model is Secretly a Reward Model},
-  booktitle    = {Advances in Neural Information Processing Systems},
-  volume       = {36},
-  year         = {2023},
-  url          = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html}
-}
-
-@inproceedings{cui2024ultrafeedback,
-  author       = {Ganqu Cui and Lifan Yuan and Ning Ding and Guanming Yao and Bingxiang He and Wei Zhu and Yuan Ni and Guotong Xie and Ruobing Xie and Yankai Lin and others},
-  title        = {{UltraFeedback}: Boosting Language Models with Scaled {AI} Feedback},
-  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {235},
-  pages        = {9722--9744},
-  year         = {2024},
-  url          = {https://proceedings.mlr.press/v235/cui24f.html},
-  note         = {Overall-score bug documented in the UltraFeedback GitHub issue 8}
-}
-
-@inproceedings{dubois2024lengthcontrolled,
-  author       = {Yann Dubois and Percy Liang and Tatsunori Hashimoto},
-  title        = {Length-Controlled {AlpacaEval}: A Simple Debiasing of Automatic Evaluators},
-  booktitle    = {Conference on Language Modeling (COLM)},
-  year         = {2024},
-  url          = {https://openreview.net/forum?id=CybBmzWBX0}
-}
-
-@misc{li2023alpacaeval,
-  author       = {Xuechen Li and Tianyi Zhang and Yann Dubois and Rohan Taori and Ishaan Gulrajani and Carlos Guestrin and Percy Liang and Tatsunori B. Hashimoto},
-  title        = {{AlpacaEval}: An Automatic Evaluator of Instruction-following Models},
-  year         = {2023},
-  month        = may,
-  howpublished = {\url{https://github.com/tatsu-lab/alpaca_eval}},
-  note         = {The pre-analysis plan's reference [9]}
-}
-
-@inproceedings{zheng2023judging,
-  author       = {Lianmin Zheng and Wei-Lin Chiang and Ying Sheng and Siyuan Zhuang and Zhanghao Wu and Yonghao Zhuang and Zi Lin and Zhuohan Li and Dacheng Li and Eric P. Xing and others},
-  title        = {Judging {LLM-as-a-Judge} with {MT-Bench} and Chatbot Arena},
-  booktitle    = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
-  volume       = {36},
-  year         = {2023},
-  url          = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/91f18a1287b398d378ef22505bf41832-Abstract-Datasets_and_Benchmarks.html}
-}
-
-@misc{li2024crowdsourced,
-  author       = {Tianle Li and Wei-Lin Chiang and Evan Frick and Lisa Dunlap and Tianhao Wu and Banghua Zhu and Joseph E. Gonzalez and Ion Stoica},
-  title        = {From Crowdsourced Data to High-Quality Benchmarks: {Arena-Hard} and {BenchBuilder} Pipeline},
-  year         = {2024},
-  eprint       = {2406.11939},
-  archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2406.11939},
-  note         = {The pre-analysis plan's reference [7]; title and authors checked on the arXiv API, 2026-11-30}
-}
-
-@misc{li2024live,
-  author       = {Tianle Li and Wei-Lin Chiang and Evan Frick and Lisa Dunlap and Banghua Zhu and Joseph E. Gonzalez and Ion Stoica},
-  title        = {From Live Data to High-Quality Benchmarks: The {Arena-Hard} Pipeline},
-  year         = {2024},
-  month        = apr,
-  url          = {https://lmsys.org/blog/2024-04-19-arena-hard/},
-  note         = {Blog post; the pre-analysis plan's reference [8]}
-}
-
-@misc{yang2025qwen3,
-  author       = {An Yang and Anfeng Li and Baosong Yang and Beichen Zhang and Binyuan Hui and Bo Zheng and Bowen Yu and Chang Gao and Chengen Huang and Chenxu Lv and others},
-  title        = {{Qwen3} Technical Report},
-  year         = {2025},
-  eprint       = {2505.09388},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2505.09388},
-  note         = {Cited for Qwen3-0.6B-Base and Qwen3-1.7B-Base (policies)}
-}
-
-@misc{vonwerra2020trl,
-  author       = {Leandro von Werra and Younes Belkada and Lewis Tunstall and Edward Beeching and Tristan Thrush and Nathan Lambert and Shengyi Huang and Kashif Rasul and Quentin Gallou{\'e}dec},
-  title        = {{TRL}: Transformers Reinforcement Learning},
-  howpublished = {GitHub repository},
-  year         = {2020},
-  url          = {https://github.com/huggingface/trl},
-  note         = {Citation metadata from the repository CITATION.cff}
-}
-
-@inproceedings{paszke2019pytorch,
-  author       = {Adam Paszke and Sam Gross and Francisco Massa and Adam Lerer and James Bradbury and Gregory Chanan and Trevor Killeen and Zeming Lin and Natalia Gimelshein and Luca Antiga and Alban Desmaison and Andreas K{\"o}pf and Edward Yang and Zach DeVito and Martin Raison and Alykhan Tejani and Sasank Chilamkurthy and Benoit Steiner and Lu Fang and Junjie Bai and Soumith Chintala},
-  title        = {{PyTorch}: An Imperative Style, High-Performance Deep Learning Library},
-  booktitle    = {Advances in Neural Information Processing Systems 32},
-  pages        = {8024--8035},
-  year         = {2019},
-  url          = {http://papers.neurips.cc/paper/9015-pytorch-an-imperative-style-high-performance-deep-learning-library.pdf},
-  note         = {The pre-analysis plan's reference [13]}
-}
-
-@article{fleiss1971measuring,
-  author       = {Joseph L. Fleiss},
-  title        = {Measuring Nominal Scale Agreement Among Many Raters},
-  journal      = {Psychological Bulletin},
-  volume       = {76},
-  number       = {5},
-  pages        = {378--382},
-  year         = {1971},
-  doi          = {10.1037/h0031619},
-  note         = {Metadata from memory [agent-reported]; check the DOI before the final paper}
-}
-
-@inproceedings{panickssery2024llm,
-  author       = {Arjun Panickssery and Samuel R. Bowman and Shi Feng},
-  title        = {{LLM} Evaluators Recognize and Favor Their Own Generations},
-  booktitle    = {Advances in Neural Information Processing Systems},
-  volume       = {37},
-  year         = {2024},
-  url          = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/7f1f0218e45f5414c79c0679633e47bc-Abstract-Conference.html}
-}
-
-@inproceedings{zhang2025diverging,
-  author       = {Michael JQ Zhang and Zhilin Wang and Jena D. Hwang and Yi Dong and Olivier Delalleau and Yejin Choi and Eunsol Choi and Xiang Ren and Valentina Pyatkin},
-  title        = {Diverging Preferences: When do Annotators Disagree and do Models Know?},
-  booktitle    = {Proceedings of the 42nd International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {267},
-  pages        = {76193--76212},
-  year         = {2025},
-  url          = {https://proceedings.mlr.press/v267/zhang25bx.html}
-}
-
-@inproceedings{park2024disentangling,
-  author       = {Park, Ryan and Rafailov, Rafael and Ermon, Stefano and Finn, Chelsea},
-  title        = {Disentangling Length from Quality in Direct Preference Optimization},
-  booktitle    = {Findings of the Association for Computational Linguistics: ACL 2024},
-  pages        = {4998--5017},
-  year         = {2024},
-  doi          = {10.18653/v1/2024.findings-acl.297},
-  url          = {https://aclanthology.org/2024.findings-acl.297/}
-}
-
-@inproceedings{singhal2024long,
-  author       = {Prasann Singhal and Tanya Goyal and Jiacheng Xu and Greg Durrett},
-  title        = {A Long Way to Go: Investigating Length Correlations in {RLHF}},
-  booktitle    = {Conference on Language Modeling (COLM)},
-  year         = {2024},
-  url          = {https://openreview.net/forum?id=G8LaO1P0xv}
-}
-
-@misc{qi2025difficultybased,
-  author       = {Xuan Qi and Rongwu Xu and Zhijing Jin},
-  title        = {Difficulty-Based Preference Data Selection by {DPO} Implicit Reward Gap},
-  year         = {2025},
-  eprint       = {2508.04149},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2508.04149}
-}
-
 @inproceedings{yeh2025clean,
   author       = {Samuel Yeh and Sharon Li},
   title        = {Clean First, Align Later: Benchmarking Preference Data Cleaning for Reliable {LLM} Alignment},
@@ -180,157 +35,8 @@
   url          = {https://openreview.net/forum?id=Qa4ADWDTIY},
   doi          = {10.52202/085713-4149},
   eprint       = {2509.23564},
-  archivePrefix= {arXiv},
-  note         = {Accept (poster); reviewer ratings 4, 5, 4, 5 out of 6 (checked in OpenReview data, 2026-10-31). DOI and pages checked on Crossref, 2026-11-24}
+  archivePrefix= {arXiv}
 }
-
-@misc{yeh2024reliable,
-  author       = {Min-Hsuan Yeh and Leitian Tao and Jeffrey Wang and Xuefeng Du and Yixuan Li},
-  title        = {How Reliable Is Human Feedback For Aligning Large Language Models?},
-  year         = {2024},
-  eprint       = {2410.01957v1},
-  archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2410.01957v1},
-  note         = {arXiv v1. HH-RLHF: where gold reward models dispute the label, 64\% of sampled pairs are human mis-labeling; flips those, removes both-bad pairs. Submitted to ICLR 2025 (OpenReview I8LdqKbvqX): ratings 5, 5, 3, 3 out of 10, withdrawn by the authors 2024-11-27. Later versions became the ICML 2025 position paper yeh2025position. 64\% and the method checked in the v1 HTML; ratings checked in OpenReview data, 2026-10-31}
-}
-
-@inproceedings{chowdhury2024provably,
-  author       = {Sayak Ray Chowdhury and Anush Kini and Nagarajan Natarajan},
-  title        = {Provably Robust {DPO}: Aligning Language Models with Noisy Feedback},
-  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {235},
-  pages        = {42258--42274},
-  year         = {2024},
-  url          = {https://proceedings.mlr.press/v235/ray-chowdhury24a.html}
-}
-
-@inproceedings{lai2026aligndiff,
-  author       = {Peng Lai and He Zhu and Zhiwen Ruan and Dongdong Zhang and Yun Chen and Peng Li and Furu Wei and Yang Liu and Guanhua Chen},
-  title        = {{AlignDiff}: Exploiting Model-Intrinsic Information for Better Preference Data Selection},
-  booktitle    = {Findings of the {A}ssociation for {C}omputational {L}inguistics: {EMNLP} 2026},
-  pages        = {1734--1755},
-  year         = {2026},
-  doi          = {10.18653/2026.findings-emnlp.85},
-  url          = {https://aclanthology.org/2026.findings-emnlp.85/}
-}
-
-@inproceedings{lin2026activedpo,
-  author       = {Xiaoqiang Lin and Arun Verma and Zhongxiang Dai and Daniela Rus and See-Kiong Ng and Bryan Kian Hsiang Low},
-  title        = {{ActiveDPO}: Active Direct Preference Optimization for Sample-Efficient Alignment},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2026},
-  eprint       = {2505.19241},
-  archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2505.19241},
-  note         = {ICLR 2026 poster (OpenReview venue field; arXiv comment "Accepted at ICLR 2026"). Abstract: human preference annotation "is costly and resource-intensive". Checked 2026-11-04}
-}
-
-@inproceedings{poddar2024personalizing,
-  author       = {Sriyash Poddar and Yanming Wan and Hamish Ivison and Abhishek Gupta and Natasha Jaques},
-  title        = {Personalizing Reinforcement Learning from Human Feedback with Variational Preference Learning},
-  booktitle    = {Advances in Neural Information Processing Systems},
-  volume       = {37},
-  pages        = {52516--52544},
-  year         = {2024},
-  doi          = {10.52202/079017-1664},
-  url          = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/5e1c255653eb98cef13f45b2d337c882-Abstract-Conference.html},
-  note         = {VPL; NeurIPS 2024. A course pointer in CS329H Lecture 9 (personalization); UF-P, users built from UltraFeedback's aspect scores, is in §7.1. Title, authors and date checked on arXiv, 2026-10-29; venue, pages and DOI checked on the NeurIPS proceedings, 2026-11-24}
-}
-
-@book{truong2025machine,
-  author       = {Truong, Sang T. and Haupt, Andreas and Koyejo, Sanmi},
-  title        = {Machine Learning from Human Preferences},
-  publisher    = {Stanford University},
-  year         = {2025},
-  url          = {https://mlhp.stanford.edu/},
-  note         = {Web edition (page updated 23 September 2026); re-check cited section numbers against the version used}
-}
-
-
-% ======== Methods and data the code uses (7) ========
-
-@article{angelopoulos2023prediction,
-  author       = {Anastasios N. Angelopoulos and Stephen Bates and Clara Fannjiang and Michael I. Jordan and Tijana Zrnic},
-  title        = {Prediction-Powered Inference},
-  journal      = {Science},
-  volume       = {382},
-  number       = {6671},
-  pages        = {669--674},
-  year         = {2023},
-  doi          = {10.1126/science.adi6000},
-  note         = {Cited in CS329H Lecture 14. Metadata from Crossref, 2026-11-09}
-}
-
-@inproceedings{zrnic2024active,
-  author       = {Tijana Zrnic and Emmanuel Cand{\`e}s},
-  title        = {Active Statistical Inference},
-  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {235},
-  pages        = {62993--63010},
-  year         = {2024},
-  url          = {https://proceedings.mlr.press/v235/zrnic24a.html},
-  note         = {Active PPI: spend human labels where the model is unsure. Cited in CS329H Lecture 14. Metadata from PMLR, 2026-11-09}
-}
-
-@book{krippendorff2004content,
-  author       = {Krippendorff, Klaus},
-  title        = {Content Analysis: An Introduction to Its Methodology},
-  edition      = {Second},
-  publisher    = {Sage},
-  address      = {Thousand Oaks, CA},
-  year         = {2004},
-  isbn         = {978-0-7619-1545-4}
-}
-
-@article{gwet2008computing,
-  author       = {Kilem Li Gwet},
-  title        = {Computing Inter-Rater Reliability and Its Variance in the Presence of High Agreement},
-  journal      = {British Journal of Mathematical and Statistical Psychology},
-  volume       = {61},
-  number       = {1},
-  pages        = {29--48},
-  year         = {2008},
-  doi          = {10.1348/000711006X126600},
-  note         = {Gwet's AC1. Metadata checked on Crossref, 2026-11-22; recommended in CS 321M Lecture 7, p. 54}
-}
-
-@article{newcombe1998interval,
-  author       = {Newcombe, Robert G.},
-  title        = {Interval estimation for the difference between independent proportions: comparison of eleven methods},
-  journal      = {Statistics in Medicine},
-  volume       = {17},
-  number       = {8},
-  pages        = {873--890},
-  year         = {1998},
-  doi          = {10.1002/(sici)1097-0258(19980430)17:8<873::aid-sim779>3.0.co;2-i},
-  url          = {https://doi.org/10.1002/(sici)1097-0258(19980430)17:8<873::aid-sim779>3.0.co;2-i}
-}
-
-@inproceedings{wang2025helpsteer3,
-  author       = {Zhilin Wang and Jiaqi Zeng and Olivier Delalleau and Hoo-Chang Shin and Felipe Soares and Alexander Bukharin and Ellie Evans and Yi Dong and Oleksii Kuchaiev},
-  title        = {{HelpSteer3-Preference}: Open Human-Annotated Preference Data across Diverse Tasks and Languages},
-  booktitle    = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
-  volume       = {38},
-  year         = {2025},
-  url          = {https://openreview.net/forum?id=lovsIkZLnI},
-  note         = {Cited for the HelpSteer3 preference data; pinned revision in audit_dpo/config.py}
-}
-
-@inproceedings{ding2023enhancing,
-  author       = {Ding, Ning and Chen, Yulin and Xu, Bokai and Qin, Yujia and Hu, Shengding and Liu, Zhiyuan and Sun, Maosong and Zhou, Bowen},
-  title        = {Enhancing Chat Language Models by Scaling High-quality Instructional Conversations},
-  booktitle    = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing},
-  pages        = {3029--3051},
-  year         = {2023},
-  doi          = {10.18653/v1/2023.emnlp-main.183},
-  url          = {https://aclanthology.org/2023.emnlp-main.183/},
-  note         = {Cited for UltraChat-200k (HuggingFaceH4/ultrachat\_200k), the SFT data}
-}
-
-
-% ======== Closest prior work (28) ========
 
 @inproceedings{lv2026labelers,
   author       = {Jiaqi Lv and Zihan Zhang and Chengjing Yang and Shiyu Xia and Ning Xu and Xin Geng},
@@ -349,8 +55,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=ZVpkdTlkIZ},
-  note         = {Earlier version in the 3rd DATA-FM Workshop at ICLR 2026; re-check the camera-ready before citing numbers; NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=ZVpkdTlkIZ}
 }
 
 @inproceedings{xu2025rlthf,
@@ -371,8 +76,7 @@
   pages        = {12150--12169},
   year         = {2025},
   doi          = {10.18653/v1/2025.naacl-long.606},
-  url          = {https://aclanthology.org/2025.naacl-long.606/},
-  note         = {arXiv v1 title: Less for More: Enhancing Preference Learning in Generative Language Models with Automated Self-Curation of Training Corpora}
+  url          = {https://aclanthology.org/2025.naacl-long.606/}
 }
 
 @misc{xiao2026probebased,
@@ -382,8 +86,7 @@
   eprint       = {2602.11079},
   archivePrefix= {arXiv},
   primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2602.11079},
-  note         = {A shorter version appeared on LessWrong (2026)}
+  url          = {https://arxiv.org/abs/2602.11079}
 }
 
 @inproceedings{nahum2025llms,
@@ -411,8 +114,7 @@
   title        = {{PLC-DPO}: Posterior Label Correction in Noisy and Ambiguous Preference Optimization},
   booktitle    = {Findings of the Association for Computational Linguistics: EMNLP 2026},
   year         = {2026},
-  url          = {https://arxiv.org/abs/2608.30597},
-  note         = {Accepted; proceedings not yet published}
+  url          = {https://arxiv.org/abs/2608.30597}
 }
 
 @misc{wang2024secrets,
@@ -446,6 +148,19 @@
   url          = {https://aclanthology.org/2026.findings-acl.1906/}
 }
 
+@inproceedings{lai2026aligndiff,
+    title = "{A}lign{D}iff: Exploiting Model-Intrinsic Information for Better Preference Data Selection",
+    author = "Lai, Peng  and Zhu, He  and Ruan, Zhiwen  and Zhang, Dongdong  and Chen, Yun  and Li, Peng  and Wei, Furu  and Liu, Yang  and Chen, Guanhua",
+    booktitle = "Findings of the {A}ssociation for {C}omputational {L}inguistics: {EMNLP} 2026",
+    month = oct,
+    year = "2026",
+    address = "Budapest, Hungary",
+    publisher = "Association for Computational Linguistics",
+    url = "https://aclanthology.org/2026.findings-emnlp.85/",
+    doi = "10.18653/2026.findings-emnlp.85",
+    pages = "1734--1755"
+}
+
 @inproceedings{li2026llms,
   author       = {Li, Mengyang and Wang, Jingwen and Zhao, Pinlong},
   title        = {What Do {LLM}s Learn First? Asymmetric Learning Dynamics of Input Complexity and Output Ambiguity in Preference Alignment},
@@ -454,6 +169,69 @@
   year         = {2026},
   doi          = {10.18653/v1/2026.acl-long.789},
   url          = {https://aclanthology.org/2026.acl-long.789/}
+}
+
+@article{DBLP:journals/corr/abs-2001-08361,
+  author       = {Jared Kaplan and
+                  Sam McCandlish and
+                  Tom Henighan and
+                  Tom B. Brown and
+                  Benjamin Chess and
+                  Rewon Child and
+                  Scott Gray and
+                  Alec Radford and
+                  Jeffrey Wu and
+                  Dario Amodei},
+  title        = {Scaling Laws for Neural Language Models},
+  journal      = {CoRR},
+  volume       = {abs/2001.08361},
+  year         = {2020},
+  url          = {https://doi.org/10.48550/arXiv.2001.08361},
+  doi          = {10.48550/ARXIV.2001.08361},
+  eprinttype   = {arXiv},
+  eprint       = {2001.08361},
+  timestamp    = {Thu, 01 Oct 2026 10:54:16 +0200},
+  biburl       = {https://dblp.org/rec/journals/corr/abs-2001-08361.bib},
+  bibsource    = {dblp computer science bibliography, https://dblp.org}
+}
+
+@misc{hoffmann2022trainingcomputeoptimallargelanguage,
+      title={Training Compute-Optimal Large Language Models}, 
+      author={Jordan Hoffmann and Sebastian Borgeaud and Arthur Mensch and Elena Buchatskaya and Trevor Cai and Eliza Rutherford and Diego de Las Casas and Lisa Anne Hendricks and Johannes Welbl and Aidan Clark and Tom Hennigan and Eric Noland and Katie Millican and George van den Driessche and Bogdan Damoc and Aurelia Guy and Simon Osindero and Karen Simonyan and Erich Elsen and Jack W. Rae and Oriol Vinyals and Laurent Sifre},
+      year={2022},
+      eprint={2203.15556},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2203.15556}, 
+}
+
+@misc{openai2026separating,
+  author       = {{OpenAI}},
+  title        = {Separating signal from noise in coding evaluations},
+  year         = {2026},
+  month        = jul,
+  howpublished = {\url{https://openai.com/index/separating-signal-from-noise-coding-evaluations/}},
+  note         = {Published July 8, 2026}
+}
+
+@misc{openai2026swebench,
+  author       = {{OpenAI}},
+  title        = {Why {SWE}-bench Verified no longer measures frontier coding capabilities},
+  year         = {2026},
+  month        = feb,
+  howpublished = {\url{https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/}},
+  note         = {Published February 23, 2026}
+}
+
+@inproceedings{chowdhury2024provablyrobustdpoaligning,
+  title     = {Provably Robust {DPO}: Aligning Language Models with Noisy Feedback},
+  author    = {Sayak Ray Chowdhury and Anush Kini and Nagarajan Natarajan},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {235},
+  pages     = {42258--42274},
+  year      = {2024},
+  url       = {https://proceedings.mlr.press/v235/ray-chowdhury24a.html}
 }
 
 @misc{he2026sp2dpo,
@@ -472,8 +250,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=FL7ACXQ5Rb},
-  note         = {NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=FL7ACXQ5Rb}
 }
 
 @inproceedings{yin2026individual,
@@ -502,8 +279,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=yiQav1vmSS},
-  note         = {NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=yiQav1vmSS}
 }
 
 @inproceedings{chaduvula2026reducing,
@@ -557,8 +333,7 @@
   title        = {Reinforcement Learning from Imperfect Data: Policy Extraction, Optimization, and Applications},
   school       = {Mohamed bin Zayed University of Artificial Intelligence},
   year         = {2026},
-  url          = {https://hdl.handle.net/20.500.14634/2627},
-  note         = {PhD dissertation, April 2026}
+  url          = {https://hdl.handle.net/20.500.14634/2627}
 }
 
 @inproceedings{liu2026targeting,
@@ -577,8 +352,7 @@
   title        = {Fault-Tolerant Preference Alignment via Multi-Agent Verification},
   booktitle    = {ICLR 2026 Workshop on Trustworthy AI},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=u73knIzvbY},
-  note         = {metadata not verified; author names not recorded, cited as Anonymous; the OpenReview record could not be fetched}
+  url          = {https://openreview.net/forum?id=u73knIzvbY}
 }
 
 @misc{song2026beyond,
@@ -596,8 +370,7 @@
   title        = {Towards Bayes-Consistent Dense Retrieval: {LLM}-Guided Flip-and-Train},
   howpublished = {ACL Rolling Review submission, May 2026},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=AJjFVXHQTR},
-  note         = {metadata not verified; anonymous submission read from its abstract only; the OpenReview record could not be fetched}
+  url          = {https://openreview.net/forum?id=AJjFVXHQTR}
 }
 
 @misc{engels2026naive,
@@ -609,366 +382,7 @@
 }
 
 
-% ======== Length and style bias (7) ========
-
-@inproceedings{lu2024eliminating,
-  author       = {Lu, Junru and Li, Jiazheng and An, Siyu and Zhao, Meng and He, Yulan and Yin, Di and Sun, Xing},
-  title        = {Eliminating Biased Length Reliance of Direct Preference Optimization via Down-Sampled {KL} Divergence},
-  booktitle    = {Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing},
-  pages        = {1047--1067},
-  year         = {2024},
-  doi          = {10.18653/v1/2024.emnlp-main.60},
-  url          = {https://aclanthology.org/2024.emnlp-main.60/}
-}
-
-@misc{ferrara2026badpo,
-  author       = {Antonio Ferrara and Alberto Rumi and Francesco Bonchi},
-  title        = {{BA-DPO}: Bias-Adjusted Direct Preference Optimization for Language Model Alignment},
-  year         = {2026},
-  eprint       = {2609.35044},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2609.35044}
-}
-
-@inproceedings{liu2025rrm,
-  author       = {Tianqi Liu and Wei Xiong and Jie Ren and Lichang Chen and Junru Wu and Rishabh Joshi and Yang Gao and Jiaming Shen and Zhen Qin and Tianhe Yu and others},
-  title        = {{RRM}: Robust Reward Model Training Mitigates Reward Hacking},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2025},
-  url          = {https://openreview.net/forum?id=88AS5MQnmC}
-}
-
-@inproceedings{bharadwaj2026flattery,
-  author       = {Anirudh Bharadwaj and Chaitanya Malaviya and Nitish Joshi and Mark Yatskar},
-  title        = {Flattery, Fluff, and Fog: Diagnosing and Mitigating Idiosyncratic Biases in Preference Models},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2026},
-  url          = {https://openreview.net/forum?id=tsfjjfhEz7}
-}
-
-@misc{li2024style,
-  author       = {Tianle Li and Anastasios Angelopoulos and Wei-Lin Chiang},
-  title        = {Does Style Matter? Disentangling Style and Substance in {Chatbot Arena}},
-  howpublished = {LMSYS blog, 29 August 2024},
-  year         = {2024},
-  url          = {https://lmsys.org/blog/2024-08-28-style-control/}
-}
-
-@misc{liu2024length,
-  author       = {Wei Liu and Yang Bai and Chengcheng Han and Rongxiang Weng and Jun Xu and Xuezhi Cao and Jingang Wang and Xunliang Cai},
-  title        = {Length Desensitization in Direct Preference Optimization},
-  year         = {2024},
-  eprint       = {2409.06411},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2409.06411}
-}
-
-@article{soumik2026judging,
-  author       = {Sadman Kabir Soumik},
-  title        = {Judging the Judges: A Systematic Evaluation of Bias Mitigation Strategies in {LLM-as-a-Judge} Pipelines},
-  journal      = {Transactions on Machine Learning Research},
-  year         = {2026},
-  url          = {https://arxiv.org/abs/2604.23178}
-}
-
-
-% ======== LLM judges (17) ========
-
-@misc{hossain2026agreement,
-  author       = {Elias Hossain and Niloofar Yousefi and Ser-Nam Lim},
-  title        = {Agreement Overstates Evidence: Error Dependence in {LLM} Judge Consensus},
-  year         = {2026},
-  eprint       = {2609.22512},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.AI},
-  url          = {https://arxiv.org/abs/2609.22512}
-}
-
-@misc{li2025judging,
-  author       = {Zhuohang Li and Xiaowei Li and Chengyu Huang and Guowang Li and Katayoon Goshvadi and Bo Dai and Dale Schuurmans and Paul Zhou and Hamid Palangi and Yiwen Song and others},
-  title        = {Judging with Confidence: Calibrating Autoraters to Preference Distributions},
-  year         = {2025},
-  eprint       = {2510.00263},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2510.00263}
-}
-
-@inproceedings{lee2024rlaif,
-  author       = {Harrison Lee and Samrat Phatale and Hassan Mansoor and Thomas Mesnard and Johan Ferret and Kellie Lu and Colton Bishop and Ethan Hall and Victor Carbune and Abhinav Rastogi and others},
-  title        = {{RLAIF} vs. {RLHF}: Scaling Reinforcement Learning from Human Feedback with {AI} Feedback},
-  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {235},
-  pages        = {26874--26901},
-  year         = {2024},
-  url          = {https://proceedings.mlr.press/v235/lee24t.html}
-}
-
-@misc{onofri2026raim,
-  author       = {Elia Onofri and Roberto Di Pietro},
-  title        = {{RAIM}: Robust Aggregation of Inexpensive Models for Hallucination Detection},
-  year         = {2026},
-  eprint       = {2609.39229},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2609.39229}
-}
-
-@misc{kohli2026nine,
-  author       = {Guneet Kohli},
-  title        = {Nine Judges, Two Effective Votes: Correlated Errors Undermine {LLM} Evaluation Panels},
-  year         = {2026},
-  eprint       = {2605.29800},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2605.29800}
-}
-
-@inproceedings{brocai2026pair,
-  author       = {Bruno Brocai and Maria Becker},
-  title        = {Pair Difficulty Matters: Rethinking Pairwise {LLM-as-a-Judge} Evaluation and Consistency},
-  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
-  year         = {2026},
-  url          = {https://arxiv.org/abs/2609.37577},
-  note         = {Accepted; proceedings not yet published}
-}
-
-@misc{yagubyan2026coin,
-  author       = {Abel Yagubyan},
-  title        = {The Coin Flip Judge? Reliability and Bias in {LLM-as-a-Judge} Evaluation},
-  year         = {2026},
-  eprint       = {2606.13685},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2606.13685}
-}
-
-@inproceedings{balasubramanian2026dependenceaware,
-  author       = {Krishnakumar Balasubramanian and Aleksandr Podkopaev and Shiva Prasad Kasiviswanathan},
-  title        = {Dependence-Aware Label Aggregation for {LLM-as-a-Judge} via Ising Models},
-  booktitle    = {Proceedings of the 43rd International Conference on Machine Learning},
-  series       = {Proceedings of Machine Learning Research},
-  volume       = {306},
-  pages        = {5748--5785},
-  year         = {2026},
-  url          = {https://proceedings.mlr.press/v306/balasubramanian26a.html}
-}
-
-@misc{liu2026oscar,
-  author       = {You Liu and Yue Liu and Quanchao Lu and Nick Shipilov},
-  title        = {{OSCAR}: Order-aware Scoring and Calibration for {AI} Rankings},
-  year         = {2026},
-  eprint       = {2609.24128},
-  archivePrefix= {arXiv},
-  primaryClass = {stat.ML},
-  url          = {https://arxiv.org/abs/2609.24128}
-}
-
-@inproceedings{zhao2026debiasing,
-  author       = {Liang Zhao and Yong Wang and Jiangzhe Chen},
-  title        = {Debiasing as a Measurement Intervention: Calibrated Ties and Resolution Loss in {LLM-as-a-Judge} Evaluation},
-  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
-  year         = {2026},
-  url          = {https://arxiv.org/abs/2609.12439},
-  note         = {Accepted; proceedings not yet published}
-}
-
-@misc{awuni2026judges,
-  author       = {David Ababio Awuni and Luke E. K. Achenie and Benjamin Tei Partey and Elvis Gyasi Owusu and Nii-Nai Derrick Sowah},
-  title        = {Who Judges Matters: Measuring Family-Conditioned Preference in {LLM-as-Judge} Panels},
-  year         = {2026},
-  eprint       = {2609.17857},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2609.17857}
-}
-
-@misc{denisovblanch2026consensus,
-  author       = {Yegor Denisov-Blanch and Joshua Kazdan and Jessica Chudnovsky and Rylan Schaeffer and Sheng Guan and Soji Adeshina and Sanmi Koyejo},
-  title        = {Consensus is Not Verification: Why Crowd Wisdom Strategies Fail for {LLM} Truthfulness},
-  year         = {2026},
-  eprint       = {2603.06612},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2603.06612}
-}
-
-@inproceedings{reiter2026reliable,
-  author       = {Thomas Reiter and Christoph Kern and Fedor Miasnikov and Sofiia Nikolenko and Rob Chew and Stephanie Eckman and Frauke Kreuter},
-  title        = {Reliable but Design-Sensitive: Instrument Uncertainty in {LLM} Annotation},
-  booktitle    = {Proceedings of the 3rd Workshop on Uncertainty-Aware NLP (UncertaiNLP) at EMNLP 2026},
-  year         = {2026},
-  url          = {https://arxiv.org/abs/2609.35824},
-  note         = {Accepted; proceedings not yet published}
-}
-
-@inproceedings{li2026preference,
-  author       = {Dawei Li and Renliang Sun and Yue Huang and Ming Zhong and Bohan Jiang and Jiawei Han and Xiangliang Zhang and Wei Wang and Huan Liu},
-  title        = {Preference Leakage: A Contamination Problem in {LLM-as-a-judge}},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2026},
-  url          = {https://openreview.net/forum?id=grIvSXVJ65}
-}
-
-@misc{mazur2026position,
-  author       = {Lech Mazur},
-  title        = {{position\_bias}: A benchmark for testing whether {LLM} judges keep the same preference when two lightly edited versions of the same story are shown in opposite orders},
-  howpublished = {GitHub repository},
-  year         = {2026},
-  url          = {https://github.com/lechmazur/position_bias}
-}
-
-@inproceedings{tripathi2025pairwise,
-  author       = {Tuhina Tripathi and Manya Wadhwa and Greg Durrett and Scott Niekum},
-  title        = {Pairwise or Pointwise? Evaluating Feedback Protocols for Bias in {LLM-Based} Evaluation},
-  booktitle    = {Conference on Language Modeling (COLM)},
-  year         = {2025},
-  url          = {https://openreview.net/forum?id=uyX5Vnow3U}
-}
-
-@inproceedings{mukherjee2026geometry,
-  author       = {Sourabrata Mukherjee and Hamna Hamna and Kalika Bali and Sunayana Sitaram},
-  title        = {The Geometry of {LLM-as-Judge}: Why {Inter-LLM} Consensus Is Not Human Alignment},
-  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
-  year         = {2026},
-  url          = {https://arxiv.org/abs/2606.03043},
-  note         = {Accepted; proceedings not yet published}
-}
-
-
-% ======== Label noise and audits of preference data (14) ========
-
-@inproceedings{gao2024impact,
-  author       = {Yang Gao and Dana Alon and Donald Metzler},
-  title        = {Impact of Preference Noise on the Alignment Performance of Generative Language Models},
-  booktitle    = {Conference on Language Modeling (COLM)},
-  year         = {2024},
-  url          = {https://openreview.net/forum?id=nMAaCsCTCI}
-}
-
-@inproceedings{he2025air,
-  author       = {Bingxiang He and Wenbin Zhang and Jiaxi Song and Cheng Qian and Zixuan Fu and Bowen Sun and Ning Ding and Haiwen Hong and Longtao Huang and Hui Xue and others},
-  title        = {{AIR}: A Systematic Analysis of Annotations, Instructions, and Response Pairs in Preference Dataset},
-  booktitle    = {Conference on Language Modeling (COLM)},
-  year         = {2025},
-  url          = {https://openreview.net/forum?id=Sz3ZU6oeVJ}
-}
-
-@inproceedings{djuhera2026data,
-  author       = {Aladin Djuhera and Farhan Ahmed and Swanand Ravindra Kadhe and Syed Zawad and Heiko Ludwig and Holger Boche},
-  title        = {When Data is the Algorithm: A Systematic Study and Curation of Preference Optimization Datasets},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2026},
-  url          = {https://openreview.net/forum?id=bmoh0i1nqE}
-}
-
-@inproceedings{zhang2026quality,
-  author       = {Jingyi Zhang},
-  title        = {Helpful or Safe? {UltraFeedback}'s Binarized Labels Encode a Value Tradeoff},
-  booktitle    = {ICML 2026 Workshop on Pluralistic Alignment},
-  year         = {2026},
-  url          = {https://openreview.net/forum?id=SnIS2KTwPW},
-  note         = {title, author and venue checked on the ICML page (icml.cc/virtual/2026/poster/75658), 2026-10-27; an earlier PDF mirror is titled "Quality Is a Decision, Not a Measurement: A Safety Rubric Reorders UltraFeedback's Binarized Labels"}
-}
-
-@misc{wu2026aligning,
-  author       = {Wenbin Wu},
-  title        = {Aligning to Illusions: Choice Blindness in Human and {AI} Feedback},
-  year         = {2026},
-  eprint       = {2603.08412},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2603.08412},
-  note         = {Also under review as Choice Blindness in Preference Annotation}
-}
-
-@misc{bergen2026anatomy,
-  author       = {Leon Bergen and Usha Bhalla and Sidharth Baskaran and Max Loeffler and Raphael Sarfati and Dhruvil Gala and Ryan Panwar and Santiago Aranguri and Thomas Fel and Atticus Geiger and others},
-  title        = {Anatomy of Post-Training: Using Interpretability to Characterize Data and Shape the Learning Signal},
-  year         = {2026},
-  eprint       = {2606.12360},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2606.12360}
-}
-
-@inproceedings{miranda2025hybrid,
-  author       = {Miranda, Lester James Validad and Wang, Yizhong and Elazar, Yanai and Kumar, Sachin and Pyatkin, Valentina and Brahman, Faeze and Smith, Noah A. and Hajishirzi, Hannaneh and Dasigi, Pradeep},
-  title        = {Hybrid Preferences: Learning to Route Instances for Human vs. {AI} Feedback},
-  booktitle    = {Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
-  pages        = {7162--7200},
-  year         = {2025},
-  doi          = {10.18653/v1/2025.acl-long.355},
-  url          = {https://aclanthology.org/2025.acl-long.355/}
-}
-
-@inproceedings{xu2026position,
-  author       = {Xu, Shanshan and T.Y.S.S, Santosh and Plank, Barbara},
-  title        = {Position: From Noise to Signal to Selbstzweck - Reframing Human Label Variation in the Era of Post-training in {NLP}},
-  booktitle    = {Findings of the {A}ssociation for {C}omputational {L}inguistics: {ACL} 2026},
-  pages        = {23762--23772},
-  year         = {2026},
-  doi          = {10.18653/v1/2026.findings-acl.1190},
-  url          = {https://aclanthology.org/2026.findings-acl.1190/}
-}
-
-@misc{shen2024datacentric,
-  author       = {Judy Hanwen Shen and Archit Sharma and Jun Qin},
-  title        = {Towards Data-Centric {RLHF}: Simple Metrics for Preference Dataset Comparison},
-  year         = {2024},
-  eprint       = {2409.09603},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.AI},
-  url          = {https://arxiv.org/abs/2409.09603}
-}
-
-@misc{fein2025influence,
-  author       = {Daniel Fein and Gabriela Aranguiz-Dias},
-  title        = {Influence Functions for Preference Dataset Pruning},
-  year         = {2025},
-  eprint       = {2507.14344},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.LG},
-  url          = {https://arxiv.org/abs/2507.14344}
-}
-
-@inproceedings{zhu2024unmasking,
-  author       = {Zhaowei Zhu and Jialu Wang and Hao Cheng and Yang Liu},
-  title        = {Unmasking and Improving Data Credibility: A Study with Datasets for Training Harmless Language Models},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2024},
-  url          = {https://openreview.net/forum?id=6bcAD6g688}
-}
-
-@misc{argilla2024distilabel,
-  author       = {{Argilla}},
-  title        = {distilabel {Intel} {Orca} {DPO} pairs},
-  howpublished = {Hugging Face dataset card (argilla/distilabel-intel-orca-dpo-pairs)},
-  year         = {2024},
-  url          = {https://huggingface.co/datasets/argilla/distilabel-intel-orca-dpo-pairs}
-}
-
-@misc{mauck2023use,
-  author       = {Chris Mauck and Jonas Mueller},
-  title        = {Use Cleanlab to Improve {LLMs}: Find Errors in Human Feedback in the {Anthropic} {RLHF} Dataset},
-  howpublished = {Cleanlab blog, 11 April 2023},
-  year         = {2023},
-  url          = {https://cleanlab.ai/blog/learn/csa/csa-1/}
-}
-
-@inproceedings{bansal2024peering,
-  author       = {Hritik Bansal and John Dang and Aditya Grover},
-  title        = {Peering Through Preferences: Unraveling Feedback Acquisition for Aligning Large Language Models},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2024},
-  url          = {https://openreview.net/forum?id=dKl6lMwbCy}
-}
-
-
-% ======== The hard-pair / small-margin dispute (32) ========
+% ======== The hard-pair / small-margin dispute (33) ========
 
 @misc{pang2026smallmargin,
   author       = {Jinlong Pang and Zhaowei Zhu and Na Di and Yichi Zhang and Yaxuan Wang and Chen Qian and Yang Liu},
@@ -977,8 +391,7 @@
   eprint       = {2602.00954},
   archivePrefix= {arXiv},
   primaryClass = {cs.AI},
-  url          = {https://arxiv.org/abs/2602.00954},
-  note         = {An earlier version, Supervised Fine-Tuning on Ambiguous Preference Pairs Boosts LLM Alignment, was withdrawn from ICLR 2026}
+  url          = {https://arxiv.org/abs/2602.00954}
 }
 
 @inproceedings{deng2025less,
@@ -988,6 +401,17 @@
   volume       = {38},
   year         = {2025},
   url          = {https://openreview.net/forum?id=R2ZJSjLDJC}
+}
+
+@misc{qi2025difficultybased,
+  author       = {Xuan Qi and Rongwu Xu and Zhijing Jin},
+  title        = {Difficulty-Based Preference Data Selection by {DPO} Implicit Reward Gap},
+  year         = {2025},
+  eprint       = {2508.04149},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2508.04149},
+  note         = {Version 2, May 2026}
 }
 
 @inproceedings{zhu2026keep,
@@ -1089,8 +513,7 @@
   title        = {Not All Preferences Deserve Gradients: Understanding Gradient Utility in Offline Reasoning Alignment},
   booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
   year         = {2026},
-  url          = {https://arxiv.org/abs/2602.01207},
-  note         = {Accepted; proceedings not yet published}
+  url          = {https://arxiv.org/abs/2602.01207}
 }
 
 @inproceedings{yang2024preference,
@@ -1147,8 +570,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {38},
   year         = {2025},
-  url          = {https://openreview.net/forum?id=0lNwIIHWhZ},
-  note         = {Extended version: arXiv:2609.19144 (2026), A Zeroth-Order Paradigm for LLM Preference Alignment}
+  url          = {https://openreview.net/forum?id=0lNwIIHWhZ}
 }
 
 @misc{guo2025role,
@@ -1209,8 +631,7 @@
   title        = {Capacity-Dependent Effects of Data Selection for Reasoning},
   booktitle    = {Conference on Language Modeling (COLM)},
   year         = {2026},
-  url          = {https://arxiv.org/abs/2608.13721},
-  note         = {Accepted; proceedings not yet published}
+  url          = {https://arxiv.org/abs/2608.13721}
 }
 
 @misc{ji2024reinforcement,
@@ -1229,8 +650,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=hL3RIcTy5X},
-  note         = {arXiv v1 title: Which Pairs to Compare for LLM Post-Training?; NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=hL3RIcTy5X}
 }
 
 @inproceedings{ru2026rmo,
@@ -1250,8 +670,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://neurips.cc/virtual/2026/poster/151456},
-  note         = {NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://neurips.cc/virtual/2026/poster/151456}
 }
 
 @inproceedings{anon2026characterizing,
@@ -1259,8 +678,7 @@
   title        = {Characterizing Learning-Resistant Preferences},
   booktitle    = {Sci-FM Workshop 2026},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=e793AKHjlm},
-  note         = {metadata not verified; author names and host venue not recorded, cited as Anonymous; the OpenReview record could not be fetched}
+  url          = {https://openreview.net/forum?id=e793AKHjlm}
 }
 
 @inproceedings{razin2025unintentional,
@@ -1280,7 +698,7 @@
 }
 
 
-% ======== Noise-robust preference optimization (19) ========
+% ======== Noise-robust preference optimization (20) ========
 
 @inproceedings{liang2025ropo,
   author       = {Xize Liang and Chao Chen and Shuang Qiu and Jie Wang and Yue Wu and Zhihang Fu and Zhihao Shi and Feng Wu and Jieping Ye},
@@ -1319,8 +737,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=UOoH4aqCJg},
-  note         = {NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=UOoH4aqCJg}
 }
 
 @inproceedings{liu2026learning,
@@ -1348,6 +765,17 @@
   year         = {2026},
   doi          = {10.1609/aaai.v40i44.41143},
   url          = {https://doi.org/10.1609/aaai.v40i44.41143}
+}
+
+@inproceedings{chowdhury2024provably,
+  author       = {Sayak Ray Chowdhury and Anush Kini and Nagarajan Natarajan},
+  title        = {Provably Robust {DPO}: Aligning Language Models with Noisy Feedback},
+  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {235},
+  pages        = {42258--42274},
+  year         = {2024},
+  url          = {https://proceedings.mlr.press/v235/ray-chowdhury24a.html}
 }
 
 @misc{qu2026metadatafree,
@@ -1382,8 +810,7 @@
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {39},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=Ockny0oU9m},
-  note         = {NeurIPS 2026 poster; proceedings not yet published}
+  url          = {https://openreview.net/forum?id=Ockny0oU9m}
 }
 
 @article{afzali2025one,
@@ -1465,6 +892,144 @@
   year         = {2025},
   doi          = {10.3390/app151910328},
   url          = {https://doi.org/10.3390/app151910328}
+}
+
+
+% ======== Label noise and audits of preference data (15) ========
+
+@inproceedings{gao2024impact,
+  author       = {Yang Gao and Dana Alon and Donald Metzler},
+  title        = {Impact of Preference Noise on the Alignment Performance of Generative Language Models},
+  booktitle    = {Conference on Language Modeling (COLM)},
+  year         = {2024},
+  url          = {https://openreview.net/forum?id=nMAaCsCTCI}
+}
+
+@inproceedings{he2025air,
+  author       = {Bingxiang He and Wenbin Zhang and Jiaxi Song and Cheng Qian and Zixuan Fu and Bowen Sun and Ning Ding and Haiwen Hong and Longtao Huang and Hui Xue and others},
+  title        = {{AIR}: A Systematic Analysis of Annotations, Instructions, and Response Pairs in Preference Dataset},
+  booktitle    = {Conference on Language Modeling (COLM)},
+  year         = {2025},
+  url          = {https://openreview.net/forum?id=Sz3ZU6oeVJ}
+}
+
+@inproceedings{djuhera2026data,
+  author       = {Aladin Djuhera and Farhan Ahmed and Swanand Ravindra Kadhe and Syed Zawad and Heiko Ludwig and Holger Boche},
+  title        = {When Data is the Algorithm: A Systematic Study and Curation of Preference Optimization Datasets},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=bmoh0i1nqE}
+}
+
+@inproceedings{zhang2026quality,
+  author       = {Jingyi Zhang},
+  title        = {Helpful or Safe? {UltraFeedback}'s Binarized Labels Encode a Value Tradeoff},
+  booktitle    = {ICML 2026 Workshop on Pluralistic Alignment},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=SnIS2KTwPW}
+}
+
+@misc{wu2026aligning,
+  author       = {Wenbin Wu},
+  title        = {Aligning to Illusions: Choice Blindness in Human and {AI} Feedback},
+  year         = {2026},
+  eprint       = {2603.08412},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2603.08412}
+}
+
+@inproceedings{zhang2025diverging,
+  author       = {Michael JQ Zhang and Zhilin Wang and Jena D. Hwang and Yi Dong and Olivier Delalleau and Yejin Choi and Eunsol Choi and Xiang Ren and Valentina Pyatkin},
+  title        = {Diverging Preferences: When do Annotators Disagree and do Models Know?},
+  booktitle    = {Proceedings of the 42nd International Conference on Machine Learning},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {267},
+  pages        = {76193--76212},
+  year         = {2025},
+  url          = {https://proceedings.mlr.press/v267/zhang25bx.html}
+}
+
+@misc{bergen2026anatomy,
+  author       = {Leon Bergen and Usha Bhalla and Sidharth Baskaran and Max Loeffler and Raphael Sarfati and Dhruvil Gala and Ryan Panwar and Santiago Aranguri and Thomas Fel and Atticus Geiger and others},
+  title        = {Anatomy of Post-Training: Using Interpretability to Characterize Data and Shape the Learning Signal},
+  year         = {2026},
+  eprint       = {2606.12360},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG},
+  url          = {https://arxiv.org/abs/2606.12360}
+}
+
+@inproceedings{miranda2025hybrid,
+  author       = {Miranda, Lester James Validad and Wang, Yizhong and Elazar, Yanai and Kumar, Sachin and Pyatkin, Valentina and Brahman, Faeze and Smith, Noah A. and Hajishirzi, Hannaneh and Dasigi, Pradeep},
+  title        = {Hybrid Preferences: Learning to Route Instances for Human vs. {AI} Feedback},
+  booktitle    = {Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
+  pages        = {7162--7200},
+  year         = {2025},
+  doi          = {10.18653/v1/2025.acl-long.355},
+  url          = {https://aclanthology.org/2025.acl-long.355/}
+}
+
+@inproceedings{xu2026position,
+  author       = {Xu, Shanshan and T.Y.S.S, Santosh and Plank, Barbara},
+  title        = {Position: From Noise to Signal to Selbstzweck - Reframing Human Label Variation in the Era of Post-training in {NLP}},
+  booktitle    = {Findings of the {A}ssociation for {C}omputational {L}inguistics: {ACL} 2026},
+  pages        = {23762--23772},
+  year         = {2026},
+  doi          = {10.18653/v1/2026.findings-acl.1190},
+  url          = {https://aclanthology.org/2026.findings-acl.1190/}
+}
+
+@misc{shen2024datacentric,
+  author       = {Judy Hanwen Shen and Archit Sharma and Jun Qin},
+  title        = {Towards Data-Centric {RLHF}: Simple Metrics for Preference Dataset Comparison},
+  year         = {2024},
+  eprint       = {2409.09603},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.AI},
+  url          = {https://arxiv.org/abs/2409.09603}
+}
+
+@misc{fein2025influence,
+  author       = {Daniel Fein and Gabriela Aranguiz-Dias},
+  title        = {Influence Functions for Preference Dataset Pruning},
+  year         = {2025},
+  eprint       = {2507.14344},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG},
+  url          = {https://arxiv.org/abs/2507.14344}
+}
+
+@inproceedings{zhu2024unmasking,
+  author       = {Zhaowei Zhu and Jialu Wang and Hao Cheng and Yang Liu},
+  title        = {Unmasking and Improving Data Credibility: A Study with Datasets for Training Harmless Language Models},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2024},
+  url          = {https://openreview.net/forum?id=6bcAD6g688}
+}
+
+@misc{argilla2024distilabel,
+  author       = {{Argilla}},
+  title        = {distilabel {Intel} {Orca} {DPO} pairs},
+  howpublished = {Hugging Face dataset card (argilla/distilabel-intel-orca-dpo-pairs)},
+  year         = {2024},
+  url          = {https://huggingface.co/datasets/argilla/distilabel-intel-orca-dpo-pairs}
+}
+
+@misc{mauck2023use,
+  author       = {Chris Mauck and Jonas Mueller},
+  title        = {Use Cleanlab to Improve {LLMs}: Find Errors in Human Feedback in the {Anthropic} {RLHF} Dataset},
+  howpublished = {Cleanlab blog, 11 April 2023},
+  year         = {2023},
+  url          = {https://cleanlab.ai/blog/learn/csa/csa-1/}
+}
+
+@inproceedings{bansal2024peering,
+  author       = {Hritik Bansal and John Dang and Aditya Grover},
+  title        = {Peering Through Preferences: Unraveling Feedback Acquisition for Aligning Large Language Models},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2024},
+  url          = {https://openreview.net/forum?id=dKl6lMwbCy}
 }
 
 
@@ -1585,228 +1150,364 @@
 }
 
 
-% ======== Statistical methods (6) ========
+% ======== Length and style bias (9) ========
 
-@article{gelman2014beyond,
-  author       = {Gelman, Andrew and Carlin, John},
-  title        = {Beyond Power Calculations: Assessing Type S (Sign) and Type M (Magnitude) Errors},
-  journal      = {Perspectives on Psychological Science},
-  volume       = {9},
-  number       = {6},
-  pages        = {641--651},
-  year         = {2014},
-  doi          = {10.1177/1745691614551642},
-  url          = {https://doi.org/10.1177/1745691614551642}
-}
-
-@article{lakens2017equivalence,
-  author       = {Lakens, Daniël},
-  title        = {Equivalence Tests: A Practical Primer for t Tests, Correlations, and Meta-Analyses},
-  journal      = {Social Psychological and Personality Science},
-  volume       = {8},
-  number       = {4},
-  pages        = {355--362},
-  year         = {2017},
-  doi          = {10.1177/1948550617697177},
-  url          = {https://doi.org/10.1177/1948550617697177},
-  note         = {Preprint: PsyArXiv, 10.31234/osf.io/97gpc}
-}
-
-@article{brown2001interval,
-  author       = {Brown, Lawrence D. and Cai, T. Tony and DasGupta, Anirban},
-  title        = {Interval Estimation for a Binomial Proportion},
-  journal      = {Statistical Science},
-  volume       = {16},
-  number       = {2},
-  pages        = {101--133},
-  year         = {2001},
-  doi          = {10.1214/ss/1009213286},
-  url          = {https://doi.org/10.1214/ss/1009213286}
-}
-
-@article{rogan1978estimating,
-  author       = {Rogan, Walter J. and Gladen, Beth},
-  title        = {Estimating Prevalence from the Results of a Screening Test},
-  journal      = {American Journal of Epidemiology},
-  volume       = {107},
-  number       = {1},
-  pages        = {71--76},
-  year         = {1978},
-  doi          = {10.1093/oxfordjournals.aje.a112510},
-  url          = {https://doi.org/10.1093/oxfordjournals.aje.a112510}
-}
-
-@article{holm1979simple,
-  author       = {Holm, Sture},
-  title        = {A Simple Sequentially Rejective Multiple Test Procedure},
-  journal      = {Scandinavian Journal of Statistics},
-  volume       = {6},
-  number       = {2},
-  pages        = {65--70},
-  year         = {1979},
-  url          = {https://www.jstor.org/stable/4615733}
-}
-
-@article{fieller1954problems,
-  author       = {Fieller, E. C.},
-  title        = {Some Problems in Interval Estimation},
-  journal      = {Journal of the Royal Statistical Society: Series B (Methodological)},
-  volume       = {16},
-  number       = {2},
-  pages        = {175--185},
-  year         = {1954},
-  doi          = {10.1111/j.2517-6161.1954.tb00159.x},
-  url          = {https://doi.org/10.1111/j.2517-6161.1954.tb00159.x}
-}
-
-
-% ======== Data, models, benchmarks and software (16) ========
-
-@inproceedings{liu2026skyworkrewardv2,
-  author       = {Chris Yuhao Liu and Liang Zeng and Yuzhen Xiao and Jujie He and Jiacai Liu and Chaojie Wang and Rui Yan and Wei Shen and Fuxiang Zhang and Jiacheng Xu and others},
-  title        = {{Skywork-Reward-V2}: Scaling Preference Data Curation via {Human-AI} Synergy},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
-  year         = {2026},
-  url          = {https://openreview.net/forum?id=ofgxkMLqic}
-}
-
-@misc{argilla2023ultrafeedback,
-  author       = {{Argilla}},
-  title        = {{UltraFeedback} binarized using the mean of preference ratings (argilla/ultrafeedback-binarized-preferences) and {UltraFeedback} curated (argilla/ultrafeedback-curated)},
-  howpublished = {Hugging Face dataset cards},
-  year         = {2023},
-  url          = {https://huggingface.co/datasets/argilla/ultrafeedback-binarized-preferences},
-  note         = {Released with the Notus models (Bartolome, Martin and Vila, 2023; https://github.com/argilla-io/notus)}
-}
-
-@inproceedings{tunstall2024zephyr,
-  author       = {Lewis Tunstall and Edward Emanuel Beeching and Nathan Lambert and Nazneen Rajani and Kashif Rasul and Younes Belkada and Shengyi Huang and Leandro Von Werra and Clémentine Fourrier and Nathan Habib and others},
-  title        = {Zephyr: Direct Distillation of {LM} Alignment},
+@inproceedings{singhal2024long,
+  author       = {Prasann Singhal and Tanya Goyal and Jiacheng Xu and Greg Durrett},
+  title        = {A Long Way to Go: Investigating Length Correlations in {RLHF}},
   booktitle    = {Conference on Language Modeling (COLM)},
   year         = {2024},
-  url          = {https://openreview.net/forum?id=aKkAwZB6JV}
+  url          = {https://openreview.net/forum?id=G8LaO1P0xv}
 }
 
-@inproceedings{ivison2024unpacking,
-  author       = {Hamish Ivison and Yizhong Wang and Jiacheng Liu and Zeqiu Wu and Valentina Pyatkin and Nathan Lambert and Noah A. Smith and Yejin Choi and Hannaneh Hajishirzi},
-  title        = {Unpacking {DPO} and {PPO}: Disentangling Best Practices for Learning from Preference Feedback},
+@inproceedings{lu2024eliminating,
+  author       = {Lu, Junru and Li, Jiazheng and An, Siyu and Zhao, Meng and He, Yulan and Yin, Di and Sun, Xing},
+  title        = {Eliminating Biased Length Reliance of Direct Preference Optimization via Down-Sampled {KL} Divergence},
+  booktitle    = {Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing},
+  pages        = {1047--1067},
+  year         = {2024},
+  doi          = {10.18653/v1/2024.emnlp-main.60},
+  url          = {https://aclanthology.org/2024.emnlp-main.60/}
+}
+
+@inproceedings{park2024disentangling,
+  author       = {Park, Ryan and Rafailov, Rafael and Ermon, Stefano and Finn, Chelsea},
+  title        = {Disentangling Length from Quality in Direct Preference Optimization},
+  booktitle    = {Findings of the Association for Computational Linguistics: ACL 2024},
+  pages        = {4998--5017},
+  year         = {2024},
+  doi          = {10.18653/v1/2024.findings-acl.297},
+  url          = {https://aclanthology.org/2024.findings-acl.297/}
+}
+
+@misc{ferrara2026badpo,
+  author       = {Antonio Ferrara and Alberto Rumi and Francesco Bonchi},
+  title        = {{BA-DPO}: Bias-Adjusted Direct Preference Optimization for Language Model Alignment},
+  year         = {2026},
+  eprint       = {2609.35044},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG},
+  url          = {https://arxiv.org/abs/2609.35044}
+}
+
+@inproceedings{liu2025rrm,
+  author       = {Tianqi Liu and Wei Xiong and Jie Ren and Lichang Chen and Junru Wu and Rishabh Joshi and Yang Gao and Jiaming Shen and Zhen Qin and Tianhe Yu and others},
+  title        = {{RRM}: Robust Reward Model Training Mitigates Reward Hacking},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2025},
+  url          = {https://openreview.net/forum?id=88AS5MQnmC}
+}
+
+@inproceedings{bharadwaj2026flattery,
+  author       = {Anirudh Bharadwaj and Chaitanya Malaviya and Nitish Joshi and Mark Yatskar},
+  title        = {Flattery, Fluff, and Fog: Diagnosing and Mitigating Idiosyncratic Biases in Preference Models},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=tsfjjfhEz7}
+}
+
+@misc{li2024style,
+  author       = {Tianle Li and Anastasios Angelopoulos and Wei-Lin Chiang},
+  title        = {Does Style Matter? Disentangling Style and Substance in {Chatbot Arena}},
+  howpublished = {LMSYS blog, 29 August 2024},
+  year         = {2024},
+  url          = {https://lmsys.org/blog/2024-08-28-style-control/}
+}
+
+@misc{liu2024length,
+  author       = {Wei Liu and Yang Bai and Chengcheng Han and Rongxiang Weng and Jun Xu and Xuezhi Cao and Jingang Wang and Xunliang Cai},
+  title        = {Length Desensitization in Direct Preference Optimization},
+  year         = {2024},
+  eprint       = {2409.06411},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG},
+  url          = {https://arxiv.org/abs/2409.06411}
+}
+
+@article{soumik2026judging,
+  author       = {Sadman Kabir Soumik},
+  title        = {Judging the Judges: A Systematic Evaluation of Bias Mitigation Strategies in {LLM-as-a-Judge} Pipelines},
+  journal      = {Transactions on Machine Learning Research},
+  year         = {2026},
+  url          = {https://arxiv.org/abs/2604.23178}
+}
+
+
+% ======== LLM judges (20) ========
+
+@misc{hossain2026agreement,
+  author       = {Elias Hossain and Niloofar Yousefi and Ser-Nam Lim},
+  title        = {Agreement Overstates Evidence: Error Dependence in {LLM} Judge Consensus},
+  year         = {2026},
+  eprint       = {2609.22512},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.AI},
+  url          = {https://arxiv.org/abs/2609.22512}
+}
+
+@misc{li2025judging,
+  author       = {Zhuohang Li and Xiaowei Li and Chengyu Huang and Guowang Li and Katayoon Goshvadi and Bo Dai and Dale Schuurmans and Paul Zhou and Hamid Palangi and Yiwen Song and others},
+  title        = {Judging with Confidence: Calibrating Autoraters to Preference Distributions},
+  year         = {2025},
+  eprint       = {2510.00263},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2510.00263}
+}
+
+@inproceedings{lee2024rlaif,
+  author       = {Harrison Lee and Samrat Phatale and Hassan Mansoor and Thomas Mesnard and Johan Ferret and Kellie Lu and Colton Bishop and Ethan Hall and Victor Carbune and Abhinav Rastogi and others},
+  title        = {{RLAIF} vs. {RLHF}: Scaling Reinforcement Learning from Human Feedback with {AI} Feedback},
+  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {235},
+  pages        = {26874--26901},
+  year         = {2024},
+  url          = {https://proceedings.mlr.press/v235/lee24t.html}
+}
+
+@misc{onofri2026raim,
+  author       = {Elia Onofri and Roberto Di Pietro},
+  title        = {{RAIM}: Robust Aggregation of Inexpensive Models for Hallucination Detection},
+  year         = {2026},
+  eprint       = {2609.39229},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2609.39229}
+}
+
+@misc{kohli2026nine,
+  author       = {Guneet Kohli},
+  title        = {Nine Judges, Two Effective Votes: Correlated Errors Undermine {LLM} Evaluation Panels},
+  year         = {2026},
+  eprint       = {2605.29800},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2605.29800}
+}
+
+@inproceedings{brocai2026pair,
+  author       = {Bruno Brocai and Maria Becker},
+  title        = {Pair Difficulty Matters: Rethinking Pairwise {LLM-as-a-Judge} Evaluation and Consistency},
+  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
+  year         = {2026},
+  url          = {https://arxiv.org/abs/2609.37577}
+}
+
+@misc{yagubyan2026coin,
+  author       = {Abel Yagubyan},
+  title        = {The Coin Flip Judge? Reliability and Bias in {LLM-as-a-Judge} Evaluation},
+  year         = {2026},
+  eprint       = {2606.13685},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2606.13685}
+}
+
+@inproceedings{balasubramanian2026dependenceaware,
+  author       = {Krishnakumar Balasubramanian and Aleksandr Podkopaev and Shiva Prasad Kasiviswanathan},
+  title        = {Dependence-Aware Label Aggregation for {LLM-as-a-Judge} via Ising Models},
+  booktitle    = {Proceedings of the 43rd International Conference on Machine Learning},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {306},
+  pages        = {5748--5785},
+  year         = {2026},
+  url          = {https://proceedings.mlr.press/v306/balasubramanian26a.html}
+}
+
+@inproceedings{Bai_2024,
+   title={MT-Bench-101: A Fine-Grained Benchmark for Evaluating Large Language Models in Multi-Turn Dialogues},
+   url={http://dx.doi.org/10.18653/v1/2024.acl-long.401},
+   DOI={10.18653/v1/2024.acl-long.401},
+   booktitle={Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
+   publisher={Association for Computational Linguistics},
+   author={Bai, Ge and Liu, Jie and Bu, Xingyuan and He, Yancheng and Liu, Jiaheng and Zhou, Zhanhui and Lin, Zhuoran and Su, Wenbo and Ge, Tiezheng and Zheng, Bo and Ouyang, Wanli},
+   year={2024},
+   pages={7421–7454} }
+
+
+@inproceedings{li2024crowdsourced,
+  title = {From Crowdsourced Data to High-quality Benchmarks: {Arena-Hard} and {Benchbuilder} Pipeline},
+  author = {Li, Tianle and Chiang, Wei-Lin and Frick, Evan and Dunlap, Lisa and Wu, Tianhao and Zhu, Banghua and Gonzalez, Joseph E. and Stoica, Ion},
+  booktitle = {Proceedings of the 42nd International Conference on Machine Learning},
+  pages = {34209--34231},
+  year = {2025},
+  volume = {267},
+  series = {Proceedings of Machine Learning Research},
+  publisher = {PMLR},
+  url = {https://proceedings.mlr.press/v267/li25h.html}
+}
+@misc{arenahard2024,
+        title = {From Live Data to High-Quality Benchmarks: The {Arena-Hard} Pipeline},
+    url = {https://lmsys.org/blog/2024-04-19-arena-hard/},
+    author = {Tianle Li and Wei-Lin Chiang and Evan Frick and Lisa Dunlap and Banghua Zhu and Joseph E. Gonzalez and Ion Stoica},
+    month = {April},
+    year = {2024}
+}
+@misc{alpaca_eval,
+  author = {Xuechen Li and Tianyi Zhang and Yann Dubois and Rohan Taori and Ishaan Gulrajani and Carlos Guestrin and Percy Liang and Tatsunori B. Hashimoto },
+    title = {{AlpacaEval}: An Automatic Evaluator of Instruction-following Models},
+  year = {2023},
+  month = {5},
+  publisher = {GitHub},
+  journal = {GitHub repository},
+  howpublished = {\url{https://github.com/tatsu-lab/alpaca_eval}}
+}
+
+@inproceedings{paszke2019pytorch,
+    title     = {{PyTorch}: An Imperative Style, High-Performance Deep Learning Library},
+  author    = {Paszke, Adam and Gross, Sam and Massa, Francisco and Lerer, Adam and Bradbury, James and Chanan, Gregory and Killeen, Trevor and Lin, Zeming and Gimelshein, Natalia and Antiga, Luca and Desmaison, Alban and K{\"o}pf, Andreas and Yang, Edward and DeVito, Zachary and Raison, Martin and Tejani, Alykhan and Chilamkurthy, Sasank and Steiner, Benoit and Fang, Lu and Bai, Junjie and Chintala, Soumith},
+  booktitle = {Advances in Neural Information Processing Systems 32},
+  pages     = {8024--8035},
+  year      = {2019},
+  publisher = {Curran Associates, Inc.},
+  url       = {http://papers.neurips.cc/paper/9015-pytorch-an-imperative-style-high-performance-deep-learning-library.pdf}
+}
+
+@article{cohen1960coefficient,
+  title={A coefficient of agreement for nominal scales},
+  author={Cohen, Jacob},
+  journal={Educational and psychological measurement},
+  volume={20},
+  number={1},
+  pages={37--46},
+  year={1960},
+  publisher={Sage Publications, Sage CA: Thousand Oaks, CA}
+}
+
+@misc{vonwerra2022trl,
+  author       = {von Werra, Leandro and Belkada, Younes and Tunstall, Lewis and Beeching, Edward and Thrush, Tristan and Lambert, Nathan and Huang, Shengyi and Rasul, Kashif and Gallou{\'e}dec, Quentin},
+    title        = {{TRL: Transformers Reinforcement Learning}},
+  year         = {2020},
+  publisher    = {GitHub},
+  journal      = {GitHub repository},
+  howpublished = {\url{https://github.com/huggingface/trl}}
+}
+
+
+@misc{cui2024ultrafeedbackboostinglanguagemodels,
+      title={UltraFeedback: Boosting Language Models with Scaled AI Feedback}, 
+      author={Ganqu Cui and Lifan Yuan and Ning Ding and Guanming Yao and Bingxiang He and Wei Zhu and Yuan Ni and Guotong Xie and Ruobing Xie and Yankai Lin and Zhiyuan Liu and Maosong Sun},
+      year={2024},
+      eprint={2310.01377},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2310.01377}, 
+}
+@misc{yang2025qwen3technicalreport,
+      title={Qwen3 Technical Report}, 
+      author={An Yang and Anfeng Li and Baosong Yang and Beichen Zhang and Binyuan Hui and Bo Zheng and Bowen Yu and Chang Gao and Chengen Huang and Chenxu Lv and Chujie Zheng and Dayiheng Liu and Fan Zhou and Fei Huang and Feng Hu and Hao Ge and Haoran Wei and Huan Lin and Jialong Tang and Jian Yang and Jianhong Tu and Jianwei Zhang and Jianxin Yang and Jiaxi Yang and Jing Zhou and Jingren Zhou and Junyang Lin and Kai Dang and Keqin Bao and Kexin Yang and Le Yu and Lianghao Deng and Mei Li and Mingfeng Xue and Mingze Li and Pei Zhang and Peng Wang and Qin Zhu and Rui Men and Ruize Gao and Shixuan Liu and Shuang Luo and Tianhao Li and Tianyi Tang and Wenbiao Yin and Xingzhang Ren and Xinyu Wang and Xinyu Zhang and Xuancheng Ren and Yang Fan and Yang Su and Yichang Zhang and Yinger Zhang and Yu Wan and Yuqiong Liu and Zekun Wang and Zeyu Cui and Zhenru Zhang and Zhipeng Zhou and Zihan Qiu},
+      year={2025},
+      eprint={2505.09388},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2505.09388}, 
+}
+@misc{liu2026oscar,
+  author       = {You Liu and Yue Liu and Quanchao Lu and Nick Shipilov},
+  title        = {{OSCAR}: Order-aware Scoring and Calibration for {AI} Rankings},
+  year         = {2026},
+  eprint       = {2609.24128},
+  archivePrefix= {arXiv},
+  primaryClass = {stat.ML},
+  url          = {https://arxiv.org/abs/2609.24128}
+}
+
+@misc{rafailov2024directpreferenceoptimizationlanguage,
+      title={Direct Preference Optimization: Your Language Model is Secretly a Reward Model}, 
+      author={Rafael Rafailov and Archit Sharma and Eric Mitchell and Stefano Ermon and Christopher D. Manning and Chelsea Finn},
+      year={2024},
+      eprint={2305.18290},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2305.18290}, 
+}
+
+@inproceedings{zhao2026debiasing,
+  author       = {Liang Zhao and Yong Wang and Jiangzhe Chen},
+  title        = {Debiasing as a Measurement Intervention: Calibrated Ties and Resolution Loss in {LLM-as-a-Judge} Evaluation},
+  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
+  year         = {2026},
+  url          = {https://arxiv.org/abs/2609.12439}
+}
+
+@misc{awuni2026judges,
+  author       = {David Ababio Awuni and Luke E. K. Achenie and Benjamin Tei Partey and Elvis Gyasi Owusu and Nii-Nai Derrick Sowah},
+  title        = {Who Judges Matters: Measuring Family-Conditioned Preference in {LLM-as-Judge} Panels},
+  year         = {2026},
+  eprint       = {2609.17857},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2609.17857}
+}
+
+@misc{denisovblanch2026consensus,
+  author       = {Yegor Denisov-Blanch and Joshua Kazdan and Jessica Chudnovsky and Rylan Schaeffer and Sheng Guan and Soji Adeshina and Sanmi Koyejo},
+  title        = {Consensus is Not Verification: Why Crowd Wisdom Strategies Fail for {LLM} Truthfulness},
+  year         = {2026},
+  eprint       = {2603.06612},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.LG},
+  url          = {https://arxiv.org/abs/2603.06612}
+}
+
+@inproceedings{reiter2026reliable,
+  author       = {Thomas Reiter and Christoph Kern and Fedor Miasnikov and Sofiia Nikolenko and Rob Chew and Stephanie Eckman and Frauke Kreuter},
+  title        = {Reliable but Design-Sensitive: Instrument Uncertainty in {LLM} Annotation},
+  booktitle    = {Proceedings of the 3rd Workshop on Uncertainty-Aware NLP (UncertaiNLP) at EMNLP 2026},
+  year         = {2026},
+  url          = {https://arxiv.org/abs/2609.35824}
+}
+
+@inproceedings{zheng2023judging,
+  author       = {Lianmin Zheng and Wei-Lin Chiang and Ying Sheng and Siyuan Zhuang and Zhanghao Wu and Yonghao Zhuang and Zi Lin and Zhuohan Li and Dacheng Li and Eric P. Xing and others},
+  title        = {Judging {LLM-as-a-Judge} with {MT-Bench} and Chatbot Arena},
+  booktitle    = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
+  volume       = {36},
+  year         = {2023},
+  url          = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/91f18a1287b398d378ef22505bf41832-Abstract-Datasets_and_Benchmarks.html}
+}
+
+
+@inproceedings{li2026preference,
+  author       = {Dawei Li and Renliang Sun and Yue Huang and Ming Zhong and Bohan Jiang and Jiawei Han and Xiangliang Zhang and Wei Wang and Huan Liu},
+  title        = {Preference Leakage: A Contamination Problem in {LLM-as-a-judge}},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=grIvSXVJ65}
+}
+
+@misc{mazur2026position,
+  author       = {Lech Mazur},
+  title        = {{position\_bias}: A benchmark for testing whether {LLM} judges keep the same preference when two lightly edited versions of the same story are shown in opposite orders},
+  howpublished = {GitHub repository},
+  year         = {2026},
+  url          = {https://github.com/lechmazur/position_bias}
+}
+
+@inproceedings{panickssery2024llm,
+  author       = {Arjun Panickssery and Samuel R. Bowman and Shi Feng},
+  title        = {{LLM} Evaluators Recognize and Favor Their Own Generations},
   booktitle    = {Advances in Neural Information Processing Systems},
   volume       = {37},
   year         = {2024},
-  url          = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/404df2480b6eef0486a1679e371894b0-Abstract-Conference.html}
+  url          = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/7f1f0218e45f5414c79c0679633e47bc-Abstract-Conference.html}
 }
 
-@misc{huggingface2023ultrafeedback,
-  author       = {{Hugging Face H4}},
-  title        = {{UltraFeedback} Binarized (HuggingFaceH4/ultrafeedback\_binarized)},
-  howpublished = {Hugging Face dataset card},
-  year         = {2023},
-  url          = {https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized},
-  note         = {Pinned revision in audit_dpo/config.py}
+@inproceedings{tripathi2025pairwise,
+  author       = {Tuhina Tripathi and Manya Wadhwa and Greg Durrett and Scott Niekum},
+  title        = {Pairwise or Pointwise? Evaluating Feedback Protocols for Bias in {LLM-Based} Evaluation},
+  booktitle    = {Conference on Language Modeling (COLM)},
+  year         = {2025},
+  url          = {https://openreview.net/forum?id=uyX5Vnow3U}
 }
 
-@misc{qwen2024qwen25,
-  author       = {{Qwen Team}},
-  title        = {{Qwen2.5} Technical Report},
-  year         = {2024},
-  eprint       = {2412.15115},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2412.15115},
-  note         = {Cited for Qwen2.5-7B (model behind the Selective DPO learning order)}
-}
-
-@inproceedings{malik2026rewardbench,
-  author       = {Saumya Malik and Valentina Pyatkin and Sander Land and Jacob Morrison and Noah A. Smith and Hannaneh Hajishirzi and Nathan Lambert},
-  title        = {{RewardBench} 2: Advancing Reward Model Evaluation},
-  booktitle    = {International Conference on Learning Representations (ICLR)},
+@inproceedings{mukherjee2026geometry,
+  author       = {Sourabrata Mukherjee and Hamna Hamna and Kalika Bali and Sunayana Sitaram},
+  title        = {The Geometry of {LLM-as-Judge}: Why {Inter-LLM} Consensus Is Not Human Alignment},
+  booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
   year         = {2026},
-  url          = {https://openreview.net/forum?id=fb0G86Dewb}
-}
-
-@misc{bai2022training,
-  author       = {Yuntao Bai and Andy Jones and Kamal Ndousse and Amanda Askell and Anna Chen and Nova DasSarma and Dawn Drain and Stanislav Fort and Deep Ganguli and Tom Henighan and others},
-  title        = {Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback},
-  year         = {2022},
-  eprint       = {2204.05862},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2204.05862}
-}
-
-@misc{anthropic2025introducing,
-  author       = {{Anthropic}},
-  title        = {Introducing {Claude Haiku 4.5}},
-  howpublished = {Anthropic announcement, 15 October 2025},
-  year         = {2025},
-  url          = {https://www.anthropic.com/news/claude-haiku-4-5},
-  note         = {Model id claude-haiku-4-5-20251001}
-}
-
-@misc{argilla2024dpomix7k,
-  author       = {{Argilla}},
-  title        = {dpo-mix-7k},
-  howpublished = {Hugging Face dataset card (argilla/dpo-mix-7k)},
-  year         = {2024},
-  url          = {https://huggingface.co/datasets/argilla/dpo-mix-7k}
-}
-
-@misc{mistralai2025mistral,
-  author       = {{Mistral AI}},
-  title        = {{Mistral-Small-3.2-24B-Instruct-2506}},
-  howpublished = {Hugging Face model card},
-  year         = {2025},
-  url          = {https://huggingface.co/mistralai/Mistral-Small-3.2-24B-Instruct-2506}
-}
-
-@misc{grattafiori2024llama,
-  author       = {Aaron Grattafiori and Abhimanyu Dubey and Abhinav Jauhri and Abhinav Pandey and Abhishek Kadian and Ahmad Al-Dahle and Aiesha Letman and Akhil Mathur and Alan Schelten and Alex Vaughan},
-  title        = {The Llama 3 Herd of Models},
-  year         = {2024},
-  eprint       = {2407.21783},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.AI},
-  url          = {https://arxiv.org/abs/2407.21783},
-  note         = {Cited for Llama-3.3-70B-Instruct}
-}
-
-@misc{glm2025glm45,
-  author       = {{GLM-4.5 Team}},
-  title        = {{GLM-4.5}: Agentic, Reasoning, and Coding ({ARC}) Foundation Models},
-  year         = {2025},
-  eprint       = {2508.06471},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2508.06471},
-  note         = {Cited for GLM-4.5-Air (J3 backup and cross-check model)}
-}
-
-@misc{openai2025introducing,
-  author       = {{OpenAI}},
-  title        = {Introducing {GPT-4.1} in the {API}},
-  howpublished = {OpenAI announcement, 14 April 2025},
-  year         = {2025},
-  url          = {https://openai.com/index/gpt-4-1/},
-  note         = {metadata not verified; the page refuses scripted access; model id gpt-4.1-2025-04-14}
-}
-
-@misc{zhou2023instruction,
-  author       = {Jeffrey Zhou and Tianjian Lu and Swaroop Mishra and Siddhartha Brahma and Sujoy Basu and Yi Luan and Denny Zhou and Le Hou},
-  title        = {Instruction-Following Evaluation for Large Language Models},
-  year         = {2023},
-  eprint       = {2311.07911},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  url          = {https://arxiv.org/abs/2311.07911}
-}
-
-@misc{google2026gemini,
-  author       = {{Google}},
-  title        = {{Gemini 3.1 Flash-Lite}},
-  howpublished = {Gemini API model documentation (latest update May 2026)},
-  year         = {2026},
-  url          = {https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite},
-  note         = {Model code gemini-3.1-flash-lite}
+  url          = {https://arxiv.org/abs/2606.03043}
 }
 
 
@@ -2005,7 +1706,7 @@
 }
 
 
-% ======== Hard vs mislabeled examples in adjacent fields (41) ========
+% ======== Hard vs mislabeled examples in adjacent fields (40) ========
 
 @inproceedings{swayamdipta2020dataset,
   author       = {Swayamdipta, Swabha and Schwartz, Roy and Lourie, Nicholas and Wang, Yizhong and Hajishirzi, Hannaneh and Smith, Noah A. and Choi, Yejin},
@@ -2129,8 +1830,7 @@
   title        = {Auditing {LLM} Benchmarks with Item Response Theory},
   booktitle    = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
   year         = {2026},
-  url          = {https://arxiv.org/abs/2605.30504},
-  note         = {Accepted; proceedings not yet published}
+  url          = {https://arxiv.org/abs/2605.30504}
 }
 
 @misc{truong2025fantastic,
@@ -2139,8 +1839,7 @@
   year         = {2025},
   eprint       = {2511.16842},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2511.16842},
-  note         = {Blog: https://ai.stanford.edu/blog/fantastic-bugs/; code: https://github.com/sangttruong/fantastic-bugs}
+  url          = {https://arxiv.org/abs/2511.16842}
 }
 
 @inproceedings{manning2011partofspeech,
@@ -2416,12 +2115,314 @@
   volume       = {70},
   pages        = {1885--1894},
   year         = {2017},
-  url          = {https://proceedings.mlr.press/v70/koh17a.html},
-  note         = {arXiv:1703.04730}
+  url          = {https://proceedings.mlr.press/v70/koh17a.html}
 }
 
 
-% ======== Course readings (10) ========
+% ======== Statistical methods (8) ========
+
+@article{gelman2014beyond,
+  author       = {Gelman, Andrew and Carlin, John},
+  title        = {Beyond Power Calculations: Assessing Type S (Sign) and Type M (Magnitude) Errors},
+  journal      = {Perspectives on Psychological Science},
+  volume       = {9},
+  number       = {6},
+  pages        = {641--651},
+  year         = {2014},
+  doi          = {10.1177/1745691614551642},
+  url          = {https://doi.org/10.1177/1745691614551642}
+}
+
+@article{lakens2017equivalence,
+  author       = {Lakens, Daniël},
+  title        = {Equivalence Tests: A Practical Primer for t Tests, Correlations, and Meta-Analyses},
+  journal      = {Social Psychological and Personality Science},
+  volume       = {8},
+  number       = {4},
+  pages        = {355--362},
+  year         = {2017},
+  doi          = {10.1177/1948550617697177},
+  url          = {https://doi.org/10.1177/1948550617697177}
+}
+
+@article{brown2001interval,
+  author       = {Brown, Lawrence D. and Cai, T. Tony and DasGupta, Anirban},
+  title        = {Interval Estimation for a Binomial Proportion},
+  journal      = {Statistical Science},
+  volume       = {16},
+  number       = {2},
+  pages        = {101--133},
+  year         = {2001},
+  doi          = {10.1214/ss/1009213286},
+  url          = {https://doi.org/10.1214/ss/1009213286}
+}
+
+@article{newcombe1998interval,
+  author       = {Newcombe, Robert G.},
+  title        = {Interval estimation for the difference between independent proportions: comparison of eleven methods},
+  journal      = {Statistics in Medicine},
+  volume       = {17},
+  number       = {8},
+  pages        = {873--890},
+  year         = {1998},
+  doi          = {10.1002/(sici)1097-0258(19980430)17:8<873::aid-sim779>3.0.co;2-i},
+  url          = {https://doi.org/10.1002/(sici)1097-0258(19980430)17:8<873::aid-sim779>3.0.co;2-i}
+}
+
+@article{rogan1978estimating,
+  author       = {Rogan, Walter J. and Gladen, Beth},
+  title        = {Estimating Prevalence from the Results of a Screening Test},
+  journal      = {American Journal of Epidemiology},
+  volume       = {107},
+  number       = {1},
+  pages        = {71--76},
+  year         = {1978},
+  doi          = {10.1093/oxfordjournals.aje.a112510},
+  url          = {https://doi.org/10.1093/oxfordjournals.aje.a112510}
+}
+
+@article{holm1979simple,
+  author       = {Holm, Sture},
+  title        = {A Simple Sequentially Rejective Multiple Test Procedure},
+  journal      = {Scandinavian Journal of Statistics},
+  volume       = {6},
+  number       = {2},
+  pages        = {65--70},
+  year         = {1979},
+  url          = {https://www.jstor.org/stable/4615733}
+}
+
+@article{fieller1954problems,
+  author       = {Fieller, E. C.},
+  title        = {Some Problems in Interval Estimation},
+  journal      = {Journal of the Royal Statistical Society: Series B (Methodological)},
+  volume       = {16},
+  number       = {2},
+  pages        = {175--185},
+  year         = {1954},
+  doi          = {10.1111/j.2517-6161.1954.tb00159.x},
+  url          = {https://doi.org/10.1111/j.2517-6161.1954.tb00159.x}
+}
+
+@book{krippendorff2004content,
+  author       = {Krippendorff, Klaus},
+  title        = {Content Analysis: An Introduction to Its Methodology},
+  edition      = {Second},
+  publisher    = {Sage},
+  address      = {Thousand Oaks, CA},
+  year         = {2004},
+  isbn         = {978-0-7619-1545-4}
+}
+
+
+% ======== Data, models, benchmarks and software (23) ========
+
+@inproceedings{liu2026skyworkrewardv2,
+  author       = {Chris Yuhao Liu and Liang Zeng and Yuzhen Xiao and Jujie He and Jiacai Liu and Chaojie Wang and Rui Yan and Wei Shen and Fuxiang Zhang and Jiacheng Xu and others},
+  title        = {{Skywork-Reward-V2}: Scaling Preference Data Curation via {Human-AI} Synergy},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=ofgxkMLqic}
+}
+
+@misc{argilla2023ultrafeedback,
+  author       = {{Argilla}},
+  title        = {{UltraFeedback} binarized using the mean of preference ratings (argilla/ultrafeedback-binarized-preferences) and {UltraFeedback} curated (argilla/ultrafeedback-curated)},
+  howpublished = {Hugging Face dataset cards},
+  year         = {2023},
+  url          = {https://huggingface.co/datasets/argilla/ultrafeedback-binarized-preferences}
+}
+
+@inproceedings{tunstall2024zephyr,
+  author       = {Lewis Tunstall and Edward Emanuel Beeching and Nathan Lambert and Nazneen Rajani and Kashif Rasul and Younes Belkada and Shengyi Huang and Leandro Von Werra and Clémentine Fourrier and Nathan Habib and others},
+  title        = {Zephyr: Direct Distillation of {LM} Alignment},
+  booktitle    = {Conference on Language Modeling (COLM)},
+  year         = {2024},
+  url          = {https://openreview.net/forum?id=aKkAwZB6JV}
+}
+
+@inproceedings{ivison2024unpacking,
+  author       = {Hamish Ivison and Yizhong Wang and Jiacheng Liu and Zeqiu Wu and Valentina Pyatkin and Nathan Lambert and Noah A. Smith and Yejin Choi and Hannaneh Hajishirzi},
+  title        = {Unpacking {DPO} and {PPO}: Disentangling Best Practices for Learning from Preference Feedback},
+  booktitle    = {Advances in Neural Information Processing Systems},
+  volume       = {37},
+  year         = {2024},
+  url          = {https://proceedings.neurips.cc/paper_files/paper/2024/hash/404df2480b6eef0486a1679e371894b0-Abstract-Conference.html}
+}
+
+@misc{huggingface2023ultrafeedback,
+  author       = {{Hugging Face H4}},
+  title        = {{UltraFeedback} Binarized (HuggingFaceH4/ultrafeedback\_binarized)},
+  howpublished = {Hugging Face dataset card},
+  year         = {2023},
+  url          = {https://huggingface.co/datasets/HuggingFaceH4/ultrafeedback_binarized}
+}
+
+@inproceedings{cui2024ultrafeedback,
+  author       = {Ganqu Cui and Lifan Yuan and Ning Ding and Guanming Yao and Bingxiang He and Wei Zhu and Yuan Ni and Guotong Xie and Ruobing Xie and Yankai Lin and others},
+  title        = {{UltraFeedback}: Boosting Language Models with Scaled {AI} Feedback},
+  booktitle    = {Proceedings of the 41st International Conference on Machine Learning},
+  series       = {Proceedings of Machine Learning Research},
+  volume       = {235},
+  pages        = {9722--9744},
+  year         = {2024},
+  url          = {https://proceedings.mlr.press/v235/cui24f.html}
+}
+
+@inproceedings{dubois2024lengthcontrolled,
+  author       = {Yann Dubois and Bal{\'a}zs Galambosi and Percy Liang and Tatsunori B. Hashimoto},
+  title        = {Length-Controlled {AlpacaEval}: A Simple Debiasing of Automatic Evaluators},
+  booktitle    = {Conference on Language Modeling (COLM)},
+  year         = {2024},
+  url          = {https://openreview.net/forum?id=CybBmzWBX0}
+}
+
+@inproceedings{rafailov2023direct,
+  author       = {Rafael Rafailov and Archit Sharma and Eric Mitchell and Stefano Ermon and Christopher D. Manning and Chelsea Finn},
+  title        = {Direct Preference Optimization: Your Language Model is Secretly a Reward Model},
+  booktitle    = {Advances in Neural Information Processing Systems},
+  volume       = {36},
+  year         = {2023},
+  url          = {https://proceedings.neurips.cc/paper_files/paper/2023/hash/a85b405ed65c6477a4fe8302b5e06ce7-Abstract-Conference.html}
+}
+
+@misc{yang2025qwen3,
+  author       = {An Yang and Anfeng Li and Baosong Yang and Beichen Zhang and Binyuan Hui and Bo Zheng and Bowen Yu and Chang Gao and Chengen Huang and Chenxu Lv and others},
+  title        = {{Qwen3} Technical Report},
+  year         = {2025},
+  eprint       = {2505.09388},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2505.09388}
+}
+
+@misc{qwen2024qwen25,
+  author       = {{Qwen Team}},
+  title        = {{Qwen2.5} Technical Report},
+  year         = {2024},
+  eprint       = {2412.15115},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2412.15115}
+}
+
+@inproceedings{malik2026rewardbench,
+  author       = {Saumya Malik and Valentina Pyatkin and Sander Land and Jacob Morrison and Noah A. Smith and Hannaneh Hajishirzi and Nathan Lambert},
+  title        = {{RewardBench} 2: Advancing Reward Model Evaluation},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://openreview.net/forum?id=fb0G86Dewb}
+}
+
+@misc{bai2022training,
+  author       = {Yuntao Bai and Andy Jones and Kamal Ndousse and Amanda Askell and Anna Chen and Nova DasSarma and Dawn Drain and Stanislav Fort and Deep Ganguli and Tom Henighan and others},
+  title        = {Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback},
+  year         = {2022},
+  eprint       = {2204.05862},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2204.05862}
+}
+
+@misc{anthropic2025introducing,
+  author       = {{Anthropic}},
+  title        = {Introducing {Claude Haiku 4.5}},
+  howpublished = {Anthropic announcement, 15 October 2025},
+  year         = {2025},
+  url          = {https://www.anthropic.com/news/claude-haiku-4-5}
+}
+
+@misc{argilla2024dpomix7k,
+  author       = {{Argilla}},
+  title        = {dpo-mix-7k},
+  howpublished = {Hugging Face dataset card (argilla/dpo-mix-7k)},
+  year         = {2024},
+  url          = {https://huggingface.co/datasets/argilla/dpo-mix-7k}
+}
+
+@misc{mistralai2025mistral,
+  author       = {{Mistral AI}},
+  title        = {{Mistral-Small-3.2-24B-Instruct-2506}},
+  howpublished = {Hugging Face model card},
+  year         = {2025},
+  url          = {https://huggingface.co/mistralai/Mistral-Small-3.2-24B-Instruct-2506}
+}
+
+@inproceedings{ding2023enhancing,
+  author       = {Ding, Ning and Chen, Yulin and Xu, Bokai and Qin, Yujia and Hu, Shengding and Liu, Zhiyuan and Sun, Maosong and Zhou, Bowen},
+  title        = {Enhancing Chat Language Models by Scaling High-quality Instructional Conversations},
+  booktitle    = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing},
+  pages        = {3029--3051},
+  year         = {2023},
+  doi          = {10.18653/v1/2023.emnlp-main.183},
+  url          = {https://aclanthology.org/2023.emnlp-main.183/}
+}
+
+@inproceedings{wang2025helpsteer3,
+  author       = {Zhilin Wang and Jiaqi Zeng and Olivier Delalleau and Hoo-Chang Shin and Felipe Soares and Alexander Bukharin and Ellie Evans and Yi Dong and Oleksii Kuchaiev},
+  title        = {{HelpSteer3-Preference}: Open Human-Annotated Preference Data across Diverse Tasks and Languages},
+  booktitle    = {Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)},
+  volume       = {38},
+  year         = {2025},
+  url          = {https://openreview.net/forum?id=lovsIkZLnI}
+}
+
+@misc{grattafiori2024llama,
+  author       = {Aaron Grattafiori and Abhimanyu Dubey and Abhinav Jauhri and Abhinav Pandey and Abhishek Kadian and Ahmad Al-Dahle and Aiesha Letman and Akhil Mathur and Alan Schelten and Alex Vaughan},
+  title        = {The Llama 3 Herd of Models},
+  year         = {2024},
+  eprint       = {2407.21783},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.AI},
+  url          = {https://arxiv.org/abs/2407.21783}
+}
+
+@misc{vonwerra2020trl,
+  author       = {Leandro von Werra and Younes Belkada and Lewis Tunstall and Edward Beeching and Tristan Thrush and Nathan Lambert and Shengyi Huang and Kashif Rasul and Quentin Gallou{\'e}dec},
+  title        = {{TRL}: Transformers Reinforcement Learning},
+  howpublished = {GitHub repository},
+  year         = {2020},
+  url          = {https://github.com/huggingface/trl}
+}
+
+@misc{glm2025glm45,
+  author       = {{GLM-4.5 Team}},
+  title        = {{GLM-4.5}: Agentic, Reasoning, and Coding ({ARC}) Foundation Models},
+  year         = {2025},
+  eprint       = {2508.06471},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2508.06471}
+}
+
+@misc{openai2025introducing,
+  author       = {{OpenAI}},
+  title        = {Introducing {GPT-4.1} in the {API}},
+  howpublished = {OpenAI announcement, 14 April 2025},
+  year         = {2025},
+  url          = {https://openai.com/index/gpt-4-1/}
+}
+
+@misc{zhou2023instruction,
+  author       = {Jeffrey Zhou and Tianjian Lu and Swaroop Mishra and Siddhartha Brahma and Sujoy Basu and Yi Luan and Denny Zhou and Le Hou},
+  title        = {Instruction-Following Evaluation for Large Language Models},
+  year         = {2023},
+  eprint       = {2311.07911},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
+  url          = {https://arxiv.org/abs/2311.07911}
+}
+
+@misc{google2026gemini,
+  author       = {{Google}},
+  title        = {{Gemini 3.1 Flash-Lite}},
+  howpublished = {Gemini API model documentation (latest update May 2026)},
+  year         = {2026},
+  url          = {https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite}
+}
+
+
+% ======== Course readings (7) ========
 
 @misc{kveton2025active,
   author       = {Branislav Kveton and Xintong Li and Julian McAuley and Ryan Rossi and Jingbo Shang and Junda Wu and Tong Yu},
@@ -2431,6 +2432,14 @@
   archivePrefix= {arXiv},
   primaryClass = {cs.LG},
   url          = {https://arxiv.org/abs/2503.01076}
+}
+
+@book{truong2025machine,
+  author       = {Truong, Sang T. and Haupt, Andreas and Koyejo, Sanmi},
+  title        = {Machine Learning from Human Preferences},
+  publisher    = {Stanford University},
+  year         = {2025},
+  url          = {https://mlhp.stanford.edu/}
 }
 
 @inproceedings{siththaranjan2024distributional,
@@ -2481,14 +2490,25 @@
   url          = {https://doi.org/10.1177/17456916231212138}
 }
 
+@inproceedings{poddar2024personalizing,
+ author = {Poddar, Sriyash and Wan, Yanming and Ivison, Hamish and Gupta, Abhishek and Jaques, Natasha},
+ booktitle = {Advances in Neural Information Processing Systems},
+ doi = {10.52202/079017-1664},
+ pages = {52516--52544},
+ publisher = {Curran Associates, Inc.},
+ title = {Personalizing Reinforcement Learning from Human Feedback with Variational Preference Learning},
+ url = {https://proceedings.neurips.cc/paper_files/paper/2024/file/5e1c255653eb98cef13f45b2d337c882-Paper-Conference.pdf},
+ volume = {37},
+ year = {2024}
+}
+
 @misc{nam2025learning,
   author       = {Hyunji Nam and Yanming Wan and Mickel Liu and Peter Ahnn and Jianxun Lian and Natasha Jaques},
   title        = {Learning to Summarize User Information for Personalized Reinforcement Learning from Human Feedback},
   year         = {2025},
   eprint       = {2507.13579},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2507.13579},
-  note         = {PLUS; presented in CS329H Lecture 9 (personalization). Title and authors checked on arXiv search, 2026-10-29; venue not checked}
+  url          = {https://arxiv.org/abs/2507.13579}
 }
 
 @inproceedings{dubois2023alpacafarm,
@@ -2498,8 +2518,7 @@
   year         = {2023},
   eprint       = {2305.14387},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2305.14387},
-  note         = {Cost anchor: \$3,000 for 10k pairwise human preferences (about \$0.30 a pair). Title and authors checked on arXiv, 2026-10-30; quote checked in runs/length-rescue-2026-10-22}
+  url          = {https://arxiv.org/abs/2305.14387}
 }
 
 @misc{gao2025openreview,
@@ -2507,8 +2526,16 @@
   title        = {Reviews and Discussion of ``Principled Data Selection for Alignment: The Hidden Risks of Difficult Examples''},
   year         = {2025},
   howpublished = {OpenReview},
-  url          = {https://openreview.net/forum?id=qut63YypaD},
-  note         = {Reviewer TgH4 on the flip test}
+  url          = {https://openreview.net/forum?id=qut63YypaD}
+}
+
+@misc{yeh2024reliable,
+  author       = {Min-Hsuan Yeh and Leitian Tao and Jeffrey Wang and Xuefeng Du and Yixuan Li},
+  title        = {How Reliable Is Human Feedback For Aligning Large Language Models?},
+  year         = {2024},
+  eprint       = {2410.01957v1},
+  archivePrefix= {arXiv},
+  url          = {https://arxiv.org/abs/2410.01957v1}
 }
 
 @inproceedings{yeh2025position,
@@ -2521,10 +2548,8 @@
   year         = {2025},
   eprint       = {2410.01957},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2410.01957},
-  note         = {Accept (poster), ICML 2025 Position Paper Track (OpenReview bXfF6Dqe9s). Title checked on proceedings.mlr.press/v267/yeh25b, 2026-10-31. The empirical flipping work of v1 is not in this version}
+  url          = {https://arxiv.org/abs/2410.01957}
 }
-
 
 % Added 2026-10-31 from the pluralism / label-error literature search (runs/pluralism-literature-2026-10-30/);
 % titles and authors checked on arXiv or the ACL Anthology PDF.
@@ -2536,8 +2561,7 @@
   year         = {2022},
   eprint       = {2211.02570},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2211.02570},
-  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2211.02570}
 }
 
 @inproceedings{sorensen2024roadmap,
@@ -2547,8 +2571,7 @@
   year         = {2024},
   eprint       = {2402.05070},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2402.05070},
-  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2402.05070}
 }
 
 @inproceedings{hosking2024human,
@@ -2558,8 +2581,7 @@
   year         = {2024},
   eprint       = {2309.16349},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2309.16349},
-  note         = {venue from arXiv comments; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2309.16349}
 }
 
 @inproceedings{yao2024gdpo,
@@ -2569,8 +2591,7 @@
   year         = {2025},
   eprint       = {2412.20299},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2412.20299},
-  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2412.20299}
 }
 
 @inproceedings{ramesh2024group,
@@ -2580,8 +2601,7 @@
   year         = {2024},
   eprint       = {2405.20304},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2405.20304},
-  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2405.20304}
 }
 
 @inproceedings{kirk2024prism,
@@ -2591,8 +2611,7 @@
   year         = {2024},
   eprint       = {2404.16019},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2404.16019},
-  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2404.16019}
 }
 
 @inproceedings{aroyo2023dices,
@@ -2602,8 +2621,7 @@
   year         = {2023},
   eprint       = {2306.11247},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2306.11247},
-  note         = {venue [agent-reported]; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2306.11247}
 }
 
 @misc{chew2026ground,
@@ -2612,8 +2630,7 @@
   year         = {2026},
   eprint       = {2604.07591},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2604.07591},
-  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2604.07591}
 }
 
 @misc{ali2025operationalizing,
@@ -2622,8 +2639,7 @@
   year         = {2025},
   eprint       = {2511.14476},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2511.14476},
-  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2511.14476}
 }
 
 @misc{zuo2025evade,
@@ -2632,8 +2648,7 @@
   year         = {2025},
   eprint       = {2511.08949},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2511.08949},
-  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2511.08949}
 }
 
 @misc{padmakumar2024beyond,
@@ -2642,8 +2657,7 @@
   year         = {2024},
   eprint       = {2412.03822},
   archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2412.03822},
-  note         = {preprint; title and authors checked on arXiv, 2026-10-31}
+  url          = {https://arxiv.org/abs/2412.03822}
 }
 
 @inproceedings{sandri2023why,
@@ -2651,63 +2665,75 @@
   title        = {Why Don't You Do It Right? Analysing Annotators' Disagreement in Subjective Tasks},
   booktitle    = {Proceedings of the 17th Conference of the European Chapter of the Association for Computational Linguistics (EACL)},
   year         = {2023},
-  url          = {https://aclanthology.org/2023.eacl-main.178},
-  note         = {Title and authors checked in the ACL Anthology PDF, 2026-10-31}
+  url          = {https://aclanthology.org/2023.eacl-main.178}
 }
 
-@inproceedings{calderon2025alternative,
-  author       = {Nitay Calderon and Roi Reichart and Rotem Dror},
-  title        = {The Alternative Annotator Test for {LLM}-as-a-Judge: How to Statistically Justify Replacing Human Annotators with {LLM}s},
-  booktitle    = {Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
-  pages        = {16051--16081},
-  year         = {2025},
-  doi          = {10.18653/v1/2025.acl-long.782},
-  url          = {https://aclanthology.org/2025.acl-long.782/},
-  note         = {A reading for lecture 7 of Stanford CS 321M (AI Measurement Science), recommended by course staff on Ed, 2026-11-08. Metadata from the ACL Anthology BibTeX, 2026-11-08}
+@inproceedings{lin2026activedpo,
+  author       = {Xiaoqiang Lin and Arun Verma and Zhongxiang Dai and Daniela Rus and See-Kiong Ng and Bryan Kian Hsiang Low},
+  title        = {{ActiveDPO}: Active Direct Preference Optimization for Sample-Efficient Alignment},
+  booktitle    = {International Conference on Learning Representations (ICLR)},
+  year         = {2026},
+  url          = {https://arxiv.org/abs/2505.19241}
 }
 
-@inproceedings{wang2024fair,
-  author       = {Peiyi Wang and Lei Li and Liang Chen and Zefan Cai and Dawei Zhu and Binghuai Lin and Yunbo Cao and Lingpeng Kong and Qi Liu and Tianyu Liu and Zhifang Sui},
-  title        = {Large Language Models are not Fair Evaluators},
-  booktitle    = {Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
-  pages        = {9440--9450},
-  year         = {2024},
-  doi          = {10.18653/v1/2024.acl-long.511},
-  url          = {https://aclanthology.org/2024.acl-long.511/},
-  note         = {Position bias in LLM judges; swap the order. Metadata from the ACL Anthology BibTeX, 2026-11-08}
+@article{fleiss1971measuring,
+  author       = {Joseph L. Fleiss},
+  title        = {Measuring Nominal Scale Agreement Among Many Raters},
+  journal      = {Psychological Bulletin},
+  volume       = {76},
+  number       = {5},
+  pages        = {378--382},
+  year         = {1971},
+  doi          = {10.1037/h0031619}
 }
 
 @article{bernheim2009beyond,
-  author       = {B. Douglas Bernheim and Antonio Rangel},
-  title        = {Beyond Revealed Preference: Choice-Theoretic Foundations for Behavioral Welfare Economics},
-  journal      = {The Quarterly Journal of Economics},
-  volume       = {124},
-  number       = {1},
-  pages        = {51--104},
-  year         = {2009},
-  doi          = {10.1162/qjec.2009.124.1.51},
-  note         = {Unambiguous choice: act only where every frame agrees. Cited in CS329H Lecture 14 (Inversion). Metadata from Crossref, 2026-11-09}
+  title={Beyond revealed preference: Choice-theoretic foundations for behavioral welfare economics},
+  author={Bernheim, B. Douglas and Rangel, Antonio},
+  journal={The Quarterly Journal of Economics},
+  volume={124},
+  number={1},
+  pages={51--104},
+  year={2009},
+  publisher={MIT Press}
 }
 
-@misc{angelopoulos2023ppi,
-  author       = {Anastasios N. Angelopoulos and John C. Duchi and Tijana Zrnic},
-  title        = {{PPI++}: Efficient Prediction-Powered Inference},
-  year         = {2023},
-  eprint       = {2311.01453},
-  archivePrefix= {arXiv},
-  url          = {https://arxiv.org/abs/2311.01453},
-  note         = {The l* (power-tuned) estimator in panel_audit.json. Title, authors and date from the arXiv API, 2026-11-27}
+@article{gwet2008computing,
+  author  = {Kilem Li Gwet},
+  title   = {Computing Inter-Rater Reliability and Its Variance in the Presence of High Agreement},
+  journal = {British Journal of Mathematical and Statistical Psychology},
+  volume  = {61},
+  number  = {1},
+  pages   = {29--48},
+  year    = {2008},
+  doi     = {10.1348/000711006X126600}
 }
 
-@inproceedings{shirali2025direct,
-  author       = {Ali Shirali and Arash Nasr-Esfahany and Abdullah Alomar and Parsa Mirtaheri and Rediet Abebe and Ariel Procaccia},
-  title        = {Direct Alignment with Heterogeneous Preferences},
-  booktitle    = {Advances in Neural Information Processing Systems},
-  volume       = {38},
-  pages        = {77869--77909},
-  year         = {2025},
-  doi          = {10.52202/085713-2350},
-  eprint       = {2502.16320},
-  archivePrefix= {arXiv},
-  note         = {"DPO is Borda" (CS329H Lecture 16, theorem 5). Metadata checked on Crossref and arXiv, 2026-11-22}
+@book{lord1968statistical,
+  author    = {Frederic M. Lord and Melvin R. Novick},
+  title     = {Statistical Theories of Mental Test Scores},
+  publisher = {Addison-Wesley},
+  address   = {Reading, MA},
+  year      = {1968}
+}
+
+@inproceedings{zrnic2024active,
+  author    = {Tijana Zrnic and Emmanuel Cand{\`e}s},
+  title     = {Active Statistical Inference},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {235},
+  pages     = {62993--63010},
+  year      = {2024},
+  url       = {https://proceedings.mlr.press/v235/zrnic24a.html}
+}
+
+@misc{angelopoulos2023ppi++,
+  title={{PPI++}: Efficient Prediction-Powered Inference},
+  author={Anastasios N. Angelopoulos and John C. Duchi and Tijana Zrnic},
+  year={2023},
+  eprint={2311.01453},
+  archivePrefix={arXiv},
+  primaryClass={stat.ME},
+  url={https://arxiv.org/abs/2311.01453}
 }

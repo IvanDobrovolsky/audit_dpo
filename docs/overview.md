@@ -216,7 +216,7 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
   F was drawn as six of six reversed, so its κ is near 0 by prevalence; AC1 and raw agreement are the readable figures
   there.
 
-**Active PPI** [L14; `angelopoulos2023prediction`; `angelopoulos2023ppi`; `zrnic2024active`]:
+**Active PPI** [L14; `angelopoulos2023ppi++`; `zrnic2024active`]:
 - Y_i = 1 if the author majority prefers UF-rejected, else 0.
 - **Target θ:** the share of H50 pairs whose author-majority label prefers UF-rejected. The headline covers all H50
   pairs (N = 30,339); a secondary estimate covers the non-tie H50 pairs (N = 25,288), with every mean and sum over them
