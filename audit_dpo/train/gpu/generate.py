@@ -208,6 +208,15 @@ def _model_source(arm: str, seed: int) -> tuple[str, str | None]:
     raise SystemExit(f"generate: no trained model for {arm} seed{seed} at {local}, and none pinned in config.py")
 
 
+def _recorded_source(folder: Path, name: str, revision: str | None) -> tuple[str, str | None]:
+    """Return the checkpoint gen_summary.json names: a local run's published repo and commit once dpo.py uploaded it."""
+    published = folder / "published.json"
+    if revision is not None or not published.is_file():
+        return name, revision
+    record = json.loads(published.read_text(encoding="utf-8"))
+    return str(record["repo"]), str(record["revision"])
+
+
 def _weights(name: str, revision: str | None) -> str:
     """Return a local folder holding the checkpoint, downloading a pinned published one."""
     if revision is None:
@@ -249,8 +258,10 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
     decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
     decoding["batch_size"] = config.GEN_BATCH_SIZE  # with the seed, it fixes each batch's sampling and padding
-    source_info = {"arm": arm, "seed": seed, "model": name, "revision": revision, "decoding": decoding}
+    recorded, recorded_revision = _recorded_source(folder, name, revision)
+    source_info = {"arm": arm, "seed": seed, "model": recorded, "revision": recorded_revision, "decoding": decoding}
     source_info["benchmarks"] = list(config.GEN_BENCHMARKS)
+    source_info["device"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     common.write_json(folder / "gen_summary.json", {**source_info, "elapsed_s": elapsed_s, **summary})
     common.write_json(marker, {"arm": arm, "seed": seed, "n_prompts": len(rows), "elapsed_s": elapsed_s})
     logger.info("generate %s seed%s: done in %.1fs", arm, seed, elapsed_s)
@@ -263,7 +274,7 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
 def main() -> None:
     """Generate benchmark replies for the arms named after the model (generate.py qwen3-1.7b sft full_dpo), or all."""
     pointer = common.load_dataset_pointer()
-    arms = ["sft", *list(pointer["methods"])]
+    arms = ["sft", *common.model_methods(pointer)]
     named = [arg for arg in sys.argv[1:] if arg not in config.MODELS]
     if unknown := sorted(set(named) - set(arms)):
         raise SystemExit(f"generate: unknown arms {unknown}; choose from {arms}")

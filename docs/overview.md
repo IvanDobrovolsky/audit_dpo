@@ -300,6 +300,67 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **The 2-fold difficulty check:** Selective DPO's own measure of difficulty, run on our SFT model. The pairs are split
   in two, a DPO model is trained on each half, and each pair's loss is taken from the model that did not see it.
 
+### Added after the first results: Audit-Drop DPO
+
+Audit-Drop DPO is Audit DPO's set without the difficult pairs the panel contests. It was added after the 12 DPO runs
+were evaluated, answers no PAP question and is a post-hoc pilot: one size, one seed, one judge.
+
+- **Why:** Selective DPO drops all 30,339 difficult pairs; Audit DPO keeps them, with the panel's 4,213 reversals
+  swapped. Audit-Drop DPO keeps the reversed pairs, swapped, and the confirmed ones, and drops the contested and missing
+  ones. It differs from Audit DPO in the contested and missing pairs, and from Selective DPO in the reversed and
+  confirmed ones; each difference also changes the number of optimizer steps.
+- **Size:** dropping 16,875 pairs (27.8%) cuts the optimizer steps by about as much (one epoch at batch 128), so each
+  difference mixes which pairs are dropped with how many. No size-matched control is run (Future work). Rand-50 DPO, a
+  random half, scored 2.63 LC points below Full DPO (1.7B, GPT-4o) [verified: `results/eval_benchmarks.csv`], so a
+  smaller set can score lower for its size alone: a result at or below Audit DPO's is no evidence that the contested
+  pairs help.
+- **Training set:** every Easy-50 pair as in Selective DPO, E20's reversals with their labels; of the H50 pairs, the
+  Reversed ones swapped as in Audit DPO (4,213, ties included) and the Confirmed ones (9,251); the Contested (16,514)
+  and Missing (361) ones are left out: 43,804 pairs, each the same pair as in Audit DPO's set [verified:
+  `train/bundle.py` from the pinned inputs, `results/analysis_composition.csv`].
+- **Training:** Qwen3-1.7B only, chosen after the results for its larger LC gap between Audit and Selective DPO: −1.77
+  points with GPT-4o (95% interval [−3.82, 0.29]) and −1.45 with DeepSeek ([−2.94, 0.14]), against −0.31 for 0.6B
+  with GPT-4o [verified: `results/analysis_comparison.csv`]. A size picked for its observed gap tends to overstate that
+  gap. Seed 42, step 6's recipe, SFT checkpoint (`416063e`) and the 12 top-level packages `requirements.txt` pins (the
+  run's manifest lists every installed one), on one H100 PCIe like the compared DPO runs; `train/gpu/ref_cache.py`
+  stops on another GPU type. Its replies are generated on that host too, while the compared 1.7B replies were generated
+  on an H100 NVL [verified: `README.md`'s compute table]. The reference log-probs are Full DPO's, read from its
+  published per-pair losses (`auditdpo/qwen3-1.7b-full-dpo` at `3c906ed`) by `ref_cache.py`, which stops unless that
+  run trained from the same SFT checkpoint and its losses cover every pair; the run's manifest names that source in
+  `ref_cache`. A new host adds run-to-run nondeterminism, which no rerun has measured (step 6).
+- **Evaluation:** step 7's AlpacaEval 2.0 and MT-Bench, judged by GPT-4o only, on the pinned Azure endpoint, which
+  still serves logprobs [verified 2026-12-27: OpenRouter's endpoint list for `openai/gpt-4o-2024-08-06`]. AlpacaEval
+  needs the judge's logprobs, and no OpenRouter endpoint serves DeepSeek V3.1 with them now; the pinned CoreWeave
+  endpoint is no longer listed [verified 2026-12-27: OpenRouter's endpoint list for `deepseek/deepseek-chat-v3.1` gives
+  DeepInfra (fp4) and SiliconFlow (fp8), neither with `logprobs`]. MT-Bench needs no logprobs, but another provider's
+  quantization would not compare with the other runs' DeepSeek scores, so DeepSeek judges neither benchmark; its cells
+  are reported as missing. The arm's refused prompts are checked against step 7's and reported.
+- **Judging session:** the 1.7B runs were judged on 2026-11-30, 15:35–15:52 UTC, Audit and Selective DPO between
+  15:38 and 15:52 [verified: the pinned GPT-4o logs]; this arm is judged after its training. GPT-4o does not repeat
+  itself exactly: of 102 AlpacaEval requests sent byte-identical in two or more runs, 13 got preferences more than 0.05
+  apart, up to 0.41 on the 1–2 preference scale [verified: the pinned GPT-4o logs]. Noise of this kind, prompt by
+  prompt, is inside step 8's intervals; a shift of the whole session is not, and is not measured.
+- **Comparisons:** `post-hoc` in `results/analysis_comparison.csv`: Audit-Drop DPO against Audit DPO and against
+  Selective DPO, with step 8's statistics, intervals and resamples; they are not among the 80 planned differences of
+  the deviations. Its composition is a row of `results/analysis_composition.csv`.
+- **Reading, fixed before its training:** AlpacaEval 2.0's LC win rate with GPT-4o, against Audit DPO's 18.651703 and
+  Selective DPO's 20.418765 [verified: `results/eval_benchmarks.csv`]:
+
+  | Audit-Drop DPO's LC | Reading |
+  |---|---|
+  | 18.651703 or less | no gain on Audit DPO |
+  | above 18.651703, up to 20.418765 | gains on Audit DPO, trails Selective DPO |
+  | above 20.418765, the 95% interval of its difference from Selective DPO including 0 | ahead of Selective DPO, within the interval |
+  | the 95% interval of its difference from Selective DPO above 0 | beats Selective DPO |
+
+  Each reading is reported with both differences and their 90% and 95% intervals; only "beats" asks an interval to
+  exclude 0. The intervals cover prompt sampling only, not seed-to-seed variation or the judging session. A gain on
+  Audit DPO is the condition for the next runs, and they are more seeds only: Audit, Audit-Drop and Selective DPO
+  alike, on Qwen3-1.7B with GPT-4o, their number and seeds fixed before they run. Without a gain, this study runs
+  nothing more for the arm; the full design in Future work would settle the question either way. The raw win rate and
+  MT-Bench are reported and decide nothing. The published LC stays the result, and this run is reported whatever it
+  is, beside any later seeds.
+
 ## 7. Evaluation [PAP §3.6]
 
 - **Benchmarks:** AlpacaEval 2.0 (805 prompts) and MT-Bench (80 two-turn questions), for the SFT model and all six
@@ -366,7 +427,7 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
   against Selective DPO; Q3 sets Len-50 DPO and Easy-Len-50 DPO against Selective DPO. Each gives the difference in raw
   and LC win rate and in MT-Bench score, with 90% and 95% paired-bootstrap intervals over prompts (2,000 resamples, seed
   20261129; each LC refit keeps the method's full-data regularisation). Rand-50 DPO is reported by its own scores. No
-  decision rule turns a difference into a win (see the deviations).
+  decision rule turns a difference into a win (see the deviations). Step 6's `post-hoc` rows use the same statistics.
 - **Agreement with Selective DPO's difficulty** (`analysis/agreement.py`), beyond the PAP and fixed before any DPO
   result: the PAP defines difficulty as held-out validation loss [PAP §3.2] and uses Selective DPO's released scores
   [PAP §3.4], so this checks whether those scores, from 7–9B models, rank the pairs as our Qwen3 models do.
@@ -428,11 +489,12 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 | reproduce Selective DPO [§1], whose scores come from 2-fold DPO training on an SFT model [§3.2]; its own trainer goes through the kept half from easy to difficult | the kept half comes from Selective DPO's released Qwen2.5-7B order (the "existing scores" of §3.4), not from 2-fold scoring of Qwen3 models; the 2-fold check of step 8 measures how well the two agree. Every method, Selective DPO included, sees its pairs in random order | the PAP ranks Easy-Len-50 by the existing scores [§3.4], so no scoring models are trained; the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
 | Len-50 matches Easy-50's length distribution [§3.4] | Len-50 matches Easy-50's count in each cell of length group, which answer is longer, and chat or task | a finer match of the same distribution |
 | no decision rule for Q2 and Q3 | none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
-| no correction for multiple comparisons | none applied: `results/analysis_comparison.csv` holds 80 differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | as planned; a correction chosen after the results would be post hoc |
+| no correction for multiple comparisons | none applied: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | as planned; a correction chosen after the results would be post hoc |
 | | agreement within Part F and within Part A [Review] | added after the panel results were seen |
 | | the SFT models are judged too | checks that each method improves on its starting point; enters no comparison |
 | | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
 | | length against the other three orderings, GPT-4's score gap and HelpSteer3's preference strength | context for the ranking half of Q3 |
+| | Audit-Drop DPO on Qwen3-1.7B, judged by GPT-4o only (step 6) | added after the first results: whether also dropping the contested difficult pairs, with about 27.8% fewer optimizer steps, moves Audit DPO's score toward Selective DPO's; a post-hoc pilot |
 
 ## Rules for every step
 
@@ -442,8 +504,8 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before the
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
-  missing decision rule, the reporting of the secondary metrics and the post-hoc check of the runaway replies, all
-  marked as such above.
+  missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies and
+  Audit-Drop DPO, all marked as such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -490,6 +552,7 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 - Larger models, beyond Qwen3 0.6B and 1.7B.
 - Placebo flips: random or length-matched flips of as many labels as Audit DPO flips, to test whether its gain
   comes from which labels it flips.
-- Flip the reversed pairs, drop the contested ones and keep the confirmed difficult pairs: Selective DPO drops both the
-  contested and the confirmed difficult pairs, so this separates which of them its extra gain over Audit DPO comes from.
+- Audit-Drop DPO in full, needed whatever its pilot shows: both sizes, three seeds of it and of Audit and Selective
+  DPO, both judges, and a size-matched control, Audit DPO's set without a hash-rank random 16,875 of its 26,126
+  difficult pairs that are not reversed.
 - Pareto curves of each metric against average reply length, as the PAP planned.

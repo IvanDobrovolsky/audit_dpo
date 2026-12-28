@@ -1,5 +1,7 @@
 """Settings of the analysis step: Selective DPO's difficulty orders, the bootstrap and the arm comparisons."""
 
+import audit_dpo.config
+
 # Agreement with Selective DPO's released difficulty scores (agreement.py).
 SELECTIVE_DPO_ORDERS = {  # base model -> its pin in audit_dpo.config.INPUTS; Qwen2.5-7B's is the one Easy-50 uses
     "qwen-2.5-7b": "selector",
@@ -15,4 +17,6 @@ BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
 COMPARISONS = {
     "Q2": (("audit_dpo", "full_dpo"), ("audit_dpo", "selective_dpo")),
     "Q3": (("len50_dpo", "selective_dpo"), ("easylen50_dpo", "selective_dpo")),
+    # Added after the first results (docs/overview.md, step 6): dropping the contested difficult pairs from Audit DPO.
+    "post-hoc": ((audit_dpo.config.AUDIT_DROP, "audit_dpo"), (audit_dpo.config.AUDIT_DROP, "selective_dpo")),
 }

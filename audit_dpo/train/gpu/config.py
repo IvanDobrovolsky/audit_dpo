@@ -22,6 +22,7 @@ class ModelConfig:
     dpo_precompute_ref_batch_size: int
     dataloader_num_workers: int
     dataset_num_proc: int
+    dpo_gpu: str  # the GPU of the published DPO runs (their manifest.json); a method added later trains on it too
     sft_model_repo: str = ""  # the checkpoint publish_sft.py published; used when no local SFT run exists
     sft_model_revision: str = ""  # the commit publish_sft.py logs
     dpo_model_revisions: dict[str, str] = field(default_factory=dict)  # published arm -> commit, for generate.py
@@ -44,6 +45,7 @@ MODELS = {
         dpo_precompute_ref_batch_size=16,
         dataloader_num_workers=8,
         dataset_num_proc=8,
+        dpo_gpu="NVIDIA A100-SXM4-80GB",
         sft_model_repo="auditdpo/qwen3-0.6b-sft",
         sft_model_revision="110743850a1f64398f941e530b1511172a367d6d",  # the SFT run, stopping at <|im_end|> too
         dpo_model_revisions={  # auditdpo/qwen3-0.6b-<name>, the commit that answered the benchmarks (gen_summary.json)
@@ -55,7 +57,7 @@ MODELS = {
             "easylen50_dpo": "d8a29c116ea90638fc495d2355971acfc628d3dc",
         },
     ),
-    # One 80 GB H100 or A100 on Vast.ai; DPO from the published SFT checkpoint pinned below.
+    # DPO on one H100 PCIe on Vast.ai, from the published SFT checkpoint pinned below.
     "qwen3-1.7b": ModelConfig(
         base_model="Qwen/Qwen3-1.7B-Base",
         base_model_revision="ea980cb0a6c2ae4b936e82123acc929f1cec04c1",
@@ -70,6 +72,7 @@ MODELS = {
         dpo_precompute_ref_batch_size=16,
         dataloader_num_workers=8,
         dataset_num_proc=8,
+        dpo_gpu="NVIDIA H100 PCIe",
         sft_model_repo="auditdpo/qwen3-1.7b-sft",
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
         dpo_model_revisions={  # auditdpo/qwen3-1.7b-<name>, the commit each upload logged
@@ -101,6 +104,7 @@ STAGES = MODEL.stages
 SFT_MODEL_REPO = MODEL.sft_model_repo
 SFT_MODEL_REVISION = MODEL.sft_model_revision
 DPO_MODEL_REVISIONS = MODEL.dpo_model_revisions
+DPO_GPU = MODEL.dpo_gpu
 HF_ORG = "auditdpo"  # publish_sft.py uploads <HF_ORG>/<slug>-sft, publish_dpo.py <HF_ORG>/<slug>-<MODEL_NAMES[method]>
 MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no seed in the name
     "full_dpo": "full-dpo",
@@ -109,7 +113,12 @@ MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no
     "rand50_dpo": "rand-50-dpo",
     "len50_dpo": "len-50-dpo",
     "easylen50_dpo": "easy-len-50-dpo",
+    "auditdrop_dpo": "audit-drop-dpo",  # added after the first results, 1.7B only
 }
+SWAPPED_METHODS = ("audit_dpo", "auditdrop_dpo")  # the sets that swap the panel's flips, built with Llama
+# run_all.py <model> <arm>... trains only the named arms, from Full DPO's published reference log-probs, answers the
+# benchmarks with them and uploads their replies, so the host can stop when it ends.
+ARM_STAGES = ("ref_cache", "dpo", "generate", "publish_dpo")
 HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload with it, generate.py reads it
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).

@@ -86,10 +86,15 @@ def set_deterministic(seed: int) -> None:
 
 
 def load_dataset_pointer() -> dict[str, object]:
-    """Read dataset.json packed into training_bundle.tar (repo, revision, and method names)."""
+    """Read dataset.json packed into training_bundle.tar (repo, revision, and each model's method names)."""
     if not config.DATASET_POINTER.exists():
         raise SystemExit(f"common: missing {config.DATASET_POINTER}; build the bundle with make train-bundle")
     return json.loads(config.DATASET_POINTER.read_text(encoding="utf-8"))
+
+
+def model_methods(pointer: dict[str, object]) -> list[str]:
+    """Return the chosen model's DPO methods in dataset.json."""
+    return list(pointer["methods"][config.MODEL_SLUG])
 
 
 def run_dir(method: str, seed: int, out_dir: Path | None = None) -> Path:
@@ -113,6 +118,17 @@ def sft_model_source(seed: int, out_dir: Path | None = None) -> tuple[str, str |
 def is_done(folder: Path) -> bool:
     """Return whether a training run already wrote its completion marker."""
     return (folder / "done.json").exists()
+
+
+def check_methods(script: str, named: list[str]) -> None:
+    """Stop where uploads could replace published runs: on a new host with the token, only new methods may be named."""
+    new_host = bool(config.DPO_MODEL_REVISIONS) and not is_done(run_dir(config.HARDNESS_METHOD, config.SEEDS[0]))
+    if not new_host or not Path(config.HF_TOKEN_FILE).is_file():
+        return
+    if not named:
+        raise SystemExit(f"{script}: {config.MODEL_SLUG}'s methods were published from another host; name new ones")
+    if published := sorted(set(named) & set(config.DPO_MODEL_REVISIONS)):
+        raise SystemExit(f"{script}: {published} are published; this host trains and uploads new methods only")
 
 
 def latest_checkpoint(tmp_dir: Path) -> str | None:
@@ -164,6 +180,7 @@ def runtime_metadata(seed: int, extra: dict[str, object]) -> dict[str, object]:
         "deterministic_algorithms": True,
         "tf32": True,  # TF32 matmuls are allowed, so CUDA runs are not bit-exact
         "packages": versions,
+        "installed": sorted(f"{d.metadata['Name']}=={d.version}" for d in importlib.metadata.distributions()),
         **extra,
     }
 

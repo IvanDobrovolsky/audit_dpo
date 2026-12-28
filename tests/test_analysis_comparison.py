@@ -155,6 +155,15 @@ def test_each_comparison_is_the_arm_minus_its_baseline_on_paired_resamples():
     assert (same[bounds] == 0).all().all()
 
 
+def test_the_arm_added_after_the_first_results_is_set_against_audit_dpo_and_selective_dpo():
+    added = audit_dpo.config.AUDIT_DROP
+    rows = compare(**{added: (alpaca(added, shift=0.1), mt(added, shift=1.0), arena(added))})
+    late = rows[rows.question == "post-hoc"].set_index(["baseline", "statistic"])
+    assert set(late.arm) == {added} and set(late.index.get_level_values(0)) == {"audit_dpo", "selective_dpo"}
+    assert late.loc[("audit_dpo", "mt_average"), "difference"] == pytest.approx(1.0)
+    assert len(rows) == 6 * 6  # the PAP's four comparisons and the two added
+
+
 def test_the_intervals_are_ordered_percentiles_of_the_replicate_differences():
     rows = compare(audit_dpo=(alpaca("audit_dpo", seed=7), mt("audit_dpo", seed=8), arena("audit_dpo", seed=9)))
     rows = rows[rows.arm == "audit_dpo"]

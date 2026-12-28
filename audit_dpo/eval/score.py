@@ -203,7 +203,7 @@ def score_all(
     tables, results = {name: [] for name in jobs.COUNTS}, []
     rows = {"alpaca_eval": alpaca_eval_rows, "mt_bench": mt_bench_rows, "arena_hard": arena_hard_rows}
     for run, generations in pulled.items():
-        for judge in config.JUDGES:
+        for judge in jobs.judges(run):
             calls, head = jobs.read_calls(root, run, judge), run_columns(run, judge)
             last = jobs.last_attempts(calls)
             found = {name: rows[name](generations, judge, last) for name in jobs.COUNTS if generations[name]}
@@ -235,13 +235,7 @@ def main() -> None:
     pulled = jobs.pulled(audit_dpo.config.RUNS_DIR)
     if not pulled:
         raise SystemExit("score: no pulled replies under runs/ yet")
-    expected = {
-        f"{m}/{a}/seed{s}"
-        for m in audit_dpo.config.TRAINED_MODELS
-        for a in audit_dpo.config.ARMS
-        for s in audit_dpo.config.SEEDS
-    }
-    logger.info("not pulled yet: %s", sorted(expected - set(pulled)) or "none")
+    logger.info("not pulled yet: %s", sorted(set(jobs.expected_runs()) - set(pulled)) or "none")
     write(*score_all(audit_dpo.config.RUNS_DIR, pulled, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)))
 
 

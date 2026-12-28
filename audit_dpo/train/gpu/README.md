@@ -8,7 +8,7 @@
 |---|---|
 | GPU | exactly one: the batch settings are for one, and the Hugging Face Trainer multiplies the batch by the GPU count. On a host with more, set `CUDA_VISIBLE_DEVICES=0`. |
 | Python | 3.12 or newer: `numpy==2.5.5` and `scipy==1.18.1` need it. |
-| Packages | `requirements.txt` pins the 12 top-level packages, not their dependencies. |
+| Packages | `requirements.txt` pins the 12 top-level packages, not their dependencies; a new run's `manifest.json` lists every installed one (`installed`). |
 | CUDA | `torch==2.8.0` from PyPI is the CUDA 12.8 build on Linux x86_64. NVIDIA's [CUDA 12.8 release notes](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html) list Linux driver ≥ 570.26 for it, or ≥ 525.60.13 under minor-version compatibility. |
 
 The published runs: the GPU from each run's `manifest.json` (the model repo's `run/` at the revision pinned in
@@ -73,6 +73,10 @@ python3 -m venv .venv
 .venv/bin/python two_fold_hardness.py $MODEL
 ```
 
+`dpo.py` trains every method `dataset.json` gives the model; methods named after the model (`dpo.py $MODEL audit_dpo`)
+are trained alone. With `/etc/secrets/hf`, a host that did not train the model's published methods runs only new ones,
+named (see "One method on a new host").
+
 ## Generation
 
 ```bash
@@ -101,13 +105,43 @@ On GCP:
 dpo, two_fold_hardness, generate.
 
 - **SFT is skipped** while the model's `sft_model_repo` is set; both pin the published SFT checkpoint, and DPO starts
-  from it. To retrain SFT, set `sft_model_repo` and `sft_model_revision` to `""`, make `"sft"` the first of the model's
-  `stages` (1.7B's lack it), and start from an empty `out/<model>/`: its reference log-probs and finished methods come
-  from the old checkpoint.
+  from it. To retrain SFT, set `sft_model_repo` and `sft_model_revision` to `""` and `dpo_model_revisions` to `{}`, make
+  `"sft"` the first of the model's `stages` (1.7B's lack it), and start from an empty `out/<model>/`: its reference
+  log-probs and finished methods come from the old checkpoint.
 - **Shared reference log-probs.** `dpo.py` trains Full DPO first and caches its reference log-probs in
   `out/<model>/ref_logps_fp32/seed42/`. The other methods and the 2-fold check read them instead of loading a reference
-  model, matched by prompt id and answer hashes; Audit DPO's swapped pairs read them swapped. A method that finds no
-  matching cache computes its own.
+  model, matched by prompt id and answer hashes; Audit DPO's swapped pairs read them swapped. Full DPO computes them
+  when there is no cache; any other method stops without one.
+
+## One method on a new host
+
+On one GPU of the type the model's published DPO runs trained on (`dpo_gpu`: an H100 PCIe for `qwen3-1.7b`):
+
+```bash
+AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b auditdrop_dpo
+```
+
+Before it, on the laptop: `make train-publish`, pin its commit in `audit_dpo.config.INPUTS`, `make data`, then
+`make train-bundle`, which stops until the pinned training sets hold every set. Until that pin, `make reproduce` reports
+the pinned training sets' `manifest.json` as different.
+
+With methods named after the model, `run_all.py` runs `ARM_STAGES` for them:
+
+1. `ref_cache.py` stops on another GPU type. It writes Full DPO's reference log-probs from its published per-pair
+   losses (`run/pair_losses_{train,val}.parquet` at the pinned `full_dpo` revision) to
+   `out/<model>/ref_logps_fp32/seed42/`, once that run's `manifest.json` shows it trained from this host's SFT
+   checkpoint, then `source.json` naming both; it stops unless they cover every pair of each named method.
+2. `dpo.py` trains only those methods and uploads each; each `manifest.json` names the cache's source in `ref_cache`.
+3. `generate.py` answers the benchmarks with them; `gen_summary.json` names the uploaded checkpoint and the GPU.
+4. `publish_dpo.py` uploads their replies, so the host can stop.
+
+With `/etc/secrets/hf` on such a host, `ref_cache.py`, `dpo.py` and `publish_dpo.py` stop unless only new methods are
+named: they would retrain a published method, or give the SFT repo a `checkpoints.json` listing this host's methods
+only.
+
+Then, on the laptop: pin the method's commit (`published.json`) in the model's `dpo_model_revisions`; put its
+`generations.jsonl` and `gen_summary.json` in `runs/<model>/<method>/seed42/`, from the host's `out/` or the method's
+repo's `run/` at that commit; then step 3 of "From the host to the laptop".
 
 ## Resume
 
@@ -131,7 +165,7 @@ out/
   _smoke/                    smoke_test.py
   <model>/
     checkpoints.json         each published run's repo and commit
-    ref_logps_fp32/seed42/   Full DPO's reference log-probs: train.parquet, val.parquet
+    ref_logps_fp32/seed42/   Full DPO's reference log-probs: train.parquet, val.parquet (ref_cache.py: source.json)
     sft/seed42/              model/, train_log.jsonl, val_metrics.json, manifest.json, done.json, replies
     <method>/seed42/         model/, train_log.jsonl, pair_losses_train.parquet, pair_losses_val.parquet,
                              val_metrics.json, manifest.json, done.json, published.json, replies

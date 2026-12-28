@@ -203,14 +203,24 @@ def jobs(generations: dict[str, list[Generation]]) -> list[Job]:
     )
 
 
-def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
-    """Return the replies of every run under a runs folder, by model/arm/seed."""
-    paths = {
-        f"{model}/{arm}/seed{seed}": generations_path(root, model, arm, seed)
-        for model in audit_dpo.config.TRAINED_MODELS
-        for arm in audit_dpo.config.ARMS
+def expected_runs() -> dict[str, tuple[str, str, int]]:
+    """Return every run the models have, model/arm/seed, with its model, arm and seed."""
+    return {
+        f"{model}/{arm}/seed{seed}": (model, arm, seed)
+        for model, arms in audit_dpo.config.MODEL_ARMS.items()
+        for arm in arms
         for seed in audit_dpo.config.SEEDS
     }
+
+
+def judges(run: str) -> tuple[str, ...]:
+    """Return the judges of a run, model/arm/seed: both, or those config.ARM_JUDGES gives its arm."""
+    return config.ARM_JUDGES.get(run.split("/")[1], tuple(config.JUDGES))
+
+
+def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
+    """Return the replies of every run under a runs folder, by model/arm/seed."""
+    paths = {run: generations_path(root, *parts) for run, parts in expected_runs().items()}
     return {run: read_generations(path) for run, path in paths.items() if path.exists()}
 
 

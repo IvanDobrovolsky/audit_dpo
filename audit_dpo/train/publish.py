@@ -19,6 +19,8 @@ SOURCES = {
     "rand50_dpo": "`in_rand50` of auditdpo/length",
     "len50_dpo": "`in_len50` of auditdpo/length",
     "easylen50_dpo": "`in_easylen50` of auditdpo/length",
+    "auditdrop_dpo": "`audit_dpo` without the H50 pairs auditdpo/panel classes Contested or Missing; added after the"
+    " first results",
 }
 
 
@@ -27,22 +29,22 @@ def card(rows: dict[str, int]) -> str:
     configs = "".join(
         f"- config_name: {m}\n  data_files:\n  - split: train\n    path: {m}.parquet\n"
         "  - split: validation\n    path: validation.parquet\n"
-        for m in audit_dpo.config.METHODS
+        for m in audit_dpo.config.TRAINING_SETS
     )
-    table = "\n".join(f"| `{m}` | {rows[m]:,} | {SOURCES[m]} |" for m in audit_dpo.config.METHODS)
+    table = "\n".join(f"| `{m}` | {rows[m]:,} | {SOURCES[m]} |" for m in audit_dpo.config.TRAINING_SETS)
     return f"""---
 license: mit
 configs:
 {configs}---
 # DPO training sets
 
-The six DPO training sets in https://github.com/IvanDobrovolsky/audit_dpo, one config per method, each with
+The DPO training sets in https://github.com/IvanDobrovolsky/audit_dpo, one config per method, each with
 the same validation split ({rows["validation"]:,} pairs of UltraFeedback-binarized test_prefs). The pairs are in TRL's
 conversational preference format: `prompt` is the user turn, `chosen` and `rejected` the assistant turns, and
 `prompt_id` is UltraFeedback's. `manifest.json` gives the rows of each file and the pinned inputs they come from.
 
-Licence: MIT, as UltraFeedback. The `audit_dpo` set swaps the pairs where all three judges of auditdpo/panel, Llama
-3.3 70B among them, prefer the rejected answer; built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
+Licence: MIT, as UltraFeedback. The `audit_dpo` and `auditdrop_dpo` sets swap the pairs where all three judges of
+auditdpo/panel, Llama 3.3 70B among them, prefer the rejected answer; built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
 
 | Config | Train pairs | Built from |
 |---|---|---|

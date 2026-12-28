@@ -21,10 +21,8 @@ UNUSABLE = "unusable: "  # how an unusable reply's error starts, so a second one
 
 def warn_missing() -> None:
     """Log at WARNING each expected run, a trained model's arm and seed, whose replies are not pulled."""
-    for model, arm, seed in itertools.product(
-        audit_dpo.config.TRAINED_MODELS, audit_dpo.config.ARMS, audit_dpo.config.SEEDS
-    ):
-        path = jobs.generations_path(audit_dpo.config.RUNS_DIR, model, arm, seed)
+    for parts in jobs.expected_runs().values():
+        path = jobs.generations_path(audit_dpo.config.RUNS_DIR, *parts)
         if not path.exists():
             logger.warning("not pulled, so not judged: %s", path)
 
@@ -110,9 +108,14 @@ def send(run: str, run_jobs: list[jobs.Job], judge: str, http: httpx.Client, sto
             list(pool.map(ask, batch))
 
 
+def judged_by(judge: str, all_runs: dict[str, list[jobs.Job]]) -> dict[str, list[jobs.Job]]:
+    """Return the runs a judge judges, with their calls."""
+    return {run: run_jobs for run, run_jobs in all_runs.items() if judge in jobs.judges(run)}
+
+
 def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Client, stopped: threading.Event) -> None:
-    """Send every run's calls to one judge, one run after another, then the second attempts they need, until a stop."""
-    for run, run_jobs in all_runs.items():
+    """Send its runs' calls to one judge, one run after another, then the second attempts they need, until a stop."""
+    for run, run_jobs in judged_by(judge, all_runs).items():
         if stopped.is_set():
             return
         send(run, run_jobs, judge, http, stopped)
@@ -124,7 +127,7 @@ def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Clie
 
 
 def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
-    """Send the runs' calls to both judges at once; a stop from any call, or Ctrl-C, ends both."""
+    """Send the runs' calls to their judges, both at once; a stop from any call, or Ctrl-C, ends both."""
     stopped = threading.Event()
     with (
         openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as http,
@@ -145,7 +148,7 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     """Log, per judge and run, the calls done, rejected and still to send, and the cost; return the totals."""
     totals = {"ok": 0, "rejected": 0, "to_send": 0}
     for judge in config.JUDGES:
-        for run, run_jobs in all_runs.items():
+        for run, run_jobs in judged_by(judge, all_runs).items():
             calls = jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)
             last = jobs.last_attempts(calls)
             sent = run_jobs + jobs.follow_ups(run_jobs, judge, last)

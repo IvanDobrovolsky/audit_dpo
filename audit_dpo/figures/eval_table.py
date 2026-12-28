@@ -37,7 +37,8 @@ LABELS = -1.9  # where the run names' column starts, in cell widths left of the 
 def gaps(runs: pd.DataFrame) -> pd.DataFrame:
     """Return one model size's scores, a row per run and a column per benchmark and judge, and their gaps to Full DPO."""
     wide = runs.pivot(index="arm", columns="judge", values=[column for column, _, _ in BENCHMARKS.values()])
-    return wide.reindex(list(style.LABELS)), wide - wide.loc[REFERENCE]
+    wide = wide.reindex(list(style.LABELS))  # the planned arms only
+    return wide, wide - wide.loc[REFERENCE]
 
 
 def luminance(color: tuple[float, ...]) -> float:
