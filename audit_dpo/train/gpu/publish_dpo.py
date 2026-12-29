@@ -21,12 +21,15 @@ RUN_PATTERNS = [
 ]
 GEN_PATTERNS = ["generations.jsonl", "gen_summary.json", "generations_done.json"]
 HARDNESS_PATTERNS = ["pair_losses_heldout.parquet", "manifest.json", "done.json"]
-BUILT_WITH_LLAMA = """
-Built with Llama: the pairs this model was trained on have their labels swapped where three judges, Llama 3.3 70B
-among them, all preferred the rejected answer
-([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)). No Llama output is
-in its training text, and its weights are Qwen3's, under Apache-2.0.
-"""
+LLAMA_LICENCE = "https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE"
+BUILT_WITH_LLAMA = {  # what three judges, Llama 3.3 70B among them, decided in each set built from their verdicts
+    "audit_dpo": "have their labels swapped where the pair is difficult and three judges, Llama 3.3 70B among them, all"
+    " preferred the rejected answer",
+    "confirmed_dpo": "include a difficult pair only where three judges, Llama 3.3 70B among them, all preferred the"
+    " chosen answer",
+    "confirmedflipped_dpo": "include a difficult pair only where three judges, Llama 3.3 70B among them, all preferred"
+    " the same answer, with the labels swapped where it was the rejected one",
+}
 
 
 def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
@@ -84,7 +87,17 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 tokenizer = AutoTokenizer.from_pretrained("{repo_id}")
 model = AutoModelForCausalLM.from_pretrained("{repo_id}", torch_dtype="auto")
 ```
-""" + (BUILT_WITH_LLAMA if method in config.SWAPPED_METHODS else "")
+""" + llama_notice(method)
+
+
+def llama_notice(method: str) -> str:
+    """Return the card's Built with Llama notice for a set built from the judges' verdicts, or nothing."""
+    if method not in BUILT_WITH_LLAMA:
+        return ""
+    return (
+        f"\nBuilt with Llama: the pairs this model was trained on {BUILT_WITH_LLAMA[method]} ([Llama 3.3 licence]"
+        f"({LLAMA_LICENCE})). No Llama output is in its training text, and its weights are Qwen3's, under Apache-2.0.\n"
+    )
 
 
 def _read_json_if_exists(path: Path) -> dict[str, object]:

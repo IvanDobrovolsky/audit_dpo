@@ -15,7 +15,8 @@ ROWS = {
     "rand50_dpo": 3,
     "len50_dpo": 3,
     "easylen50_dpo": 3,
-    "auditdrop_dpo": 4,
+    "confirmed_dpo": 5,
+    "confirmedflipped_dpo": 4,
     "validation": 2,
 }
 
@@ -32,7 +33,10 @@ def test_the_card_has_one_config_per_method_with_the_shared_validation_split():
         ]
     assert (
         "| `audit_dpo` | 6 |" in card
-        and "| `auditdrop_dpo` | 4 |" in card
+        and "| `confirmed_dpo` | 5 |" in card
+        and "| `confirmedflipped_dpo` | 4 |" in card
+        and "swap the difficult pairs where all three\njudges" in card
+        and "`confirmed_dpo` and\n`confirmedflipped_dpo` keep a difficult pair only where all three agree" in card
         and "(2 pairs of UltraFeedback-binarized test_prefs)" in card
     )
 

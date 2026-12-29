@@ -75,7 +75,7 @@ python3 -m venv .venv
 
 `dpo.py` trains every method `dataset.json` gives the model; methods named after the model (`dpo.py $MODEL audit_dpo`)
 are trained alone. With `/etc/secrets/hf`, a host that did not train the model's published methods runs only new ones,
-named (see "One method on a new host").
+named (see "New methods on a new host").
 
 ## Generation
 
@@ -113,12 +113,12 @@ dpo, two_fold_hardness, generate.
   model, matched by prompt id and answer hashes; Audit DPO's swapped pairs read them swapped. Full DPO computes them
   when there is no cache; any other method stops without one.
 
-## One method on a new host
+## New methods on a new host
 
 On one GPU of the type the model's published DPO runs trained on (`dpo_gpu`: an H100 PCIe for `qwen3-1.7b`):
 
 ```bash
-AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b auditdrop_dpo
+AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo
 ```
 
 Before it, on the laptop: `make train-publish`, pin its commit in `audit_dpo.config.INPUTS`, `make data`, then
@@ -139,7 +139,7 @@ With `/etc/secrets/hf` on such a host, `ref_cache.py`, `dpo.py` and `publish_dpo
 named: they would retrain a published method, or give the SFT repo a `checkpoints.json` listing this host's methods
 only.
 
-Then, on the laptop: pin the method's commit (`published.json`) in the model's `dpo_model_revisions`; put its
+Then, on the laptop: pin each method's commit (`published.json`) in the model's `dpo_model_revisions`; put its
 `generations.jsonl` and `gen_summary.json` in `runs/<model>/<method>/seed42/`, from the host's `out/` or the method's
 repo's `run/` at that commit; then step 3 of "From the host to the laptop".
 

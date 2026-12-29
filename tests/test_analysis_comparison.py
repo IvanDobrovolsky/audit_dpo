@@ -155,13 +155,23 @@ def test_each_comparison_is_the_arm_minus_its_baseline_on_paired_resamples():
     assert (same[bounds] == 0).all().all()
 
 
-def test_the_arm_added_after_the_first_results_is_set_against_audit_dpo_and_selective_dpo():
-    added = audit_dpo.config.AUDIT_DROP
-    rows = compare(**{added: (alpaca(added, shift=0.1), mt(added, shift=1.0), arena(added))})
-    late = rows[rows.question == "post-hoc"].set_index(["baseline", "statistic"])
-    assert set(late.arm) == {added} and set(late.index.get_level_values(0)) == {"audit_dpo", "selective_dpo"}
-    assert late.loc[("audit_dpo", "mt_average"), "difference"] == pytest.approx(1.0)
-    assert len(rows) == 6 * 6  # the PAP's four comparisons and the two added
+def test_the_arms_added_after_the_first_results_are_set_against_each_other_audit_and_selective_dpo():
+    arms = {"confirmed_dpo": 0.5, "confirmedflipped_dpo": 1.0}  # each one's MT-Bench gain on the other arms
+    rows = compare(**{arm: (alpaca(arm, shift=0.1), mt(arm, shift=gain), arena(arm)) for arm, gain in arms.items()})
+    late = rows[rows.question == "post-hoc"].set_index(["arm", "baseline", "statistic"])
+    assert sorted({key[:2] for key in late.index}) == [
+        ("confirmed_dpo", "selective_dpo"),
+        ("confirmedflipped_dpo", "audit_dpo"),
+        ("confirmedflipped_dpo", "confirmed_dpo"),
+        ("confirmedflipped_dpo", "selective_dpo"),
+    ]
+    assert late.loc[("confirmed_dpo", "selective_dpo", "mt_average"), "difference"] == pytest.approx(0.5)
+    assert late.loc[("confirmedflipped_dpo", "confirmed_dpo", "mt_average"), "difference"] == pytest.approx(0.5)
+    assert late.loc[("confirmedflipped_dpo", "audit_dpo", "mt_average"), "difference"] == pytest.approx(1.0)
+    assert len(rows) == 8 * 6  # the PAP's four comparisons and the four added
+    arm = "confirmedflipped_dpo"
+    only = compare(**{arm: (alpaca(arm), mt(arm), arena(arm))})
+    assert set(only[only.question == "post-hoc"].baseline) == {"audit_dpo", "selective_dpo"}  # no Confirmed DPO yet
 
 
 def test_the_intervals_are_ordered_percentiles_of_the_replicate_differences():

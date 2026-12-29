@@ -25,15 +25,14 @@ METHODS = {
     "easylen50_dpo": "in_easylen50",
 }
 FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
-# Added after the first results (docs/overview.md, step 6): Audit DPO's set without the difficult pairs the panel
-# contests, trained on Qwen3-1.7B only.
-AUDIT_DROP = "auditdrop_dpo"
-DROPPED = ("Contested", "Missing")  # the panel classes of the difficult pairs AUDIT_DROP leaves out
-SWAPPING = (FLIPPED, AUDIT_DROP)  # the training sets that swap the answers of the panel's flips
-TRAINING_SETS = (*METHODS, AUDIT_DROP)  # every published DPO training set, one per method
+# Added after the first results (docs/overview.md, step 6), trained on Qwen3-1.7B only: Selective DPO's easy half with
+# the difficult pairs of these panel classes added back, the Reversed ones swapped as in Audit DPO.
+ADDED_BACK = {"confirmed_dpo": ("Confirmed",), "confirmedflipped_dpo": ("Confirmed", "Reversed")}
+SWAPPING = (FLIPPED, "confirmedflipped_dpo")  # the training sets that swap the answers of the panel's flips
+TRAINING_SETS = (*METHODS, *ADDED_BACK)  # every published DPO training set, one per method
 TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
-MODEL_ARMS = {model: ARMS for model in TRAINED_MODELS} | {"qwen3-1.7b": (*ARMS, AUDIT_DROP)}  # the arms each model has
+MODEL_ARMS = {model: ARMS for model in TRAINED_MODELS} | {"qwen3-1.7b": (*ARMS, *ADDED_BACK)}  # the arms each model has
 SEEDS = (42,)  # as train/gpu/config.py
 
 

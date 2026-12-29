@@ -30,8 +30,15 @@ def test_a_method_counts_its_pairs_by_half_flip_and_class():
     }
     selective = composition.composition(table, "selective_dpo")
     assert (selective["pairs"], selective["difficult_half"], selective["flipped"]) == (2, 0, 0)
-    drop = composition.composition(table, audit_dpo.config.AUDIT_DROP)  # the contested difficult pair is left out
-    assert (drop["pairs"], drop["difficult_half"], drop["flipped"], drop["difficult_contested"]) == (4, 2, 1, 0)
+    flipped = composition.composition(table, "confirmedflipped_dpo")  # the contested difficult pair is left out
+    assert (flipped["pairs"], flipped["difficult_half"], flipped["flipped"], flipped["difficult_contested"]) == (
+        4,
+        2,
+        1,
+        0,
+    )
+    confirmed = composition.composition(table, "confirmed_dpo")  # the reversed one too, and nothing is flipped
+    assert (confirmed["pairs"], confirmed["difficult_confirmed"], confirmed["flipped"]) == (3, 1, 0)
 
 
 def test_the_real_training_sets_split_as_the_panel_counts():
@@ -47,6 +54,17 @@ def test_the_real_training_sets_split_as_the_panel_counts():
         and rows["full_dpo"]["flipped"] == 0
     )
     assert rows["selective_dpo"]["difficult_half"] == 0 and rows["selective_dpo"]["pairs"] == 30340
-    drop = rows[audit_dpo.config.AUDIT_DROP]
-    assert (drop["pairs"], drop["easy_half"], drop["flipped"]) == (43804, 30340, 4213)
-    assert (drop["difficult_confirmed"], drop["difficult_contested"], drop["difficult_missing"]) == (9251, 0, 0)
+    flipped = rows["confirmedflipped_dpo"]
+    assert (flipped["pairs"], flipped["easy_half"], flipped["flipped"]) == (43804, 30340, 4213)
+    assert (flipped["difficult_confirmed"], flipped["difficult_contested"], flipped["difficult_missing"]) == (
+        9251,
+        0,
+        0,
+    )
+    confirmed = rows["confirmed_dpo"]
+    assert (confirmed["pairs"], confirmed["easy_half"], confirmed["flipped"]) == (39591, 30340, 0)
+    assert (confirmed["difficult_confirmed"], confirmed["difficult_reversed"], confirmed["difficult_contested"]) == (
+        9251,
+        0,
+        0,
+    )

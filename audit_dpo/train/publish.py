@@ -19,8 +19,9 @@ SOURCES = {
     "rand50_dpo": "`in_rand50` of auditdpo/length",
     "len50_dpo": "`in_len50` of auditdpo/length",
     "easylen50_dpo": "`in_easylen50` of auditdpo/length",
-    "auditdrop_dpo": "`audit_dpo` without the H50 pairs auditdpo/panel classes Contested or Missing; added after the"
-    " first results",
+    "confirmed_dpo": "`selective_dpo` and the H50 pairs auditdpo/panel classes Confirmed; added after the first results",
+    "confirmedflipped_dpo": "`confirmed_dpo` and the H50 pairs auditdpo/panel classes Reversed, swapped as in `audit_dpo`;"
+    " added after the first results",
 }
 
 
@@ -43,8 +44,9 @@ the same validation split ({rows["validation"]:,} pairs of UltraFeedback-binariz
 conversational preference format: `prompt` is the user turn, `chosen` and `rejected` the assistant turns, and
 `prompt_id` is UltraFeedback's. `manifest.json` gives the rows of each file and the pinned inputs they come from.
 
-Licence: MIT, as UltraFeedback. The `audit_dpo` and `auditdrop_dpo` sets swap the pairs where all three judges of
-auditdpo/panel, Llama 3.3 70B among them, prefer the rejected answer; built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
+Licence: MIT, as UltraFeedback. The `audit_dpo` and `confirmedflipped_dpo` sets swap the difficult pairs where all three
+judges of auditdpo/panel, Llama 3.3 70B among them, prefer the rejected answer, and `confirmed_dpo` and
+`confirmedflipped_dpo` keep a difficult pair only where all three agree; built with Llama ([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)).
 
 | Config | Train pairs | Built from |
 |---|---|---|

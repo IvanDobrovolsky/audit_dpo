@@ -48,17 +48,28 @@ def test_each_method_keeps_its_pairs_and_only_the_audit_sets_swap_the_flips():
         "rand50_dpo": ["p1", "p2"],
         "len50_dpo": ["p0", "p3"],
         "easylen50_dpo": ["p0", "p2"],
-        "auditdrop_dpo": ["p1", "p2", "p3"],  # the contested difficult pair is left out
+        "confirmed_dpo": ["p1", "p3"],  # no difficult pair here is Confirmed
+        "confirmedflipped_dpo": ["p1", "p2", "p3"],  # the contested difficult pair is left out
     }
     audit = bundle.training_set(pairs, "audit_dpo")
     assert content(audit.chosen) == ["c0", "c1", "r2", "c3"] and content(audit.rejected) == ["r0", "r1", "c2", "r3"]
-    drop = bundle.training_set(pairs, audit_dpo.config.AUDIT_DROP)
-    assert content(drop.chosen) == ["c1", "r2", "c3"] and content(drop.rejected) == ["r1", "c2", "r3"]
+    flipped = bundle.training_set(pairs, "confirmedflipped_dpo")
+    assert content(flipped.chosen) == ["c1", "r2", "c3"] and content(flipped.rejected) == ["r1", "c2", "r3"]
     selective = bundle.training_set(pairs, "selective_dpo")
     assert list(selective.columns) == ["prompt_id", "prompt", "chosen", "rejected"]
     assert content(bundle.training_set(pairs, "rand50_dpo").chosen) == ["c1", "c2"]  # only the audit sets swap
     assert selective.prompt[0] == [{"role": "user", "content": "q1"}]
     assert selective.chosen[0] == [{"role": "assistant", "content": "c1"}]
+
+
+def test_the_added_back_sets_keep_the_easy_half_and_their_classes_difficult_pairs_swapping_only_the_flips():
+    pairs = fake_pairs().assign(cls=["Reversed", None, "Reversed", "Confirmed"])
+    confirmed = bundle.training_set(pairs, "confirmed_dpo")
+    assert list(confirmed.prompt_id) == ["p0", "p1", "p3"]  # the flipped difficult pair is left out
+    assert content(confirmed.chosen) == ["c0", "c1", "c3"] and content(confirmed.rejected) == ["r0", "r1", "r3"]
+    flipped = bundle.training_set(pairs, "confirmedflipped_dpo")
+    assert list(flipped.prompt_id) == ["p0", "p1", "p2", "p3"]
+    assert content(flipped.chosen) == ["c0", "c1", "r2", "c3"]  # the E20 reversal keeps its label
 
 
 def test_the_check_stops_on_a_missing_subset_row_or_a_wrong_size(monkeypatch):
@@ -69,7 +80,9 @@ def test_the_check_stops_on_a_missing_subset_row_or_a_wrong_size(monkeypatch):
     with pytest.raises(SystemExit, match="training set sizes"):
         bundle.check(pairs, sets | {"rand50_dpo": sets["full_dpo"]})
     with pytest.raises(SystemExit, match="training set sizes"):
-        bundle.check(pairs, sets | {audit_dpo.config.AUDIT_DROP: sets["full_dpo"]})
+        bundle.check(pairs, sets | {"confirmedflipped_dpo": sets["full_dpo"]})
+    with pytest.raises(SystemExit, match="training set sizes"):
+        bundle.check(pairs, sets | {"confirmed_dpo": sets["confirmedflipped_dpo"]})
     with pytest.raises(SystemExit, match="no row in the length step's subsets"):
         bundle.check(pairs.assign(in_len50=[1, None, 0, 1]), sets)
     with pytest.raises(SystemExit, match="does not class each"):
@@ -124,7 +137,7 @@ def test_the_bundle_points_at_the_pinned_training_sets_with_each_model_s_methods
     pin = audit_dpo.config.INPUTS["training_sets"]
     pointer = json.loads(bundle.dataset_pointer())
     six = list(audit_dpo.config.METHODS)
-    methods = {"qwen3-0.6b": six, "qwen3-1.7b": [*six, audit_dpo.config.AUDIT_DROP]}  # the added arm on 1.7B only
+    methods = {"qwen3-0.6b": six, "qwen3-1.7b": [*six, "confirmed_dpo", "confirmedflipped_dpo"]}  # added on 1.7B only
     assert pointer == {"repo": pin.repo, "revision": pin.revision, "methods": methods}
     assert pin.repo == f"{audit_dpo.config.HF_ORG}/{publish.REPO}"
 
@@ -135,7 +148,7 @@ def test_the_bundle_stops_before_writing_anything_unless_the_pinned_training_set
     manifest = tmp_path / "manifest.json"
     monkeypatch.setitem(audit_dpo.config.INPUTS, "training_sets", SimpleNamespace(path=manifest))
     manifest.write_text(json.dumps({"rows": dict.fromkeys(audit_dpo.config.METHODS, 1)}), encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"lack \['auditdrop_dpo'\]: make train-publish"):
+    with pytest.raises(SystemExit, match=r"lack \['confirmed_dpo', 'confirmedflipped_dpo'\]: make train-publish"):
         bundle.main()
     assert [p.name for p in tmp_path.iterdir()] == ["manifest.json"]
     manifest.write_text(json.dumps({"rows": dict.fromkeys(audit_dpo.config.TRAINING_SETS, 1)}), encoding="utf-8")
@@ -161,13 +174,16 @@ def test_the_pinned_build(tmp_path, monkeypatch):
         "rand50_dpo": half,
         "len50_dpo": half,
         "easylen50_dpo": half,
-        "auditdrop_dpo": 43804,  # Easy-50's 30,340 and the H50 pairs the panel confirms (9,251) or reverses (4,213)
+        "confirmed_dpo": 39591,  # Easy-50's 30,340 and the H50 pairs the panel confirms (9,251)
+        "confirmedflipped_dpo": 43804,  # and those it reverses (4,213)
         "validation": 2000,
     }
-    dpo, audit, drop = (
+    dpo, selective, audit, confirmed, flipped = (
         pd.read_parquet(tmp_path / f"{m}.parquet").set_index("prompt_id")
-        for m in ("full_dpo", "audit_dpo", audit_dpo.config.AUDIT_DROP)
+        for m in ("full_dpo", "selective_dpo", "audit_dpo", "confirmed_dpo", "confirmedflipped_dpo")
     )
     swapped = [a[0]["content"] != d[0]["content"] for a, d in zip(audit.chosen, dpo.chosen, strict=True)]
-    assert sum(swapped) == manifest["audit_dpo_swapped"] == manifest["auditdrop_dpo_swapped"] == 4213
-    assert drop.equals(audit.loc[drop.index])  # Audit DPO's pairs, swapped the same way, less the contested ones
+    assert sum(swapped) == manifest["audit_dpo_swapped"] == manifest["confirmedflipped_dpo_swapped"] == 4213
+    assert flipped.equals(audit.loc[flipped.index])  # Audit DPO's pairs, swapped the same way, less the contested ones
+    assert confirmed.equals(dpo.loc[confirmed.index])  # UltraFeedback's labels, none swapped
+    assert set(selective.index) < set(confirmed.index) < set(flipped.index)

@@ -113,9 +113,9 @@ MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no
     "rand50_dpo": "rand-50-dpo",
     "len50_dpo": "len-50-dpo",
     "easylen50_dpo": "easy-len-50-dpo",
-    "auditdrop_dpo": "audit-drop-dpo",  # added after the first results, 1.7B only
+    "confirmed_dpo": "confirmed-dpo",  # added after the first results, 1.7B only
+    "confirmedflipped_dpo": "confirmed-flipped-dpo",  # added after the first results, 1.7B only
 }
-SWAPPED_METHODS = ("audit_dpo", "auditdrop_dpo")  # the sets that swap the panel's flips, built with Llama
 # run_all.py <model> <arm>... trains only the named arms, from Full DPO's published reference log-probs, answers the
 # benchmarks with them and uploads their replies, so the host can stop when it ends.
 ARM_STAGES = ("ref_cache", "dpo", "generate", "publish_dpo")

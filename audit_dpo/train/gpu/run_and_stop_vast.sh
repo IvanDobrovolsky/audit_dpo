@@ -3,7 +3,7 @@
 # Usage, in the unpacked training_bundle/ on the instance:
 #   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
 #   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)
-#   ./run_and_stop_vast.sh qwen3-1.7b auditdrop_dpo  # only the arms named (run_all.py, config.ARM_STAGES)
+#   ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo  # only the arms named (config.ARM_STAGES)
 # Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
 # W&B: copy the key file to /etc/secrets/forge first (scp); it is written to ~/.netrc, never printed.
 set -euo pipefail

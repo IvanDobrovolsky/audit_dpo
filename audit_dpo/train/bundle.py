@@ -48,15 +48,15 @@ def preference_table(prompt_id: pd.Series, prompt: pd.Series, chosen: pd.Series,
 
 
 def kept(pairs: pd.DataFrame, method: str) -> pd.Series:
-    """Return which pairs a method trains on: its subset's, every pair, or all but the contested difficult pairs."""
-    if method == audit_dpo.config.AUDIT_DROP:
-        return ~(pairs.slice.eq(audit_dpo.config.H50) & pairs.cls.isin(audit_dpo.config.DROPPED))
+    """Return which pairs a method keeps: its subset's, every pair, or the easy half and its classes' difficult ones."""
+    if classes := audit_dpo.config.ADDED_BACK.get(method):
+        return ~pairs.slice.eq(audit_dpo.config.H50) | pairs.cls.isin(classes)
     column = audit_dpo.config.METHODS[method]
     return pd.Series(True, index=pairs.index) if column is None else pairs[column].eq(1)
 
 
 def training_set(pairs: pd.DataFrame, method: str) -> pd.DataFrame:
-    """Return a method's pairs, sorted by prompt_id; Audit DPO and Audit-Drop DPO swap the panel's flips."""
+    """Return a method's pairs, sorted by prompt_id; Audit DPO and Confirmed+Flipped DPO swap the panel's flips."""
     rows = pairs[kept(pairs, method)].sort_values("prompt_id")
     swap = (rows.flip == 1) & (method in audit_dpo.config.SWAPPING)
     chosen = rows.rejected_text.where(swap, rows.chosen_text)
@@ -84,7 +84,7 @@ def check(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> None:
     expected = {
         m: n if c is None else n - n // 2 for m, c in audit_dpo.config.METHODS.items()
     }  # Easy-50 keeps the easier half
-    expected[audit_dpo.config.AUDIT_DROP] = n - int(difficult.cls.isin(audit_dpo.config.DROPPED).sum())
+    expected |= {m: n - n // 2 + int(difficult.cls.isin(c).sum()) for m, c in audit_dpo.config.ADDED_BACK.items()}
     if sizes != expected:
         sys.exit(f"bundle: training set sizes {sizes} are not {expected}")
 
