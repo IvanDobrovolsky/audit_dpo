@@ -21,12 +21,15 @@ RUN_PATTERNS = [
 ]
 GEN_PATTERNS = ["generations.jsonl", "gen_summary.json", "generations_done.json"]
 HARDNESS_PATTERNS = ["pair_losses_heldout.parquet", "manifest.json", "done.json"]
-BUILT_WITH_LLAMA = """
-Built with Llama: the pairs this model was trained on have their labels swapped where three judges, Llama 3.3 70B
-among them, all preferred the rejected answer
-([Llama 3.3 licence](https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE)). No Llama output is
-in its training text, and its weights are Qwen3's, under Apache-2.0.
-"""
+LLAMA_LICENCE = "https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE"
+BUILT_WITH_LLAMA = {  # what three judges, Llama 3.3 70B among them, decided in each set built from their verdicts
+    "audit_dpo": "have their labels swapped where the pair is difficult and three judges, Llama 3.3 70B among them, all"
+    " preferred the rejected answer",
+    "confirmed_dpo": "include a difficult pair only where three judges, Llama 3.3 70B among them, all preferred the"
+    " chosen answer",
+    "confirmedflipped_dpo": "include a difficult pair only where three judges, Llama 3.3 70B among them, all preferred"
+    " the same answer, with the labels swapped where it was the rejected one",
+}
 
 
 def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
@@ -84,7 +87,19 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 tokenizer = AutoTokenizer.from_pretrained("{repo_id}")
 model = AutoModelForCausalLM.from_pretrained("{repo_id}", torch_dtype="auto")
 ```
-""" + (BUILT_WITH_LLAMA if method == "audit_dpo" else "")
+""" + llama_notice(method)
+
+
+def llama_notice(method: str) -> str:
+    """Return the card's Built with Llama notice for a set built from the judges' verdicts, or nothing."""
+    if method not in BUILT_WITH_LLAMA:
+        return ""
+    return (
+        f"\nBuilt with Llama: the pairs this model was trained on {BUILT_WITH_LLAMA[method]} ([Llama 3.3 licence]"
+        f"({LLAMA_LICENCE})). A difficult pair is one of the half that Selective DPO's released Qwen2.5-7B order"
+        " ranks most difficult. No Llama output is in its training text, and its weights are Qwen3's, under"
+        " Apache-2.0.\n"
+    )
 
 
 def _read_json_if_exists(path: Path) -> dict[str, object]:
@@ -103,6 +118,13 @@ def _update_checkpoint_index(out_dir: Path, key: str, entry: dict[str, object]) 
     return index_path
 
 
+def _name_checkpoint(path: Path, repo_id: str, revision: str) -> None:
+    """Name the uploaded weights in replies generated from them before they were uploaded (a failed first upload)."""
+    summary = _read_json_if_exists(path)
+    if summary.get("revision") is None:
+        common.write_json(path, summary | {"model": repo_id, "revision": revision})
+
+
 def _upload_arm_files(
     hub: HfApi, folder: Path, repo_id: str, method: str, *, weights_done: bool, has_gens: bool
 ) -> str:
@@ -111,12 +133,14 @@ def _upload_arm_files(
         manifest = _read_json_if_exists(folder / "manifest.json")
         val_metrics = _read_json_if_exists(folder / "val_metrics.json")
         (folder / "model" / "README.md").write_text(arm_model_card(manifest, val_metrics, repo_id), encoding="utf-8")
-        hub.upload_folder(
+        weights = hub.upload_folder(
             folder_path=str(folder / "model"),
             repo_id=repo_id,
             repo_type="model",
             commit_message=f"Upload {method} DPO checkpoint",
         )
+        if has_gens:
+            _name_checkpoint(folder / "gen_summary.json", repo_id, str(weights.oid))
         patterns = RUN_PATTERNS + (GEN_PATTERNS if has_gens else [])
         commit = hub.upload_folder(
             folder_path=str(folder),
@@ -221,18 +245,20 @@ def publish_sft_extras(seed: int, out_dir: Path | None = None) -> None:
 
 
 def main() -> None:
-    """Publish every finished DPO arm, post-generation outputs, 2-fold hardness, and checkpoints.json."""
+    """Publish the finished DPO arms named after the model, or every one with the SFT repo's outputs and index."""
     if not Path(config.HF_TOKEN_FILE).is_file():
         logger.warning("publish_dpo: %s not found; skipping Hugging Face uploads", config.HF_TOKEN_FILE)
         return
-    pointer = common.load_dataset_pointer()
-    methods = list(pointer["methods"])
+    named = [arg for arg in sys.argv[1:] if arg not in config.MODELS]
+    common.check_methods("publish_dpo", named)  # unnamed, the SFT repo's index would list this host's methods only
+    methods = named or common.model_methods(common.load_dataset_pointer())
     for seed in config.SEEDS:
         for method in methods:
             folder = common.run_dir(method, seed)
             if common.is_done(folder):
                 publish_arm(method, seed, folder)
-        publish_sft_extras(seed)
+        if not named:  # the SFT repo's index lists every arm, so only a full publish replaces it
+            publish_sft_extras(seed)
 
 
 if __name__ == "__main__":

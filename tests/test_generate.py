@@ -80,9 +80,9 @@ def test_generate_downloads_a_pinned_published_arm_with_the_token(tmp_path, monk
 
 def test_generate_runs_only_the_named_arms_and_stops_on_an_unknown_one(tmp_path, monkeypatch):
     _, gen = _load_generate(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        gen.common, "load_dataset_pointer", lambda: {"methods": ["full_dpo", "audit_dpo"]}, raising=False
-    )
+    pointer = {"methods": {"qwen3-0.6b": ["full_dpo", "audit_dpo"], "qwen3-1.7b": ["confirmed_dpo"]}}
+    monkeypatch.setattr(gen.common, "load_dataset_pointer", lambda: pointer, raising=False)
+    monkeypatch.setattr(gen.common, "model_methods", lambda p: p["methods"]["qwen3-0.6b"], raising=False)
     monkeypatch.setattr(gen.benchmarks, "load_benchmark_prompts", lambda: [])
     ran = []
     monkeypatch.setattr(gen, "run_for_arm", lambda arm, seed, items: ran.append(arm))
@@ -95,6 +95,15 @@ def test_generate_runs_only_the_named_arms_and_stops_on_an_unknown_one(tmp_path,
     monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-0.6b", "ful_dpo"])
     with pytest.raises(SystemExit, match="unknown arms"):
         gen.main()
+
+
+def test_a_local_run_s_replies_name_its_published_checkpoint_once_uploaded(tmp_path, monkeypatch):
+    _, gen = _load_generate(tmp_path, monkeypatch)
+    assert gen._recorded_source(tmp_path, "/root/out/model", None) == ("/root/out/model", None)  # not uploaded
+    record = {"repo": "auditdpo/qwen3-1.7b-confirmed-flipped-dpo", "revision": "b" * 40}
+    (tmp_path / "published.json").write_text(json.dumps(record), encoding="utf-8")
+    assert gen._recorded_source(tmp_path, "/root/out/model", None) == (record["repo"], record["revision"])
+    assert gen._recorded_source(tmp_path, "auditdpo/x", "c" * 40) == ("auditdpo/x", "c" * 40)  # a pinned download
 
 
 def test_each_benchmark_decodes_as_selective_dpo_and_fastchat_do(monkeypatch):

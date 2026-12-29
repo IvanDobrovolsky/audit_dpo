@@ -20,13 +20,13 @@ INPUTS = ["uf_binarized", "uf_test", "selector", "length_subsets", "panel_pairs"
 
 
 def ranked_pairs() -> pd.DataFrame:
-    """Return the 60,679 ranked pairs with the length step's subset columns and the panel's flip (0 outside H50 and E20)."""
+    """Return the 60,679 ranked pairs with the length step's subsets and the panel's slice, class and flip (0 off it)."""
     pairs = ultrafeedback.load_ranked_pairs()[["prompt_id", "instruction", "chosen_text", "rejected_text"]]
     path = audit_dpo.config.INPUTS["length_subsets"].path
     subsets = pd.read_csv(path, usecols=["prompt_id", *SUBSET_COLUMNS], dtype={"prompt_id": str})
-    flips = pd.read_parquet(audit_dpo.config.INPUTS["panel_pairs"].path, columns=["prompt_id", "flip"])
+    panel = pd.read_parquet(audit_dpo.config.INPUTS["panel_pairs"].path, columns=["prompt_id", "slice", "cls", "flip"])
     table = pairs.merge(subsets, on="prompt_id", how="left", validate="1:1")
-    table = table.merge(flips, on="prompt_id", how="left", validate="1:1")
+    table = table.merge(panel, on="prompt_id", how="left", validate="1:1")
     return table.assign(flip=table.flip.fillna(0).astype(int))
 
 
@@ -47,11 +47,18 @@ def preference_table(prompt_id: pd.Series, prompt: pd.Series, chosen: pd.Series,
     )
 
 
-def training_set(pairs: pd.DataFrame, method: str) -> pd.DataFrame:
-    """Return a method's pairs, sorted by prompt_id; Audit DPO swaps the answers of the panel's flips."""
+def kept(pairs: pd.DataFrame, method: str) -> pd.Series:
+    """Return which pairs a method keeps: its subset's, every pair, or the easy half and its classes' difficult ones."""
+    if classes := audit_dpo.config.ADDED_BACK.get(method):
+        return ~pairs.slice.eq(audit_dpo.config.H50) | pairs.cls.isin(classes)
     column = audit_dpo.config.METHODS[method]
-    rows = (pairs if column is None else pairs[pairs[column] == 1]).sort_values("prompt_id")
-    swap = (rows.flip == 1) & (method == audit_dpo.config.FLIPPED)
+    return pd.Series(True, index=pairs.index) if column is None else pairs[column].eq(1)
+
+
+def training_set(pairs: pd.DataFrame, method: str) -> pd.DataFrame:
+    """Return a method's pairs, sorted by prompt_id; Audit DPO and Confirmed+Flipped DPO swap the panel's flips."""
+    rows = pairs[kept(pairs, method)].sort_values("prompt_id")
+    swap = (rows.flip == 1) & (method in audit_dpo.config.SWAPPING)
     chosen = rows.rejected_text.where(swap, rows.chosen_text)
     rejected = rows.chosen_text.where(swap, rows.rejected_text)
     return preference_table(rows.prompt_id, rows.instruction, chosen, rejected)
@@ -64,24 +71,31 @@ def validation_set() -> pd.DataFrame:
 
 
 def check(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> None:
-    """Stop with one line unless every subset column is filled, the full sets have every pair and each half 30,340."""
+    """Stop with one line unless the subsets and the difficult pairs' classes are filled and each set has its size."""
     if pairs[SUBSET_COLUMNS].isna().any(axis=None):
         sys.exit("bundle: a ranked pair has no row in the length step's subsets; are the pins from the same pairs?")
     n = audit_dpo.config.N_PAIRS
-    sizes = {m: len(s) for m, s in sets.items() if m in audit_dpo.config.METHODS}
+    difficult = pairs[pairs.slice.eq(audit_dpo.config.H50)]
+    if len(difficult) != n // 2 or difficult.cls.isna().any():
+        sys.exit(
+            f"bundle: the panel's table does not class each of the {n // 2} difficult pairs; are the pins aligned?"
+        )
+    sizes = {m: len(s) for m, s in sets.items() if m in audit_dpo.config.TRAINING_SETS}
     expected = {
         m: n if c is None else n - n // 2 for m, c in audit_dpo.config.METHODS.items()
     }  # Easy-50 keeps the easier half
+    expected |= {m: n - n // 2 + int(difficult.cls.isin(c).sum()) for m, c in audit_dpo.config.ADDED_BACK.items()}
     if sizes != expected:
         sys.exit(f"bundle: training set sizes {sizes} are not {expected}")
 
 
 def manifest(pairs: pd.DataFrame, sets: dict[str, pd.DataFrame]) -> str:
-    """Return manifest.json: the rows of each file, the flips Audit DPO swaps, and the pinned inputs."""
+    """Return manifest.json: the rows of each file, the flips each swapping set swaps, and the pinned inputs."""
     pins = {
         name: f"{pin.repo}@{pin.revision}/{pin.file}" for name, pin in audit_dpo.config.INPUTS.items() if name in INPUTS
     }
-    summary = {"rows": {name: len(s) for name, s in sets.items()}, "audit_dpo_swapped": int(pairs.flip.sum())}
+    swapped = {f"{m}_swapped": int((kept(pairs, m) & pairs.flip.eq(1)).sum()) for m in audit_dpo.config.SWAPPING}
+    summary = {"rows": {name: len(s) for name, s in sets.items()}} | swapped
     return json.dumps(summary | {"inputs": pins}, indent=1, ensure_ascii=False) + "\n"
 
 
@@ -111,7 +125,7 @@ def pack(files: dict[str, bytes]) -> bytes:
 def built() -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """Return the ranked pairs and every set built from them, each method's and the validation set, checked."""
     pairs = ranked_pairs()
-    sets = {method: training_set(pairs, method) for method in audit_dpo.config.METHODS} | {
+    sets = {method: training_set(pairs, method) for method in audit_dpo.config.TRAINING_SETS} | {
         "validation": validation_set()
     }
     check(pairs, sets)
@@ -126,14 +140,24 @@ def files() -> dict[str, bytes]:
 
 
 def dataset_pointer() -> bytes:
-    """Return dataset.json: the published repo and revision the host loads, and the method names."""
+    """Return dataset.json: the published repo and revision the host loads, and each model's methods."""
     pin = audit_dpo.config.INPUTS["training_sets"]
-    pointer = {"repo": pin.repo, "revision": pin.revision, "methods": list(audit_dpo.config.METHODS)}
+    sets = audit_dpo.config.TRAINING_SETS
+    methods = {model: [arm for arm in arms if arm in sets] for model, arms in audit_dpo.config.MODEL_ARMS.items()}
+    pointer = {"repo": pin.repo, "revision": pin.revision, "methods": methods}
     return (json.dumps(pointer, indent=1) + "\n").encode("utf-8")
+
+
+def check_pinned() -> None:
+    """Stop unless the pinned training-sets revision holds every set, so the host can load each one it is given."""
+    rows = json.loads(audit_dpo.config.INPUTS["training_sets"].path.read_text(encoding="utf-8"))["rows"]
+    if missing := [name for name in audit_dpo.config.TRAINING_SETS if name not in rows]:
+        sys.exit(f"bundle: the pinned training sets lack {missing}: make train-publish, pin its commit, make data")
 
 
 def main() -> None:
     """Pack gpu/ and dataset.json into runs/training_bundle.tar, and keep a local copy of the training sets."""
+    check_pinned()
     pointer = dataset_pointer()
     config.DATA.mkdir(parents=True, exist_ok=True)
     for name, content in files().items():

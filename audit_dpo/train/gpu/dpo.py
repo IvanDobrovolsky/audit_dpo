@@ -1,7 +1,9 @@
-"""Train every DPO method from the shared SFT checkpoint and save per-pair DPO log-losses and log-ratio stats."""
+"""Train the DPO methods from the shared SFT checkpoint and save per-pair DPO log-losses and log-ratio stats."""
 
 import gc
+import json
 import logging
+import sys
 import time
 from pathlib import Path
 
@@ -129,9 +131,11 @@ def run_dpo_arm(
     ref_dir = common.run_dir(pair_dpo.REF_CACHE, seed, out_dir)
     cached_train = pair_dpo.lookup_cached_ref_logps(ref_dir / "train.parquet", train_ds)
     cached_eval = pair_dpo.lookup_cached_ref_logps(ref_dir / "val.parquet", eval_ds)
+    has_cache = cached_train is not None and cached_eval is not None
+    if not has_cache and method != config.HARDNESS_METHOD:  # every method shares Full DPO's reference log-probs
+        raise SystemExit(f"dpo: no reference log-probs for {method} in {ref_dir}; run ref_cache.py first")
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
     model = common.load_model(sft_source, sft_rev, fp32_weights=True)
-    has_cache = cached_train is not None and cached_eval is not None
     ref_model = None if has_cache else common.load_model(sft_source, sft_rev, fp32_weights=True)
     args = pair_dpo.build_dpo_config(
         str(folder / "trainer_tmp"),
@@ -192,6 +196,7 @@ def run_dpo_arm(
         "lr": config.DPO_LR,
         "max_length": config.MAX_LENGTH,
         "effective_batch_size": batch_size * grad_accum,
+        "ref_cache": ref_cache_source(ref_dir) if has_cache else None,  # None: computed in this run
         "train_loss": round(float(train_pairs["dpo_loss"].mean()), 6),  # every pair, also those before a resume
         "elapsed_s": elapsed_s,
     }
@@ -220,11 +225,29 @@ def ordered_methods(methods: list[str]) -> list[str]:
     return priority + [m for m in methods if m not in priority]
 
 
+def ref_cache_source(ref_dir: Path) -> str:
+    """Return the run the cached reference log-probs came from: the published one ref_cache.py names, or this host's."""
+    source = ref_dir / "source.json"
+    if not source.is_file():
+        return f"this host's {config.HARDNESS_METHOD} run"
+    record = json.loads(source.read_text(encoding="utf-8"))
+    return f"{record['repo']}@{record['revision']}"
+
+
+def chosen_methods(pointer: dict[str, object]) -> list[str]:
+    """Return the methods named after the model, else all of its own; stop where that would replace published runs."""
+    named, methods = [arg for arg in sys.argv[1:] if arg not in config.MODELS], common.model_methods(pointer)
+    if unknown := sorted(set(named) - set(methods)):
+        raise SystemExit(f"dpo: unknown methods {unknown}; choose from {methods}")
+    common.check_methods("dpo", named)
+    return ordered_methods(named or methods)
+
+
 def main() -> None:
-    """Run DPO for every method in dataset.json and every seed in config.SEEDS."""
+    """Run DPO for the methods named after the model (dpo.py qwen3-1.7b audit_dpo), or every one in dataset.json."""
     pointer = common.load_dataset_pointer()
     repo, revision = str(pointer["repo"]), str(pointer["revision"])
-    methods = ordered_methods(list(pointer["methods"]))
+    methods = chosen_methods(pointer)
     for seed in config.SEEDS:
         for method in methods:
             ds = load_dataset(repo, method, revision=revision)

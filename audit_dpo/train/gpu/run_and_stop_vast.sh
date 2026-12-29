@@ -3,13 +3,14 @@
 # Usage, in the unpacked training_bundle/ on the instance:
 #   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
 #   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)
+#   ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo  # only the arms named (config.ARM_STAGES)
 # Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
 # W&B: copy the key file to /etc/secrets/forge first (scp); it is written to ~/.netrc, never printed.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-MODEL="${1:?name the model: qwen3-0.6b or qwen3-1.7b}"
+: "${1:?name the model: qwen3-0.6b or qwen3-1.7b}"
 WANDB_KEY_FILE="${WANDB_KEY_FILE:-/etc/secrets/forge}"
 
 setup() {
@@ -62,8 +63,8 @@ if [[ -z "${TRAIN_IN_TMUX:-}" ]]; then
     exit 1
   fi
   setup
-  tmux new-session -d -s train "TRAIN_IN_TMUX=1 AUTO_STOP=${AUTO_STOP:-0} ${HERE}/run_and_stop_vast.sh ${MODEL}"
-  echo "started ${MODEL} in tmux session 'train': tmux attach -t train, or tail -f ${HERE}/out/run.log"
+  tmux new-session -d -s train "TRAIN_IN_TMUX=1 AUTO_STOP=${AUTO_STOP:-0} ${HERE}/run_and_stop_vast.sh $*"
+  echo "started $* in tmux session 'train': tmux attach -t train, or tail -f ${HERE}/out/run.log"
   exit 0
 fi
 
@@ -71,4 +72,4 @@ trap finish EXIT
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 export TOKENIZERS_PARALLELISM=false
-.venv/bin/python -u run_all.py "${MODEL}" 2>&1 | tee -a out/run.log
+.venv/bin/python -u run_all.py "$@" 2>&1 | tee -a out/run.log

@@ -91,6 +91,17 @@ def test_each_call_goes_once_to_each_judge_with_its_settings_and_a_rerun_sends_n
     assert len(posts) == 6
 
 
+def test_the_arms_added_after_the_first_results_go_to_gpt_4o_only(judges, monkeypatch):
+    posts, _, plan = judges
+    added = "qwen3-1.7b/confirmedflipped_dpo/seed42"
+    assert jobs.judges("qwen3-1.7b/confirmed_dpo/seed42") == jobs.judges(added) == ("gpt-4o",)
+    assert jobs.judges(RUN) == tuple(config.JUDGES)
+    monkeypatch.setattr(judge, "runs", lambda: {added: plan["calls"]})
+    judge.main()
+    assert len(posts) == 3 and {p["model"] for p in posts} == {config.JUDGES["gpt-4o"]["model"]}
+    assert jobs.read_calls(audit_dpo.config.RUNS_DIR, added, "deepseek-v3.1").empty
+
+
 def test_a_regenerated_reply_is_judged_again(judges):
     posts, _, plan = judges
     judge.main()
@@ -176,11 +187,10 @@ def test_each_expected_run_not_pulled_is_warned_of_and_the_pulled_ones_are_judge
     monkeypatch.setattr(jobs, "pulled_runs", lambda root: {RUN: calls()})
     assert list(judge.runs()) == [RUN]
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert (
-        len(warned)
-        == len(audit_dpo.config.TRAINED_MODELS) * len(audit_dpo.config.ARMS) * len(audit_dpo.config.SEEDS) - 1
-    )
-    assert str(jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-1.7b", "audit_dpo", 42)) in "\n".join(warned)
+    assert len(warned) == 2 * 7 + 2 - 1  # SFT and six methods per model, the two arms added after them on 1.7B only
+    for arm in ("audit_dpo", "confirmed_dpo", "confirmedflipped_dpo"):
+        assert str(jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-1.7b", arm, 42)) in "\n".join(warned)
+    assert not any("confirmed" in line and "qwen3-0.6b" in line for line in warned)
     assert not any(str(pulled) in line for line in warned)
 
 

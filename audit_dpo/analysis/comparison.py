@@ -1,4 +1,4 @@
-"""Measure the PAP's arm differences on AlpacaEval, MT-Bench and Arena-Hard, with paired-bootstrap intervals (no call).
+"""Measure the arms' differences on AlpacaEval, MT-Bench and Arena-Hard, with paired-bootstrap intervals (no call).
 
 Reads the per-prompt tables score.py writes. Per model, seed and judge, each comparison in
 config.COMPARISONS is an arm minus its baseline: the raw and LC win rates, MT-Bench's mean rating over all turns,

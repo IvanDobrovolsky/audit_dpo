@@ -76,9 +76,9 @@ To reproduce every experiment and result individually, including those that requ
 | length | `make length-difficulty` | [`length_difficulty.json`](results/length_difficulty.json) | length vs difficulty split |
 |  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
 |  | `make length-publish` | [`auditdpo/length`](https://huggingface.co/datasets/auditdpo/length) | subset table exported to Hugging Face |
-| train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the six training sets |
+| train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the training sets |
 |  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
-|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, 6 DPO methods, 2-fold difficulty and replies on the GPU host |
+|  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, the DPO methods, 2-fold difficulty and replies on the GPU host |
 | eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
 |  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
@@ -131,7 +131,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 |---|---|---|
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
-| [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `653e151` | MIT; built with Llama |
+| [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
 | [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ac0e65b` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models

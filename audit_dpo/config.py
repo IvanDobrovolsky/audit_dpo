@@ -25,8 +25,14 @@ METHODS = {
     "easylen50_dpo": "in_easylen50",
 }
 FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
+# Added after the first results (docs/overview.md, step 6), trained on Qwen3-1.7B only: Selective DPO's easy half with
+# the difficult pairs of these panel classes added back, the Reversed ones swapped as in Audit DPO.
+ADDED_BACK = {"confirmed_dpo": ("Confirmed",), "confirmedflipped_dpo": ("Confirmed", "Reversed")}
+SWAPPING = (FLIPPED, "confirmedflipped_dpo")  # the training sets that swap the answers of the panel's flips
+TRAINING_SETS = (*METHODS, *ADDED_BACK)  # every published DPO training set, one per method
 TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
+MODEL_ARMS = {model: ARMS for model in TRAINED_MODELS} | {"qwen3-1.7b": (*ARMS, *ADDED_BACK)}  # the arms each model has
 SEEDS = (42,)  # as train/gpu/config.py
 
 
@@ -127,7 +133,7 @@ INPUTS: dict[str, Pin] = {
     # The DPO training sets' manifest (train/publish.py): the rows of each set and the pins they are built from.
     "training_sets": Pin(
         repo="auditdpo/train",
-        revision="653e15161eb4504a78a2ebf236c8414b80e9f933",
+        revision="bc22e074a8bb084f78ab90e1bf8745c876ea10a4",
         file="manifest.json",
     ),
     "length_subsets": Pin(

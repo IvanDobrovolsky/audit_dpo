@@ -1,4 +1,4 @@
-"""Run one model's stages on the GPU host: python run_all.py qwen3-0.6b, or qwen3-1.7b (see config.MODELS)."""
+"""Run one model's stages on the GPU host (run_all.py qwen3-1.7b), or only the arms named after it (see config.py)."""
 
 import logging
 import subprocess
@@ -13,20 +13,22 @@ logger = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 
 
-def _run_stage(script: str) -> None:
+def _run_stage(script: str, arms: list[str]) -> None:
     """Run one stage as a fresh Python subprocess so each stage gets clean GPU memory and fresh module imports."""
-    subprocess.run([sys.executable, "-u", str(HERE / script), config.MODEL_SLUG], check=True)
+    subprocess.run([sys.executable, "-u", str(HERE / script), config.MODEL_SLUG, *arms], check=True)
 
 
 def main() -> None:
-    """Run each stage in config.STAGES in order, each skipping its finished runs; SFT is skipped if one is published."""
-    logger.info("run_all: %s, stages %s", config.MODEL_SLUG, ", ".join(config.STAGES))
-    for stage in config.STAGES:
+    """Run each stage in order, each skipping its finished runs; SFT is skipped if one is published."""
+    arms = [arg for arg in sys.argv[1:] if arg not in config.MODELS]
+    stages = config.ARM_STAGES if arms else config.STAGES
+    logger.info("run_all: %s %s, stages %s", config.MODEL_SLUG, " ".join(arms), ", ".join(stages))
+    for stage in stages:
         if stage == "sft" and config.SFT_MODEL_REPO:
             logger.info("using published SFT checkpoint %s@%s", config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION)
             continue
-        _run_stage(f"{stage}.py")
-    logger.info("run_all: stages %s complete", ", ".join(config.STAGES))
+        _run_stage(f"{stage}.py", arms)
+    logger.info("run_all: stages %s complete", ", ".join(stages))
 
 
 if __name__ == "__main__":

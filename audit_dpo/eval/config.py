@@ -25,6 +25,9 @@ JUDGES = {
         "options": {"reasoning": {"enabled": False}},  # its non-thinking mode, so AlpacaEval gets one token
     },
 }
+# The judges of an arm, when not both: no endpoint serves DeepSeek V3.1 with logprobs since the first runs (checked
+# 2026-12-27), so the arms added after them are judged by GPT-4o only.
+ARM_JUDGES = dict.fromkeys(audit_dpo.config.ADDED_BACK, ("gpt-4o",))
 # AlpacaEval asks for one token and reads its logprobs (weighted_alpaca_eval_gpt4_turbo's configs.yaml); its
 # temperature does not matter, as the logprobs are read, not a sample.
 ALPACA_EVAL_JUDGES = {

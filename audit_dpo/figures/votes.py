@@ -7,7 +7,7 @@ from audit_dpo.panel import config
 
 # A pair's net score: judges against the UF label in both orders, minus judges backing it in both; a split counts 0.
 # With all six verdicts (3 judges x 2 orders) it is the verdicts against the label minus 3, so each class is a count of
-# the six. Its ends are the PAP's Confirmed and Reversed. Each class: its net scores, colour, and verdicts for-against.
+# the six. Its ends are the panel's Confirmed and Reversed. Each class: its net scores, colour, and verdicts for-against.
 CLASSES = {
     "Confirmed": ((-3,), "#0072B2", "6–0"),
     "Lean confirm": ((-2, -1), "#9CC4E2", "5–1, 4–2"),
