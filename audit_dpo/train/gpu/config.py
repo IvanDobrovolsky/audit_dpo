@@ -75,13 +75,15 @@ MODELS = {
         dpo_gpu="NVIDIA H100 PCIe",
         sft_model_repo="auditdpo/qwen3-1.7b-sft",
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
-        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<name>, the commit each upload logged
+        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<name>, the commit whose weights answered (gen_summary.json)
             "full_dpo": "3c906ed4f159cd95c2411adcfa6b5b97f4fe3bc0",
             "selective_dpo": "79f8209fc6873c0fbe84de42cb63a6d25a457a57",
             "audit_dpo": "6731f6cb103c0160d7a7c7992959151ce62be696",
             "rand50_dpo": "48d2be9abb06795d2f7091b2a03d63f692b0d136",
             "len50_dpo": "715b0370c048dc66542e1ecea3e3f0cc9c968f74",
             "easylen50_dpo": "42c3a95fb8907f4f112c404cecf68c621ea8276b",
+            "confirmed_dpo": "c1f88b8ae11c584c11447a2ad462e1f6cdba0252",
+            "confirmedflipped_dpo": "c46c40681be02eacf65a9252453d7276ce8c99db",
         },
     ),
 }

@@ -132,7 +132,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
 | [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
-| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ac0e65b` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
+| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `1f37884` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
 
@@ -154,6 +154,8 @@ Each revision is the commit whose weights answered the benchmarks.
 | [auditdpo/qwen3-1.7b-rand-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-rand-50-dpo) | `48d2be9` | Apache-2.0 |
 | [auditdpo/qwen3-1.7b-len-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-len-50-dpo) | `715b037` | Apache-2.0 |
 | [auditdpo/qwen3-1.7b-easy-len-50-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-easy-len-50-dpo) | `42c3a95` | Apache-2.0 |
+| [auditdpo/qwen3-1.7b-confirmed-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-confirmed-dpo) | `c1f88b8` | Apache-2.0, built with Llama |
+| [auditdpo/qwen3-1.7b-confirmed-flipped-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-confirmed-flipped-dpo) | `c46c406` | Apache-2.0, built with Llama |
 
 ## Runtime and compute
 
@@ -162,13 +164,15 @@ Each revision is the commit whose weights answered the benchmarks.
 | API | judge panel, 254,844 calls | OpenRouter: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Llama 3.3 70B | 3 h | $38.87 |
 |  | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 17 min | $24.44 |
 |  | 0.6B benchmark judges, 13,502 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 18 min | $24.67 |
+|  | 1.7B Confirmed DPO and Confirmed+Flipped DPO benchmark judge, 1,930 calls, 2.1M prompt tokens | OpenRouter: GPT-4o | 7 min | $5.94 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |
 |  | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 |
 |  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94); SFT on 1× L4, DPO and the 2-fold check on 1× A100-SXM4-80GB | about 46 h | $52.62 |
+|  | 1.7B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× H100 PCIe | about 6 h | about $13 |
 | CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | about 7 min | free |
-| Storage | 14 models (70.9 GB), 5 datasets (0.6 GB) | Hugging Face | — | free |
+| Storage | 16 models (84.8 GB), 5 datasets (0.8 GB) | Hugging Face | — | free |
 
 GPU commands: see the
 [GPU instructions](audit_dpo/train/gpu/README.md).

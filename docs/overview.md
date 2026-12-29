@@ -435,24 +435,24 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   again on a rerun is `rejected`. Every attempt is logged in `runs/eval/<judge>/<run>.jsonl`, a rerun sends only the
   calls not done, and a call's identity is what the judge sees: model, messages, token limit, sampling and options.
 - **Refusals:** GPT-4o's Azure content filter refused `alpaca_0096` and `alpaca_0698` in every run and `alpaca_0291` in
-  0.6B Rand-50 DPO (HTTP 400, code `content_filter`; 29 calls); DeepSeek refused none, and no call was unusable
-  [verified: the pinned judge logs]. A refused prompt is left out of that run's raw win rate and LC fit. `n` on the
-  AlpacaEval rows of `results/analysis_comparison.csv` counts all 805 instructions; every compared pair of runs misses
-  the same prompts.
+  0.6B Rand-50 DPO (HTTP 400, code `content_filter`; 29 calls in this step's 14 runs); DeepSeek refused none, and no
+  call was unusable [verified: the pinned judge logs]. A refused prompt is left out of that run's raw win rate and LC
+  fit. `n` on the AlpacaEval rows of `results/analysis_comparison.csv` counts all 805 instructions; every compared pair
+  of runs misses the same prompts.
 - **The length-controlled win rate's folds** deal the tied groups in numpy's introsort order, ported so it is the same
   on every platform; `results/eval_benchmarks.csv` records the numpy and scikit-learn versions and, in `ae_lc_c`, the
   regularisation C that cross-validation picked for each run. Its `ae_lc_se` is AlpacaEval's standard error of the 805
   fitted per-prompt probabilities, not a standard error of the LC win rate; the LC intervals are the bootstrap's in
   step 8. The replies, the judge calls and the per-pair losses are published as `auditdpo/eval` and pinned for `make
   reproduce`.
-- **Runaway replies:** 8 AlpacaEval replies in 7 runs hit the 2,048-token cap and are over 80% whitespace: 0.6B
-  Selective DPO, Len-50 DPO and Rand-50 DPO (2), and 1.7B SFT, Full DPO, Rand-50 DPO (89,160 characters) and
-  Easy-Len-50 DPO (136,615 characters) [verified: the pinned generations]. Both judges scored all 8 as losses.
-  AlpacaEval's LC divides each length gap by the run's own standard deviation, so the two long 1.7B replies widen it.
-  Collapsing each whitespace run in the 8 replies to one space moves 1.7B Easy-Len-50 DPO minus Selective DPO from 0.07
-  to 0.72 (GPT-4o) and from 0.44 to 0.73 (DeepSeek), inside the 95% intervals and with no sign change; every other
-  compared LC difference moves by 0.05 or less [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no script
-  in the repo]. The published LC stays the result.
+- **Runaway replies:** 8 AlpacaEval replies in 7 of this step's 14 runs hit the 2,048-token cap and are over 80%
+  whitespace: 0.6B Selective DPO, Len-50 DPO and Rand-50 DPO (2), and 1.7B SFT, Full DPO, Rand-50 DPO (89,160
+  characters) and Easy-Len-50 DPO (136,615 characters) [verified: the pinned generations]. Both judges scored all 8 as
+  losses. AlpacaEval's LC divides each length gap by the run's own standard deviation, so the two long 1.7B replies
+  widen it. Collapsing each whitespace run in the 8 replies to one space moves 1.7B Easy-Len-50 DPO minus Selective DPO
+  from 0.07 to 0.72 (GPT-4o) and from 0.44 to 0.73 (DeepSeek), inside the 95% intervals and with no sign change; every
+  other compared LC difference moves by 0.05 or less [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no
+  script in the repo]. The published LC stays the result.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
   MT-Bench's turn-1, turn-2 and average scores. **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across
   sequence length, and the panel's agreement rates; the first two are not analysed (see the differences and limits).
@@ -499,6 +499,35 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 | Rand-50 DPO | 13.6 | 11.5 | 6.34 | 6.06 |
 | Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |
 | Easy-Len-50 DPO | 20.5 | 16.9 | 6.90 | 6.52 |
+| Confirmed DPO (post-hoc) | 21.9 | — | 6.96 | — |
+| Confirmed+Flipped DPO (post-hoc) | 19.1 | — | 6.75 | — |
+
+Confirmed DPO and Confirmed+Flipped DPO (step 6) are judged by GPT-4o only; "—" is a missing cell. Their LC
+differences, from the `post-hoc` rows of `results/analysis_comparison.csv`:
+
+| Difference (1.7B, GPT-4o) | LC points | 90% interval | 95% interval |
+|---|---|---|---|
+| Confirmed DPO − Selective DPO | +1.50 | [−0.29, 3.24] | [−0.62, 3.60] |
+| Confirmed+Flipped DPO − Audit DPO | +0.49 | [−1.30, 2.20] | [−1.61, 2.57] |
+| Confirmed+Flipped DPO − Selective DPO | −1.28 | [−3.09, 0.44] | [−3.34, 0.80] |
+| Confirmed+Flipped DPO − Confirmed DPO | −2.78 | [−4.25, −1.38] | [−4.59, −1.12] |
+
+| Method | The rule's measure | Reading, from step 6's tables |
+|---|---|---|
+| Confirmed DPO | LC minus Selective DPO's: +1.504709 | no sign that the Confirmed pairs hurt |
+| Confirmed+Flipped DPO | LC: 19.142975 | gains on Audit DPO, trails Selective DPO |
+
+Confirmed+Flipped DPO's LC is above Audit DPO's 18.651703, the condition for step 6's next runs (more seeds only).
+Both runs were judged on 2026-12-29, 09:47–09:54 UTC, and GPT-4o refused the same two AlpacaEval prompts in each
+(`alpaca_0096`, `alpaca_0698`) as in every 1.7B run of step 7 [verified: the pinned GPT-4o logs].
+
+Three AlpacaEval replies hit the 2,048-token cap and are empty or over 80% whitespace: Confirmed DPO's `alpaca_0366`
+(empty) and `alpaca_0390` (13,682 characters, 96.3% whitespace), and Confirmed+Flipped DPO's `alpaca_0366` (10,405
+characters, 98.4% whitespace); GPT-4o scored all three as losses [verified: the pinned generations and GPT-4o logs].
+Collapsing each whitespace run in them to one space, as in step 7, moves Confirmed DPO minus Selective DPO from 1.50 to
+1.59 and Confirmed+Flipped DPO's LC from 19.14 to 19.20; the other differences move by 0.06 or less, and no reading
+changes [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no script in the repo]. One MT-Bench reply of
+Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in decoding [verified: the pinned generations].
 
 **Qwen3-0.6B:**
 

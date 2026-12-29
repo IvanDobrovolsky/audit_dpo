@@ -210,5 +210,5 @@ RAW_INPUTS: dict[str, RawPin] = {
 # Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
 # (eval/publish.py), which reproduce reads.
 REVISIONS: dict[str, Revision] = {
-    "eval": Revision(repo="auditdpo/eval", revision="ac0e65ba8863f59e2444356f633c383834e0f6e1"),
+    "eval": Revision(repo="auditdpo/eval", revision="1f37884e2a38f3d416a62fb9730d5e1cf869a54a"),
 }
