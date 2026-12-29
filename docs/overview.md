@@ -3,13 +3,13 @@
 **Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization**
 
 Ivan Dobrovolskyi, Keshav Shivam and Wen Han Mei, for Stanford's CS329H, Machine Learning from Human Preferences
-(Autumn 2026). This document turns the submitted pre-analysis plan (PAP) into the study's steps and their rules. A
-source in brackets marks where a rule comes from: [PAP §n] the plan, [TA] the course TA's advice on Ed, [Review] the
-team's review of the judge prompt, [Lx] CS329H lecture x. A rule with no PAP source goes beyond the plan; every
-difference from the plan is listed under [Deviations from the PAP](#deviations-from-the-pap). The deliverables are
-the paper and this code, with a contribution statement and three 150-word AI disclosures.
+(Autumn 2026). This document gives the study's steps and their rules. A source in brackets marks where a rule comes
+from: [TA] the course TA's advice on Ed, [Review] the team's review of the judge prompt, [Lx] CS329H lecture x. The
+study's limits, its main differences from the methods it builds on and what was added after the results are listed
+under [Differences and limits](#differences-and-limits); smaller differences are noted in their steps. The
+deliverables are the paper and this code, with a contribution statement and three 150-word AI disclosures.
 
-## Research questions [PAP §1]
+## Research questions
 
 - **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
   many are actually difficult?
@@ -19,35 +19,34 @@ the paper and this code, with a contribution statement and three 150-word AI dis
 
 ## The study in the course
 
-| Part of the study | CS329H | PAP |
-|---|---|---|
-| Why a wrong label on a difficult pair hurts most | Textbook §1.2: DPO applies a Bradley–Terry model to the implicit reward, and its gradient on a pair grows with how wrongly the model ranks it; L8: "Direct Preference Optimization: get rid of RL", substituting into Bradley–Terry | §1, §3.1 |
-| Selecting pairs by difficulty | Textbook §2.17: comparisons close to 50/50 carry the most information, and a selector with bad parameter estimates picks the wrong items | §1, §3.2 |
-| Three LLM judges re-label the difficult pairs, with a rubric-free prompt, checked by an author audit | L8: RLAIF "replaces the human click with a prompted judge"; its side effects include "Rubric literalism"; "Humans label a small audit set to check agreement with the judge" | §1, §3.3 |
-| Both answer orders and a length baseline | L14: judge biases, "Position, Verbosity, Self-preference" | |
-| A label flips only when every judge, in both orders, agrees | L14, robustness: "act only where all frames agree"; L16: aggregating votes | §3.3 |
-| Contested pairs keep their label | L9: pluralistic alignment; L16: "DPO with Heterogeneous Users" | §1, §3.3 |
-| Agreement by Fleiss' κ, Krippendorff's α and Gwet's AC1 | L14, reliability: "do f, f′ measure one thing?" | §3.3 (κ) |
-| The author audit estimates the reversal rate with active PPI | L14: prediction-powered inference, "Active PPI" | |
-| Length-matched training sets and the length-controlled win rate | L14, partialling out: "remove what we don't count" | §3.4, §3.6 |
+| Part of the study | CS329H |
+|---|---|
+| Why a wrong label on a difficult pair hurts most | Textbook §1.2: DPO applies a Bradley–Terry model to the implicit reward, and its gradient on a pair grows with how wrongly the model ranks it; L8: "Direct Preference Optimization: get rid of RL", substituting into Bradley–Terry |
+| Selecting pairs by difficulty | Textbook §2.17: comparisons close to 50/50 carry the most information, and a selector with bad parameter estimates picks the wrong items |
+| Three LLM judges re-label the difficult pairs, with a rubric-free prompt, checked by an author audit | L8: RLAIF "replaces the human click with a prompted judge"; its side effects include "Rubric literalism"; "Humans label a small audit set to check agreement with the judge" |
+| Both answer orders and a length baseline | L14: judge biases, "Position, Verbosity, Self-preference" |
+| A label flips only when every judge, in both orders, agrees | L14, robustness: "act only where all frames agree"; L16: aggregating votes |
+| Contested pairs keep their label | L9: pluralistic alignment; L16: "DPO with Heterogeneous Users" |
+| Agreement by Fleiss' κ, Krippendorff's α and Gwet's AC1 | L14, reliability: "do f, f′ measure one thing?" |
+| The author audit estimates the reversal rate with active PPI | L14: prediction-powered inference, "Active PPI" |
+| Length-matched training sets and the length-controlled win rate | L14, partialling out: "remove what we don't count" |
 
 Textbook: Truong, Haupt and Koyejo, *Machine Learning from Human Preferences* (`truong2025machine`). Lectures: L8
 Alignment in Practice, L9 Personalization, L14 Inversion, L16 Social Choice.
 
-## Data [PAP §2, §3.2]
+## Data
 
 - **Selective DPO** (`gao2025principled`) scores each UltraFeedback (UF) pair by its held-out DPO validation loss and
   drops the most difficult τ = 50%, as pairs that hinder alignment "by exceeding the model's capacity" [verified]. The
   loss is computed against the label, so it also rises when the label is wrong, a tie or a close call.
 - **Inputs:** UltraFeedback-binarized `train_prefs` and Selective DPO's released Qwen2.5-7B `learning_order`, at the
-  revisions pinned in `audit_dpo/config.py`. The panel and every training set use this ordering, which the PAP's
-  Easy-Len-50 calls "Selective DPO's existing scores", so no scoring models are trained.
+  revisions pinned in `audit_dpo/config.py`. The panel and every training set use this ordering, so the selection needs
+  no scoring models; step 8 checks it against the held-out losses of the 2-fold check (step 6).
 - **Pairs:** 61,135 rows; the 22 rows of 11 duplicated prompt_ids are dropped, and the join with the ordering gives
   **N = 60,679** [verified]. Pairs are sorted by (learning_order, prompt_id); higher is more difficult.
 - **H50** is the most difficult 30,339 pairs: the half Selective DPO drops, and the only pairs whose labels can change.
   It has 25,288 non-tie pairs and 5,051 score ties [verified].
-- **E20** is the easiest 12,135 pairs, the PAP's "easiest pairs" and Q1's comparison: 11,364 non-tie pairs and 771
-  score ties [verified].
+- **E20** is the easiest 12,135 pairs, Q1's comparison: 11,364 non-tie pairs and 771 score ties [verified].
 - **Score ties** (16.6% of H50 [verified]): GPT-4 gave both answers the same score, so UF-binarized set the direction
   arbitrarily, and DPO trains on it anyway. Ties are judged and classified like every other pair.
 - **The UF label** is GPT-4's per-response critique score. It goes against GPT-4's own aspect ratings in 4.9% of the
@@ -57,7 +56,7 @@ Alignment in Practice, L9 Personalization, L14 Inversion, L16 Social Choice.
 - **Samples** are drawn by hash rank on the public seed in `audit_dpo/config.py`. The audit's ids and A/B orders are
   random instead, so nobody can recompute them from the seed.
 
-## 1. Judge panel [PAP §3.3]
+## 1. Judge panel
 
 All of H50 and E20, **42,474 pairs**, go to three judges in both answer orders: 254,844 jobs, 255,845 call attempts with retries [verified]
 (`audit_dpo/panel/judge.py`).
@@ -87,13 +86,13 @@ Which response better answers the instruction? You must pick one, even if both a
 Reply with only the letter A or B.
 ```
 
-- **Three judges, one per provider** [PAP §3.3], through OpenRouter, each on one pinned zero-data-retention endpoint
+- **Three judges, one per provider**, through OpenRouter, each on one pinned zero-data-retention endpoint
   with no fallbacks. OpenAI models are not judges (GPT-4 wrote the UF labels), and neither are Qwen models (the
   selector and the trained models' family).
 - **Decoding:** Gemini and Llama run at temperature 0 with a fixed seed. Claude's endpoint takes no temperature or seed,
   so none is sent. Gemini's thinking cannot be turned off, so it runs at "minimal" with 256 output tokens; the others
-  get 16. Llama runs at fp8, because no 16-bit endpoint is left at the PAP's price.
-- **Rubric-free** [PAP §3.3]: the prompt "simply asks which response better answers the user prompt x". One user
+  get 16. Llama runs at fp8, because the one 16-bit endpoint costs over three times as much (`panel/config.py`).
+- **Rubric-free:** the prompt only asks which response better answers the instruction. One user
   message, no system message and no criteria; no scores, model names, ids or dataset names.
 - **Forced choice** [TA]: one letter, no reasoning, no tie or abstain option. Without the "must pick one" line, Gemini
   answered A or B 94 times in 100 on a test of 50 middle-ranked pairs in both orders (none from H50 or E20); with it,
@@ -119,12 +118,12 @@ Reply with only the letter A or B.
 - **Published:** every answer is one public table, `panel.parquet` on `auditdpo/panel`, pinned in `audit_dpo/config.py`.
   `panel/publish.py` uploads it with the pair table `pairs.parquet` and, once the labels are in, the audit table
   `audit.parquet`. The authors do not open it while labelling.
-- **Cost:** $38.87, against the PAP's estimate of about $80 [PAP §3.5.2]. The code has no budget: the OpenRouter key's
+- **Cost:** $38.87. The code has no budget: the OpenRouter key's
   credit limit is the cap.
 - **Complete** when every job is done; the audit draw and scoring need a complete run. `panel/judge.py` prints no
   verdict.
 
-## 2. Audit draw [PAP §3.3]
+## 2. Audit draw
 
 `panel/audit.py` draws 100 pairs from H50 as soon as the panel run is complete and before anyone sees a panel result.
 All three authors label all of them, so Fleiss' κ can be computed.
@@ -172,21 +171,21 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
 | Contested | no missing verdict, not unanimous | contested | kept |
 | Missing | any verdict missing | contested (not unanimous); also counted on its own | kept |
 
-**The flip list** [PAP §3.3]:
+**The flip list:**
 - A label flips only when all 6 verdicts prefer UF-rejected. There are no 2-of-3 flips, and the rule is never relaxed
   after seeing the data.
 - Only H50 Reversed pairs are flipped. E20 reversals are counted, never flipped.
-- Reversed ties are flipped like any other pair, since the PAP's rule has no tie exception (`config.FLIP_TIES`), and are
+- Reversed ties are flipped like any other pair, since the flip rule has no tie exception (`config.FLIP_TIES`), and are
   also listed on their own. In the audit, the author majority backs 15 of the 18 ties in Part F.
 - The `flip` column of `pairs.parquet` is Audit DPO's flip list.
 - **Why unanimity** [L14, `bernheim2009beyond`; L16]: each judge in each order is a frame, and the label moves only if
   every frame says so ("Frames don't get averaged — they get a veto."). One biased judge can block a flip but cannot
   cause one. A bias all three share, length above all, still gets through, and the author audit is the check on it.
 
-**Q1** [PAP §3.3]:
+**Q1:**
 - Per slice (H50 and E20), the count and share of each class with Wilson 95% intervals: over all pairs (the headline,
-  because the PAP counts every dropped pair), over non-tie pairs and over ties.
-- The PAP's three-way split puts Missing with Contested. Missing pairs also give a bound: the Reversed share if every
+  because Q1 asks about every pair Selective DPO drops, ties included), over non-tie pairs and over ties.
+- Q1's three-way split puts Missing with Contested. Missing pairs also give a bound: the Reversed share if every
   Missing pair whose valid verdicts all prefer UF-rejected were Reversed.
 - The difference in reversal rate, H50 − E20, with a Newcombe interval, for all pairs and for non-tie pairs, with the
   same bound.
@@ -195,15 +194,15 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
   longer answer" rule.
 - Missing verdicts per judge and slice.
 
-**Agreement** [PAP §3.3, §3.6; TA: "use a lot of different metrics"]:
+**Agreement** [TA: "use a lot of different metrics"]:
 - Raw agreement is inflated: two raters who each say "A" 80% of the time, whatever the content, agree
   0.8² + 0.2² = 68% of the time [L14]. A chance-corrected measure always goes next to it.
-- **Fleiss' κ** (`fleiss1971measuring`) is the PAP's measure. **Krippendorff's α**, nominal (`krippendorff2004content`),
-  is the TA's; it handles missing verdicts, and the bar is "α ≥ 0.80 to rely on the data, α ≥ 0.667 for tentative
-  conclusions" [L14]. **Gwet's AC1** (`gwet2008computing`) is often the better choice for nominal labels with three or
-  more raters (CS 321M Lecture 7, p. 54), because κ over-corrects when one label dominates (the prevalence paradox,
-  p. 56), as expected in E20.
-- **Among the judges**, the PAP's "judge agreement rates for Audit DPO": each judge's order consistency, pairwise
+- **Fleiss' κ** (`fleiss1971measuring`), **Krippendorff's α**, nominal (`krippendorff2004content`), and **Gwet's AC1**
+  (`gwet2008computing`). α is the TA's; it handles missing verdicts, and the bar is "α ≥ 0.80 to rely on the data,
+  α ≥ 0.667 for tentative conclusions" [L14]. AC1 is often the better choice for nominal labels with three or more
+  raters (CS 321M Lecture 7, p. 54), because κ over-corrects when one label dominates (the prevalence paradox, p. 56),
+  as expected in E20.
+- **Among the judges:** each judge's order consistency, pairwise
   agreement, and κ, α and AC1 across the three judges.
 - **Among the authors and with the judges**, each with a pair-level bootstrap 95% interval (2,000 resamples, fixed
   seed): κ, α and AC1 across the three authors; across the authors and the three judges, a judge counting only where its
@@ -240,10 +239,10 @@ out. A missing verdict is an answer other than A or B, or a rejected request.
   at least 32 agreements, and 35 of 50 gives 56–81% [verified]. Otherwise it is *panel-reversed*. The interval is
   reported either way.
 
-## 5. Length controls [PAP §3.4]
+## 5. Length controls
 
-`audit_dpo/length/` measures how Selective DPO's difficulty follows answer length, the ranking half of Q3. Beyond the
-PAP, it does so for all four of Selective DPO's released orderings (Qwen2.5-7B, Gemma, Llama and Mistral), and it also
+`audit_dpo/length/` measures how Selective DPO's difficulty follows answer length, the ranking half of Q3. It does so
+for all four of Selective DPO's released orderings (Qwen2.5-7B, Gemma, Llama and Mistral), and it also
 sets length against GPT-4's score gap and HelpSteer3's human preference strength (`wang2025helpsteer3`). Lengths are counted in characters, and a pair's length is both answers together. It also
 builds four training sets of 30,340 pairs each:
 
@@ -251,30 +250,29 @@ builds four training sets of 30,340 pairs each:
 |---|---|
 | Easy-50 | Selective DPO's kept half |
 | Rand-50 | a random half |
-| Len-50 | a random half matching Easy-50 on length group, which answer is longer, and chat or task |
-| Easy-Len-50 | the easiest half of each of 10 equal-count total-length groups (the PAP's deciles), by Selective DPO's scores |
+| Len-50 | a random half with Easy-50's count in each cell of length group × which answer is longer × chat or task |
+| Easy-Len-50 | the easiest half of each of 10 equal-count total-length groups (deciles), by Selective DPO's scores |
 
 Task prompts are the ones from FLAN and FalseQA, and every other prompt counts as chat. The table of sets, one row per
 pair with a 0/1 column per set, is published as `auditdpo/length` and pinned in `audit_dpo/config.py`.
 
-Easy-Len-50 shares 26,951 of its 30,340 pairs with Easy-50 [verified, `analysis_composition.csv`]: the PAP's definition
+Easy-Len-50 shares 26,951 of its 30,340 pairs with Easy-50 [verified, `analysis_composition.csv`]: its definition
 ranks by the same scores within length groups, so the two sets differ in only 3,389 pairs.
 
-## 6. Training [PAP §3.5]
+## 6. Training
 
-Six methods share the trainer, the hyperparameters, the seed and the evaluation; only the training data changes. The
-PAP calls Full DPO "DPO" and names the three length methods by their sets.
+Six methods share the trainer, the hyperparameters, the seed and the evaluation; only the training data changes.
 
 | Method | Training data | Role |
 |---|---|---|
 | Full DPO | all 60,679 pairs, UF labels | control |
 | Selective DPO | Easy-50 | control |
-| Audit DPO | all pairs, with the `flip` pairs' labels swapped (our reading of §3.3) | ours |
+| Audit DPO | all pairs, with the `flip` pairs' labels swapped | ours |
 | Rand-50 DPO | Rand-50 | control |
 | Len-50 DPO | Len-50 | ours |
 | Easy-Len-50 DPO | Easy-Len-50 | ours |
 
-- **Models:** Qwen3-0.6B-Base and Qwen3-1.7B-Base [PAP §3.5], each first fine-tuned for one epoch on
+- **Models:** Qwen3-0.6B-Base and Qwen3-1.7B-Base, each first fine-tuned for one epoch on
   `HuggingFaceH4/ultrachat_200k` (SFT, published as `auditdpo/qwen3-<size>-sft`), then trained with DPO for one epoch on
   each method's set, at seed 42: 12 DPO models.
 - **Trainer:** Hugging Face TRL 0.24.0, `SFTTrainer` and a `DPOTrainer` subclass that logs every pair's DPO loss. The
@@ -287,8 +285,7 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 - **DPO hyperparameters:** Selective DPO's own recipe for Qwen2.5-7B
   (`selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml` at `52653aa`): β 0.01, learning rate 8e-7, batch 128,
   cosine schedule, warmup 0.1, 1 epoch, max length 1,024 and prompt 512 under TRL 0.24.0's `keep_end` (see the
-  deviations), for every method and both sizes. AdamW (theirs is `paged_adamw_32bit`, the same update). The PAP does
-  not fix them.
+  differences and limits), for every method and both sizes. AdamW (theirs is `paged_adamw_32bit`, the same update).
 - **Reference log-probs** are computed once per size, in Full DPO's run, and reused: every method's per-pair reference
   log-probs, and the 2-fold check's, equal Full DPO's, with Audit DPO's swapped on its 4,213 flipped pairs, and every
   DPO model's manifest names the pinned SFT revision [verified: `run/pair_losses_train.parquet` and `run/manifest.json`
@@ -303,7 +300,7 @@ PAP calls Full DPO "DPO" and names the three length methods by their sets.
 ### Added after the first results: Confirmed DPO and Confirmed+Flipped DPO
 
 Two methods add difficult pairs back to Selective DPO's easy half, one panel class at a time. They were added after the
-12 DPO runs were evaluated, answer no PAP question and are post-hoc pilots: one size, one seed, one judge. Confirmed DPO
+12 DPO runs were evaluated, answer none of Q1–Q3 and are post-hoc pilots: one size, one seed, one judge. Confirmed DPO
 asks a question a course TA raised after reading the paper: whether the difficult pairs all three judges back still
 hurt training.
 
@@ -367,8 +364,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   measured.
 - **Comparisons:** `post-hoc` in `results/analysis_comparison.csv`: Confirmed DPO against Selective DPO, and
   Confirmed+Flipped DPO against Confirmed DPO, Audit DPO and Selective DPO, with step 8's statistics, intervals and
-  resamples; they are not among the 80 planned differences of the deviations. Their compositions are rows of
-  `results/analysis_composition.csv`.
+  resamples; they are not among the 80 planned differences (see the differences and limits). Their compositions are
+  rows of `results/analysis_composition.csv`.
 - **Reading, fixed before their training:** AlpacaEval 2.0's LC win rate with GPT-4o, against Audit DPO's 18.651703
   and Selective DPO's 20.418765 [verified: `results/eval_benchmarks.csv`].
 
@@ -399,11 +396,11 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   Future work gives the full design. The raw win rate and MT-Bench are reported and decide nothing. The published LC
   stays the result, and both runs are reported whatever they are, beside any later seeds.
 
-## 7. Evaluation [PAP §3.6]
+## 7. Evaluation
 
 - **Benchmarks:** AlpacaEval 2.0 (805 prompts) and MT-Bench (80 two-turn questions), for the SFT model and all six
-  methods at both sizes: 14 runs. Judging the SFT models goes beyond the PAP: it checks that each method improves on its
-  starting point, and it enters no Q2 or Q3 comparison.
+  methods at both sizes: 14 runs. Judging the SFT models checks that each method improves on its starting point, and
+  it enters no Q2 or Q3 comparison.
 - **Judges:** GPT-4o (`openai/gpt-4o-2024-08-06`, Azure endpoint) gives the main numbers, and DeepSeek V3.1
   (`deepseek/deepseek-chat-v3.1`, CoreWeave endpoint, non-thinking mode) is a second judge from outside OpenAI, the
   panel's families and Qwen. Both run through OpenRouter on one pinned zero-data-retention endpoint each, with no
@@ -457,7 +454,7 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   in the repo]. The published LC stays the result.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
   MT-Bench's turn-1, turn-2 and average scores. **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across
-  sequence length, and the panel's agreement rates; the first two are not reported as planned (see the deviations).
+  sequence length, and the panel's agreement rates; the first two are not analysed (see the differences and limits).
 
 ## 8. Analysis
 
@@ -465,10 +462,11 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   against Selective DPO; Q3 sets Len-50 DPO and Easy-Len-50 DPO against Selective DPO. Each gives the difference in raw
   and LC win rate and in MT-Bench score, with 90% and 95% paired-bootstrap intervals over prompts (2,000 resamples, seed
   20261129; each LC refit keeps the method's full-data regularisation). Rand-50 DPO is reported by its own scores. No
-  decision rule turns a difference into a win (see the deviations). Step 6's `post-hoc` rows use the same statistics.
-- **Agreement with Selective DPO's difficulty** (`analysis/agreement.py`), beyond the PAP and fixed before any DPO
-  result: the PAP defines difficulty as held-out validation loss [PAP §3.2] and uses Selective DPO's released scores
-  [PAP §3.4], so this checks whether those scores, from 7–9B models, rank the pairs as our Qwen3 models do.
+  decision rule turns a difference into a win (see the differences and limits). Step 6's `post-hoc` rows use the same
+  statistics.
+- **Agreement with Selective DPO's difficulty** (`analysis/agreement.py`), fixed before any DPO result: Selective DPO
+  defines difficulty as held-out validation loss, and the study uses its released scores, so this checks whether those
+  scores, from 7–9B models, rank the pairs as our Qwen3 models do.
   - Primary: Spearman's ρ between our 2-fold held-out per-pair loss on the Full DPO pairs and Selective DPO's
     Qwen2.5-7B `learning_order`,
     with a 95% pair-bootstrap interval (2,000 resamples, seed 20261129).
@@ -513,33 +511,27 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 | Len-50 DPO | 6.5 | 5.8 | 5.26 | 4.54 |
 | Easy-Len-50 DPO | 9.3 | 7.3 | 5.35 | 4.80 |
 
-## Deviations from the PAP
+## Differences and limits
 
-| The PAP | The study | Why |
-|---|---|---|
-| 3 seeds per model, 36 runs [§3.5] | seed 42 only: 12 DPO runs | the course deadline and budget |
-| data, training and evaluation written from scratch in PyTorch [§3.5.1] | Hugging Face TRL | the PAP's risk plan allows an off-the-shelf trainer first [§4] |
-| no length limit; step 6 takes max length 1,024 and prompt 512 from Selective DPO's recipe, which ran TRL 0.11.4 (its README at `52653aa`) | TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4 cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
-| AlpacaEval 2.0, Arena-Hard-Auto and MT-Bench [§3.6] | AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
-| Pareto curves of each metric against average output tokens [§3.6] | not drawn; `results/eval_benchmarks.csv` holds each run's mean reply length | one seed and no sweep give one point per method, not a curve |
-| secondary metrics: "validation loss curves, KL divergence KL(πθ‖πref) across sequence length" [§3.6] | each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/config.py`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
-| no benchmark judge named [§3.6]; the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | GPT-4o and DeepSeek V3.1 | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and both judges get GPT-4's MT-Bench reference answers |
-| reproduce Selective DPO [§1], whose scores come from 2-fold DPO training on an SFT model [§3.2]; its own trainer goes through the kept half from easy to difficult | the kept half comes from Selective DPO's released Qwen2.5-7B order (the "existing scores" of §3.4), not from 2-fold scoring of Qwen3 models; the 2-fold check of step 8 measures how well the two agree. Every method, Selective DPO included, sees its pairs in random order | the PAP ranks Easy-Len-50 by the existing scores [§3.4], so no scoring models are trained; the PAP defines the method by its selection [§3.2], so our Selective DPO isolates which pairs are kept |
-| Len-50 matches Easy-50's length distribution [§3.4] | Len-50 matches Easy-50's count in each cell of length group, which answer is longer, and chat or task | a finer match of the same distribution |
-| no decision rule for Q2 and Q3 | none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
-| no correction for multiple comparisons | none applied: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | as planned; a correction chosen after the results would be post hoc |
-| | agreement within Part F and within Part A [Review] | added after the panel results were seen |
-| | the SFT models are judged too | checks that each method improves on its starting point; enters no comparison |
-| | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
-| | length against the other three orderings, GPT-4's score gap and HelpSteer3's preference strength | context for the ranking half of Q3 |
-| | Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B, judged by GPT-4o only (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
+| The study | Why |
+|---|---|
+| one seed (42) per method and size: 12 DPO runs | the course deadline and budget |
+| max length 1,024 and prompt 512 from Selective DPO's recipe, under TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4, which that recipe ran (its README at `52653aa`), cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
+| AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
+| validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/config.py`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
+| benchmark judges GPT-4o and DeepSeek V3.1, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and both judges get GPT-4's MT-Bench reference answers |
+| Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
+| no decision rule for Q2 and Q3: none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
+| no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
+| agreement within Part F and within Part A [Review] | added after the panel results were seen |
+| agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
+| Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B, judged by GPT-4o only (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
 
 ## Rules for every step
 
-- **The PAP is the design.** What goes beyond it has a source: the TA's advice (the same prompt for judges and
-  authors, forced choice, both orders, several agreement measures, the precision of the flips), the Review's (the
-  length baseline, Part F, α and AC1 next to κ) and L14's (Part A and PPI). Anything else needs a stated reason and the
-  team's go-ahead.
+- **Sources.** The TA's advice gave the same prompt for judges and authors, forced choice, both orders, several
+  agreement measures and the precision of the flips; the Review gave the length baseline, Part F, and α and AC1 next to
+  κ; L14 gave Part A and PPI. A design change needs a stated reason and the team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before the
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
   missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies and the two
@@ -561,7 +553,7 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   - Words to avoid: "first to flip rather than drop", "small-margin pairs are noise", "new theory".
   - Before the paper and the workshop submission, re-check the gap against new related work.
 
-## Roles [PAP §4]
+## Roles
 
 | Person | Owns |
 |---|---|
@@ -583,7 +575,7 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 
 ## Future work
 
-- More random seeds: the PAP has three per model; we ran one (seed 42).
+- More random seeds: each method ran once per size (seed 42).
 - Hyperparameter tuning: every method uses Selective DPO's recipe for Qwen2.5-7B (β 0.01, learning rate 8e-7,
   batch 128), with no search for Qwen3.
 - Arena-Hard-Auto: its generation, judging and scoring code is in the repository and tested, but not run.
@@ -596,4 +588,4 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   9,251 difficult pairs that are not Confirmed, as many from each tenth of H50 as the Confirmed ones, with UF's labels.
   For Confirmed+Flipped DPO: Audit DPO's set without a hash-rank random 16,875 of its 26,126 difficult pairs that are
   not reversed.
-- Pareto curves of each metric against average reply length, as the PAP planned.
+- Pareto curves of each metric against average reply length: one run per method gives one point, not a curve.

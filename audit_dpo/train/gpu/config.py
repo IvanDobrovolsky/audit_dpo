@@ -168,7 +168,8 @@ OUT_DIR = Path(__file__).resolve().with_name("out")
 
 # Selective DPO's limits, run under TRL 0.24's keep_end: every prompt keeps its last 512 tokens, then the chosen and
 # the rejected sequence each keep their last 1,024. Selective DPO's TRL 0.11.4 cuts the prompt only when prompt and
-# longer answer pass 1,024, then, if still too long, both answers to their first 512 (docs/overview.md, deviations).
+# longer answer pass 1,024, then, if still too long, both answers to their first 512 (docs/overview.md, differences
+# and limits).
 MAX_LENGTH = 1024
 MAX_PROMPT_LENGTH = 512
 TRUNCATION_MODE = "keep_end"

@@ -168,7 +168,7 @@ def test_the_arms_added_after_the_first_results_are_set_against_each_other_audit
     assert late.loc[("confirmed_dpo", "selective_dpo", "mt_average"), "difference"] == pytest.approx(0.5)
     assert late.loc[("confirmedflipped_dpo", "confirmed_dpo", "mt_average"), "difference"] == pytest.approx(0.5)
     assert late.loc[("confirmedflipped_dpo", "audit_dpo", "mt_average"), "difference"] == pytest.approx(1.0)
-    assert len(rows) == 8 * 6  # the PAP's four comparisons and the four added
+    assert len(rows) == 8 * 6  # the four planned comparisons and the four added
     arm = "confirmedflipped_dpo"
     only = compare(**{arm: (alpaca(arm), mt(arm), arena(arm))})
     assert set(only[only.question == "post-hoc"].baseline) == {"audit_dpo", "selective_dpo"}  # no Confirmed DPO yet

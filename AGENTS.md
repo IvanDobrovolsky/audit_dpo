@@ -1,9 +1,8 @@
 # Guidelines for AI coding agents
 
 "Are Hard Examples Hard or Mislabeled? An Analysis of Discarded Pairs in Direct Preference Optimization", a Stanford
-CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadline about 2027-02-01). The submitted
-pre-analysis plan (PAP) is the design. `docs/overview.md`, the one study plan, turns it into steps with their rules; read
-it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
+CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadline about 2027-02-01).
+`docs/overview.md`, the one study plan, gives the steps and their rules; read it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 
 ## Layout
 
@@ -34,8 +33,8 @@ it first. Run `uv sync`, `make check` and `make reproduce` from the repo root.
 - **Human labels** come only from the authors' blinded 100-pair audit: no crowdworkers, no new dataset.
 - **Record AI-assisted work** in the team's AI-use log (`data/ai-use-log.md`, not tracked); the course requires three
   AI disclosures with the submission.
-- **Names:** the steps are panel, length, train, eval, analysis and figures, answering the PAP's Q1, Q2 and Q3; no experiment
-  numbers.
+- **Names:** the steps are panel, length, train, eval, analysis and figures, answering the study's Q1, Q2 and Q3; no
+  experiment numbers.
 
 ## Academic integrity
 

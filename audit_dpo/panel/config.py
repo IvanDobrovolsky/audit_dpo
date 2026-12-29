@@ -73,7 +73,7 @@ JUDGES = {
 
 WORKERS = 16  # calls in flight per judge
 
-FLIP_TIES = True  # the PAP's flip rule has no tie exception
+FLIP_TIES = True  # the flip rule has no tie exception
 
 AUTHORS = ("rater1", "rater2", "rater3")  # the three authors; who is who stays with the team
 N_FLIP_CHECK = 50  # Part F: drawn from the H50 pairs the panel reverses
