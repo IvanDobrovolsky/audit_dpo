@@ -170,7 +170,7 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |
 |  | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 |
 |  | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94); SFT on 1× L4, DPO and the 2-fold check on 1× A100-SXM4-80GB | about 46 h | $52.62 |
-|  | 1.7B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× H100 PCIe | about 6 h | about $13 |
+|  | 1.7B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× H100 PCIe | about 6 h | $14.30 |
 | CPU | `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | about 7 min | free |
 | Storage | 16 models (84.8 GB), 5 datasets (0.8 GB) | Hugging Face | — | free |
 
