@@ -133,7 +133,7 @@ INPUTS: dict[str, Pin] = {
     # The DPO training sets' manifest (train/publish.py): the rows of each set and the pins they are built from.
     "training_sets": Pin(
         repo="auditdpo/train",
-        revision="653e15161eb4504a78a2ebf236c8414b80e9f933",
+        revision="bc22e074a8bb084f78ab90e1bf8745c876ea10a4",
         file="manifest.json",
     ),
     "length_subsets": Pin(

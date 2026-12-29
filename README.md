@@ -131,7 +131,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 |---|---|---|
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
-| [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `653e151` | MIT; built with Llama |
+| [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
 | [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ac0e65b` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
