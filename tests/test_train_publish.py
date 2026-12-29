@@ -31,12 +31,15 @@ def test_the_card_has_one_config_per_method_with_the_shared_validation_split():
             {"split": "train", "path": f"{name}.parquet"},
             {"split": "validation", "path": "validation.parquet"},
         ]
+    flat = " ".join(card.split())  # the card's text without its line breaks
     assert (
         "| `audit_dpo` | 6 |" in card
         and "| `confirmed_dpo` | 5 |" in card
         and "| `confirmedflipped_dpo` | 4 |" in card
-        and "swap the difficult pairs where all three\njudges" in card
-        and "`confirmed_dpo` and\n`confirmedflipped_dpo` keep a difficult pair only where all three agree" in card
+        and "swap the difficult pairs where all three judges" in flat
+        and "`confirmed_dpo` keeps a difficult pair only where all three prefer the chosen answer, and" in flat
+        and "`confirmedflipped_dpo` only where all three prefer the same answer" in flat
+        and "H50, the difficult pairs, is the half that Selective DPO's released Qwen2.5-7B order ranks" in flat
         and "(2 pairs of UltraFeedback-binarized test_prefs)" in card
     )
 

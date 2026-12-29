@@ -389,12 +389,13 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   most Confirmed pairs are the less difficult ones. "Ahead of" and "beats" compare the methods and are no evidence that
   the added pairs help (see Size). Confirmed+Flipped DPO minus Confirmed DPO is what the swapped Reversed pairs add,
   with 33 more steps; it is reported and decides nothing. Each reading is reported with the differences and their 90%
-  and 95% intervals; only "hurt" and "beats" ask an interval to exclude 0. The intervals cover prompt sampling only, not
-  seed-to-seed variation or the judging session. A gain of Confirmed+Flipped DPO on Audit DPO is the condition for the
-  next runs, and they are more seeds only: Audit, Selective, Confirmed and Confirmed+Flipped DPO alike, on Qwen3-1.7B
-  with GPT-4o, their number and seeds fixed before they run. Without that gain, this study runs nothing more for them;
-  Future work gives the full design. The raw win rate and MT-Bench are reported and decide nothing. The published LC
-  stays the result, and both runs are reported whatever they are, beside any later seeds.
+  and 95% intervals; only "hurt" and "beats" ask an interval to exclude 0, and the other readings go by the estimate
+  alone. The intervals cover prompt sampling only, not seed-to-seed variation or the judging session. An LC of
+  Confirmed+Flipped DPO above Audit DPO's 18.651703 is the condition for the next runs, and they are more seeds only:
+  Audit, Selective, Confirmed and Confirmed+Flipped DPO alike, on Qwen3-1.7B with GPT-4o, their number and seeds fixed
+  before they run. Without that gain, this study runs nothing more for them; Future work gives the full design. The raw
+  win rate and MT-Bench are reported and decide nothing. The published LC stays the result, and both runs are reported
+  whatever they are, beside any later seeds.
 
 ## 7. Evaluation
 
@@ -584,8 +585,8 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
   comes from which labels it flips.
 - Confirmed DPO and Confirmed+Flipped DPO in full, needed whatever their pilots show: both sizes, three seeds of them
   and of Audit and Selective DPO, a second judge whose endpoint serves logprobs, and controls. For Confirmed DPO: its
-  set cut by hash rank to Selective DPO's 30,340 pairs, for the same number of steps, and Selective DPO's set with
-  9,251 difficult pairs that are not Confirmed, as many from each tenth of H50 as the Confirmed ones, with UF's labels.
-  For Confirmed+Flipped DPO: Audit DPO's set without a hash-rank random 16,875 of its 26,126 difficult pairs that are
-  not reversed.
+  set cut by hash rank to Selective DPO's 30,340 pairs, for the same number of steps, and Selective DPO's set with 9,251
+  difficult pairs that are not Confirmed, as many from each quarter of H50 as the Confirmed ones, with UF's labels. For
+  Confirmed+Flipped DPO: Audit DPO's set without a hash-rank random 16,875 of its 26,126 difficult pairs that are not
+  reversed.
 - Pareto curves of each metric against average reply length: one run per method gives one point, not a curve.

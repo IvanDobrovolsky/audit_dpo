@@ -343,3 +343,4 @@ def test_the_new_arms_are_in_the_bundle_and_their_cards_say_what_llama_decided(m
     for method, text in said.items():
         card = publish_dpo.arm_model_card({"sft_source": "auditdpo/qwen3-1.7b-sft", "method": method}, {}, "repo")
         assert ("Built with Llama" in card) is (text is not None) and (text is None or text in card)
+        assert ("A difficult pair is one of the half that Selective DPO's released" in card) is (text is not None)

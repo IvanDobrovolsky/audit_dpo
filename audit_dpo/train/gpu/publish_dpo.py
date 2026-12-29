@@ -96,7 +96,9 @@ def llama_notice(method: str) -> str:
         return ""
     return (
         f"\nBuilt with Llama: the pairs this model was trained on {BUILT_WITH_LLAMA[method]} ([Llama 3.3 licence]"
-        f"({LLAMA_LICENCE})). No Llama output is in its training text, and its weights are Qwen3's, under Apache-2.0.\n"
+        f"({LLAMA_LICENCE})). A difficult pair is one of the half that Selective DPO's released Qwen2.5-7B order"
+        " ranks most difficult. No Llama output is in its training text, and its weights are Qwen3's, under"
+        " Apache-2.0.\n"
     )
 
 
