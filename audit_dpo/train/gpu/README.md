@@ -22,6 +22,7 @@ in `run/train_log.jsonl` (the 1.7B 2-fold check's in its two `train_log_<fold>.j
 | 0.6B 2-fold check | NVIDIA A100-SXM4-80GB | |
 | 1.7B SFT | NVIDIA H100 NVL | 27.9 / 37.7 |
 | 1.7B DPO, six methods | NVIDIA H100 PCIe | 60.8 / 77.2 |
+| 1.7B Confirmed DPO and Confirmed+Flipped DPO | NVIDIA H100 PCIe | 54.4 / 58.3 |
 | 1.7B 2-fold check | NVIDIA H100 PCIe | 54.4 / 68.3 |
 
 Every manifest records torch 2.8.0 and CUDA 12.8.
@@ -139,9 +140,10 @@ With `/etc/secrets/hf` on such a host, `ref_cache.py`, `dpo.py` and `publish_dpo
 named: they would retrain a published method, or give the SFT repo a `checkpoints.json` listing this host's methods
 only.
 
-Then, on the laptop: pin each method's commit (`published.json`) in the model's `dpo_model_revisions`; put its
-`generations.jsonl` and `gen_summary.json` in `runs/<model>/<method>/seed42/`, from the host's `out/` or the method's
-repo's `run/` at that commit; then step 3 of "From the host to the laptop".
+Then, on the laptop: pin the commit each method's `gen_summary.json` names in the model's `dpo_model_revisions`
+(`published.json` names the later commit of the replies); put its `generations.jsonl` and `gen_summary.json` in
+`runs/<model>/<method>/seed42/`, from the host's `out/` or the method's repo's `run/` at its "Upload <method>
+benchmark generations" commit; then step 3 of "From the host to the laptop".
 
 ## Resume
 

@@ -55,8 +55,16 @@ def _real_common(tmp_path, monkeypatch, argv, *, token):
     return tcfg, load_training_module("common")
 
 
+def _pins_before_the_added_arms(tcfg, monkeypatch):
+    """Pin only the methods published before the added arms, so that they are new methods for the host."""
+    added = ("confirmed_dpo", "confirmedflipped_dpo")
+    pins = {method: revision for method, revision in tcfg.DPO_MODEL_REVISIONS.items() if method not in added}
+    monkeypatch.setattr(tcfg, "DPO_MODEL_REVISIONS", pins)
+
+
 def test_a_new_host_with_the_token_may_train_and_upload_only_new_methods(tmp_path, monkeypatch):
-    _, common = _real_common(tmp_path, monkeypatch, ["qwen3-1.7b"], token=True)
+    tcfg, common = _real_common(tmp_path, monkeypatch, ["qwen3-1.7b"], token=True)
+    _pins_before_the_added_arms(tcfg, monkeypatch)
     with pytest.raises(SystemExit, match="dpo: qwen3-1.7b's methods were published from another host; name new ones"):
         common.check_methods("dpo", [])
     with pytest.raises(SystemExit, match=r"\['audit_dpo'\] are published; this host trains and uploads new methods"):
@@ -142,6 +150,7 @@ def test_the_added_arms_are_qwen3_1_7b_methods_only(monkeypatch):
 
 def test_a_new_host_stops_before_retraining_or_republishing_a_published_method(tmp_path, monkeypatch):
     tcfg, common = _real_common(tmp_path, monkeypatch, ["qwen3-1.7b"], token=True)
+    _pins_before_the_added_arms(tcfg, monkeypatch)
     dpo = _load_dpo(monkeypatch, ["qwen3-1.7b", "audit_dpo"], common, tcfg)
     trained = []
     monkeypatch.setattr(dpo, "run_dpo_arm", lambda method, seed, train, val, **kwargs: trained.append(method))
