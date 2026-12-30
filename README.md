@@ -79,7 +79,9 @@ To reproduce every experiment and result individually, including those that requ
 | train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the training sets |
 |  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
 |  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, the DPO methods, 2-fold difficulty and replies on the GPU host |
-| eval | `make eval-judge` (`MODEL=qwen3-1.7b` for one model) | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
+|  | `make train-host HOST=root@<ip>:<port> CONFIG=<config>` (`METHODS=` for new methods only) | `runs/<model>/` | runs a configuration on the GPU host, waits, copies its outputs |
+| eval | `make eval-pull` | `runs/` | the published replies and judge calls that `runs/` lacks |
+|  | `make eval-judge` (`MODEL=qwen3-1.7b` for one model) | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
 |  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
@@ -94,6 +96,7 @@ To reproduce every experiment and result individually, including those that requ
 |  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' difficulty rank of each pair against Selective DPO's |
 |  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 |  |  | [`docs/overview.md`](docs/overview.md) | its result tables, drawn from the results files |
+| all | `make pipeline MODEL=qwen3-1.7b` (`PAY=True` to judge, `HOST=` `CONFIG=` `METHODS=` for a GPU host) | `.metaflow/` | `make data`, `eval-pull`, `train-host` with `HOST=`, `eval-judge` with `PAY=True`, `eval-score`, the analyses and `figures`, as a Metaflow flow (macOS and Linux), each skipping the work done; not the panel, length or publish steps |
 
 ## Datasets and models
 
@@ -135,7 +138,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
 | [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
-| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ba0d250` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
+| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `8812b62` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
 
@@ -169,6 +172,7 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 0.6B benchmark judges, 13,502 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 18 min | $24.67 |
 |  | 1.7B Confirmed DPO and Confirmed+Flipped DPO benchmark judge, 1,930 calls, 2.1M prompt tokens | OpenRouter: GPT-4o | 7 min | $5.94 |
 |  | second benchmark judge for all 16 runs, 15,434 calls, 16.9M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 9 min | $2.28 |
+|  | 1.7B benchmark judge, 8,683 calls, 9.4M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 10 min | $0.60 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |

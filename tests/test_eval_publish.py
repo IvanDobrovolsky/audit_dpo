@@ -50,10 +50,12 @@ def runs(tmp_path, monkeypatch):
 
 @pytest.fixture
 def sent(monkeypatch):
-    """Replace the upload with one that records each commit's repo, files and deleted folders."""
+    """Replace the upload with one that records each commit's repo, files, deleted folders and parent revision."""
     commits = []
     monkeypatch.setattr(
-        huggingface, "upload", lambda repo, files, delete: commits.append((repo, files, delete)) or COMMIT
+        huggingface,
+        "upload",
+        lambda repo, files, delete, parent: commits.append((repo, files, delete, parent)) or COMMIT,
     )
     return commits
 
@@ -86,7 +88,8 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
     for path in left_out:
         runs(path, GENERATIONS)
     publish.main()
-    ((repo, files, delete),) = sent
+    ((repo, files, delete, parent),) = sent
+    assert parent == audit_dpo.config.REVISIONS["eval"].revision  # onto the pinned revision only
     assert repo == publish.REPO == "eval" and delete == []
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())

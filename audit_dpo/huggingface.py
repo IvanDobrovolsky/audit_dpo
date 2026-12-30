@@ -56,8 +56,8 @@ def check_no_account_id(files: Mapping[str, bytes]) -> None:
         raise SystemExit(f"publish: an API key or account id in {leaked}; remove it before publishing")
 
 
-def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = ()) -> str:
-    """Upload ``{path in repo: text or bytes}`` and delete the folders ``delete`` in one commit; return its id."""
+def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = (), parent: str | None = None) -> str:
+    """Upload ``{path in repo: text or bytes}`` and delete ``delete`` in one commit, onto ``parent`` if given."""
     data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
     check_no_account_id(data)
     path = Path(config.HF_TOKEN_FILE)
@@ -71,9 +71,13 @@ def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = 
     message = f"Upload {', '.join(files)}" + "".join(f"; delete {folder}" for folder in delete)
     try:
         hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
-        commit = hub.create_commit(repo_id, changes, commit_message=message, repo_type="dataset").oid
+        # with parent_commit the Hub refuses the commit if another one came since, so a newer revision is never undone
+        commit = hub.create_commit(
+            repo_id, changes, commit_message=message, repo_type="dataset", parent_commit=parent
+        ).oid
     except OSError as error:  # requests' errors, the Hub's HTTP errors included, are OSErrors
-        raise SystemExit(f"publish: {repo_id} not updated, nothing was committed: {error}") from None
+        hint = f"; it must still be at the pinned {parent[:7]}: pull main, then make data" if parent else ""
+        raise SystemExit(f"publish: {repo_id} not updated, nothing was committed: {error}{hint}") from None
     logger.info(
         'published %s at commit %s: pin revision="%s" in audit_dpo/config.py, then make data', repo_id, commit, commit
     )

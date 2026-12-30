@@ -7,7 +7,6 @@ import pandas as pd
 
 import audit_dpo.config
 import audit_dpo.log
-import audit_dpo.train.config
 from audit_dpo import huggingface
 from audit_dpo.eval import config, jobs
 
@@ -66,12 +65,7 @@ def run_files(runs: list[str]) -> list[Path]:
 
 def loss_files() -> list[Path]:
     """Return each trained model's per-pair loss files that the agreement with Selective DPO reads, if pulled."""
-    paths = [
-        audit_dpo.config.RUNS_DIR / model / relative
-        for model in audit_dpo.config.TRAINED_MODELS
-        for relative in audit_dpo.train.config.PER_PAIR_LOSSES.values()
-    ]
-    return [path for path in paths if path.exists()]
+    return [path for path in (audit_dpo.config.RUNS_DIR / name for name in jobs.loss_files()) if path.exists()]
 
 
 def eval_files() -> list[Path]:
@@ -106,7 +100,7 @@ def main() -> None:
     files = {path.relative_to(audit_dpo.config.RUNS_DIR).as_posix(): path.read_bytes() for path in paths}
     replaced = replaced_judges()
     logger.info("publishing %s files of %s pulled runs, deleting %s", len(files), len(runs), replaced or "nothing")
-    huggingface.upload(REPO, {"README.md": card(runs), **files}, replaced)
+    huggingface.upload(REPO, {"README.md": card(runs), **files}, replaced, audit_dpo.config.REVISIONS[REPO].revision)
 
 
 if __name__ == "__main__":

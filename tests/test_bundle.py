@@ -137,7 +137,7 @@ def test_the_bundle_points_at_the_pinned_training_sets_and_replies_with_each_mod
     pin, replies = audit_dpo.config.INPUTS["training_sets"], audit_dpo.config.REVISIONS["eval"]
     pointer = json.loads(bundle.dataset_pointer())
     six = list(audit_dpo.config.METHODS)
-    methods = {"qwen3-0.6b": six, "qwen3-1.7b": [*six, "confirmed_dpo", "confirmedflipped_dpo"]}  # added on 1.7B only
+    methods = {model: [*six, "confirmed_dpo", "confirmedflipped_dpo"] for model in ("qwen3-0.6b", "qwen3-1.7b")}
     sets = {"repo": pin.repo, "revision": pin.revision, "methods": methods}
     assert pointer == sets | {"replies": {"repo": replies.repo, "revision": replies.revision}}  # generate.py extends
     assert pin.repo == f"{audit_dpo.config.HF_ORG}/{publish.REPO}"

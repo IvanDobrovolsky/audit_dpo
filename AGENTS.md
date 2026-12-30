@@ -6,12 +6,12 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
 
 ## Layout
 
-- `audit_dpo/`: one package. Its root holds the code and pins more than one step shares and `reproduce.py`; one
-  subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit), `length/` (length
-  against difficulty and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
-  host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of the results) and
-  `figures/` (the paper's figures, one script each, with their shared `style.py`, and `docs_tables.py`, which fills
-  the result tables of `docs/overview.md`). A step imports only `audit_dpo/`'s root and earlier steps.
+- `audit_dpo/`: one package. Its root holds the code and pins more than one step shares, `reproduce.py` and
+  `pipeline.py`; one subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit),
+  `length/` (length against difficulty and the training subsets), `train/` (the training sets and the bundle;
+  `train/gpu/` is the GPU host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of
+  the results) and `figures/` (the paper's figures, one script each, with their shared `style.py`, and `docs_tables.py`,
+  which fills the result tables of `docs/overview.md`). A step imports only `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
 - `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
@@ -63,10 +63,12 @@ checks, review).
 - [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) via ruff with 120-character lines.
   `make check` also enforces at most 500 lines per file and short, simple functions. The only import aliases are
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
-- Flat scripts, one job each, named for the job, run as modules, each with a `make <step>-<script>` target
-  (`make panel-judge`, `make eval-score`); the figures share one `make figures`. Settings live in the step's
-  `config.py`; a script may take a command-line argument that picks one of the configurations defined there (the GPU's
-  training: `python run_all.py qwen3-1.7b`).
+- Flat scripts, one job each, named for the job, run as modules, each with a `make <step>-<script>` target (`make
+  panel-judge`, `make eval-score`); the figures share one `make figures`; `make pipeline` runs a model's scripts from
+  `make data` to the figures as a Metaflow flow (`audit_dpo/pipeline.py`), each step skipping the work done: the GPU
+  host's run with `HOST=`, the judge calls with `PAY=True`, then the scores, analyses and figures; the panel, length and
+  publish scripts run on their own. Settings live in the step's `config.py`; a script may take a command-line argument
+  that picks one of the configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.

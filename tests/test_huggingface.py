@@ -40,7 +40,7 @@ class FakeHub:
     def create_repo(self, repo_id, *, repo_type, private, exist_ok):
         self.calls.append(("create_repo", repo_id, repo_type, private, exist_ok))
 
-    def create_commit(self, repo_id, operations, *, commit_message, repo_type):
+    def create_commit(self, repo_id, operations, *, commit_message, repo_type, parent_commit=None):
         self.calls.append(("commit", repo_id, repo_type, commit_message))
         for op in operations:
             if isinstance(op, CommitOperationDelete):
@@ -133,6 +133,16 @@ def test_an_upload_the_hub_refuses_stops_with_one_line(hub, monkeypatch):
     monkeypatch.setattr(hub, "create_commit", refuse, raising=False)
     with pytest.raises(SystemExit, match="/ds not updated, nothing was committed: no route to host"):
         huggingface.upload("ds", {"t.csv": "x\n"})
+
+
+def test_an_upload_onto_a_revision_another_commit_followed_is_refused_naming_the_pin(hub, monkeypatch):
+    def moved(repo_id, operations, *, commit_message, repo_type, parent_commit=None):
+        assert parent_commit == REV
+        raise OSError("412 Precondition Failed: a commit has happened since")
+
+    monkeypatch.setattr(hub, "create_commit", moved, raising=False)
+    with pytest.raises(SystemExit, match=f"happened since; it must still be at the pinned {REV[:7]}: pull main"):
+        huggingface.upload("ds", {"t.csv": "x\n"}, parent=REV)
 
 
 def test_a_download_that_fails_stops_make_data_with_one_line(tmp_path, monkeypatch):

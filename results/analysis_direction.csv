@@ -15,3 +15,9 @@ qwen3-1.7b,42,gpt-4o,confirmed_dpo,selective_dpo,1.504709,-0.624542,3.598537,0.0
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,selective_dpo,-1.275791,-3.337652,0.795318,-0.175,-0.43125,0.0625,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,confirmed_dpo,-2.7805,-4.585207,-1.121695,-0.20625,-0.45625,0.025,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,audit_dpo,0.491272,-1.610552,2.566917,-0.075,-0.35,0.20625,,,,opposite,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,audit_dpo,full_dpo,0.326247,-1.206348,1.827038,0.08125,-0.21875,0.3875,,,,same,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,audit_dpo,selective_dpo,1.533954,0.038575,3.054719,-0.19375,-0.43125,0.04375,,,,opposite,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,confirmed_dpo,selective_dpo,1.831471,0.306285,3.428417,-0.04375,-0.2875,0.2,,,,opposite,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,selective_dpo,0.478087,-1.043619,2.06503,-0.125,-0.36875,0.14375,,,,opposite,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,confirmed_dpo,-1.353383,-2.770683,0.069509,-0.08125,-0.35,0.1875,,,,same,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,audit_dpo,-1.055867,-2.63853,0.4608,0.06875,-0.19375,0.33125,,,,opposite,not run,not run,True

@@ -301,9 +301,10 @@ Six methods share the trainer, the hyperparameters, the seed and the evaluation;
 ### Added after the first results: Confirmed DPO and Confirmed+Flipped DPO
 
 Two methods add difficult pairs back to Selective DPO's easy half, one panel class at a time. They were added after the
-12 DPO runs were evaluated, answer none of Q1–Q3 and are post-hoc pilots: one size, one seed, one judge (from
-2026-12-29 also a second judge, which decides nothing: step 7, Judges). Confirmed DPO asks a question a course TA
-raised after reading the paper: whether the difficult pairs all three judges back still hurt training.
+12 DPO runs were evaluated, answer none of Q1–Q3 and are post-hoc pilots: one size (Qwen3-0.6B follows in Next steps 2),
+one seed, one judge (from 2026-12-29 also a second judge, which decides nothing, and GPT-6 Luna: step 7, Judges).
+Confirmed DPO asks a question a course TA raised after reading the paper: whether the difficult pairs all three judges
+back still hurt training.
 
 | Method | Training data | Pairs | Optimizer steps |
 |---|---|---|---|
@@ -349,7 +350,7 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   log-probs are Full DPO's, read from its published per-pair losses (`auditdpo/qwen3-1.7b-full-dpo` at `3c906ed`) by
   `ref_cache.py`, which stops unless that run trained from the same SFT checkpoint and its losses cover every pair of
   both sets; each run's manifest names that source in `ref_cache`. A new host adds run-to-run nondeterminism, which no
-  rerun has measured (step 6).
+  rerun has measured (step 6). Qwen3-0.6B follows in Next steps 2.
 - **Evaluation:** step 7's AlpacaEval 2.0 and MT-Bench, judged by GPT-4o only, on the pinned Azure endpoint, which
   still serves logprobs [verified 2026-12-27: OpenRouter's endpoint list for `openai/gpt-4o-2024-08-06`]. AlpacaEval
   needs the judge's logprobs, and no OpenRouter endpoint serves DeepSeek V3.1 with them now; the pinned CoreWeave
@@ -417,7 +418,7 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     DeepSeek V3.1's calls and scores of the 14 runs, judged on 2026-11-30 and 2026-12-01 UTC, stay at
     `auditdpo/eval@1f37884` and in `results/` at commit `653081a`. DeepSeek V4.1 Flash judged the 16 runs on 2026-12-29,
     21:59–22:08 UTC: 15,434 calls, none refused or unusable, 6 MT-Bench judgments without a rating [verified: its logs,
-    `results/eval_benchmarks.csv`].
+    `results/eval_benchmarks.csv`]. It also judges Next steps 2's two runs.
   - **Main judge replaced after the results (decided 2026-12-29, before it judged):** GPT-6 Luna (`gpt-6-luna`)
     judges in GPT-4o's place: all 16 runs on both benchmarks, and the Arena-Hard-Auto replies of Next steps 1, with
     the same protocols, except AlpacaEval's token cap (below). OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14
@@ -433,8 +434,11 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     (`insufficient_quota`), any 429 but Flex's no capacity (`flex_unavailable`) and a rate limit
     (`rate_limit_exceeded`), a reply from another model or tier, or one with reasoning tokens stops the run; those
     two 429s and server errors are tried again after 0, 2, 8 and 32 s, then left for the next run. A prompt OpenAI
-    flags (HTTP 400, `invalid_prompt`) is left out as a content filter is. Its limits [verified: a smoke test of
-    OpenAI's API on 2026-12-29; https://developers.openai.com/api/docs/guides/your-data.md and
+    flags (HTTP 400, `invalid_prompt`) is left out as a content filter is. GPT-6 Luna judged the nine 1.7B runs on
+    2026-12-30, 05:39–05:49 UTC: 8,683 calls, none refused or unusable, every MT-Bench judgment rated; 86 attempts
+    were answered 429 for want of Flex capacity and sent again [verified: its logs, `results/eval_benchmarks.csv`]. The
+    seven 0.6B runs and Next steps 2's two come next. Its limits [verified: a smoke test of OpenAI's API on 2026-12-29;
+    https://developers.openai.com/api/docs/guides/your-data.md and
     https://developers.openai.com/api/docs/guides/flex-processing.md, read 2026-12-29]:
     - It is not zero data retention: OpenAI keeps abuse-monitoring logs for up to 30 days.
     - `gpt-6-luna` is its only snapshot id, with no dated one, and its replies carry no system fingerprint.
@@ -528,24 +532,25 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
 ## Results
 
 AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, and MT-Bench's average score (1–10),
-per judge, seed 42, from `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences
-with 90% and 95% intervals are in `results/analysis_comparison.csv`.
+per judge (— where it has not judged the run; GPT-4o, retired, judges no new run), seed 42, from
+`results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences with 90% and 95% intervals are in
+`results/analysis_comparison.csv`.
 
 **Qwen3-1.7B:**
 
 <!-- results: benchmarks model=qwen3-1.7b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
-|---|---|---|---|---|
-| SFT | 6.7 | 5.6 | 5.64 | 4.62 |
-| Full DPO | 16.3 | 5.8 | 6.69 | 5.21 |
-| Selective DPO | 20.4 | 6.8 | 6.93 | 5.39 |
-| Audit DPO | 18.7 | 6.5 | 6.83 | 5.29 |
-| Rand-50 DPO | 13.6 | 5.1 | 6.34 | 5.06 |
-| Len-50 DPO | 15.7 | 5.4 | 6.33 | 4.97 |
-| Easy-Len-50 DPO | 20.5 | 7.0 | 6.90 | 5.56 |
-| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 6.96 | 5.30 |
-| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.75 | 5.23 |
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna |
+|---|---|---|---|---|---|---|
+| SFT | 6.7 | 5.6 | 14.4 | 5.64 | 4.62 | 5.12 |
+| Full DPO | 16.3 | 5.8 | 6.7 | 6.69 | 5.21 | 5.38 |
+| Selective DPO | 20.4 | 6.8 | 5.5 | 6.93 | 5.39 | 5.66 |
+| Audit DPO | 18.7 | 6.5 | 7.0 | 6.83 | 5.29 | 5.46 |
+| Rand-50 DPO | 13.6 | 5.1 | 5.4 | 6.34 | 5.06 | 5.44 |
+| Len-50 DPO | 15.7 | 5.4 | 4.7 | 6.33 | 4.97 | 5.27 |
+| Easy-Len-50 DPO | 20.5 | 7.0 | 6.0 | 6.90 | 5.56 | 5.73 |
+| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 7.3 | 6.96 | 5.30 | 5.61 |
+| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.0 | 6.75 | 5.23 | 5.53 |
 
 <!-- end results -->
 
@@ -573,7 +578,7 @@ The LC differences of Confirmed DPO and Confirmed+Flipped DPO (step 6) with GPT-
 <!-- end results -->
 
 Confirmed+Flipped DPO's LC is above Audit DPO's 18.651703, the condition for step 6's next runs (more seeds only).
-Decided after these results (2026-12-29): the next runs are those of Next steps, in their order.
+Decided after these results (2026-12-29): the next runs are those of Next steps, in the order it gives.
 Both runs were judged by GPT-4o on 2026-12-29, 09:47–09:54 UTC, and it refused the same two AlpacaEval prompts in each
 (`alpaca_0096`, `alpaca_0698`) as in every 1.7B run of step 7 [verified: the pinned GPT-4o logs].
 
@@ -606,6 +611,12 @@ not run):
 | Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | — | same | — | — |
 | Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | — | same | — | — |
 | Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | — | opposite | — | — |
+| Audit DPO − Full DPO | Luna | +0.33 [−1.21, 1.83] | +0.08 [−0.22, 0.39] | — | same | — | — |
+| Audit DPO − Selective DPO | Luna | +1.53 [0.04, 3.05] | −0.19 [−0.43, 0.04] | — | opposite | — | — |
+| Confirmed DPO (post-hoc) − Selective DPO | Luna | +1.83 [0.31, 3.43] | −0.04 [−0.29, 0.20] | — | opposite | — | — |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | Luna | +0.48 [−1.04, 2.07] | −0.13 [−0.37, 0.14] | — | opposite | — | — |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | Luna | −1.35 [−2.77, 0.07] | −0.08 [−0.35, 0.19] | — | same | — | — |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | Luna | −1.06 [−2.64, 0.46] | +0.07 [−0.19, 0.33] | — | opposite | — | — |
 
 <!-- end results -->
 
@@ -613,17 +624,28 @@ not run):
 
 <!-- results: benchmarks model=qwen3-0.6b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
-|---|---|---|---|---|
-| SFT | 2.7 | 2.9 | 4.79 | 3.86 |
-| Full DPO | 7.6 | 2.9 | 5.13 | 3.76 |
-| Selective DPO | 9.0 | 3.1 | 5.54 | 3.82 |
-| Audit DPO | 8.7 | 2.8 | 5.21 | 3.89 |
-| Rand-50 DPO | 6.4 | 2.5 | 5.26 | 3.87 |
-| Len-50 DPO | 6.5 | 2.8 | 5.26 | 3.69 |
-| Easy-Len-50 DPO | 9.3 | 2.6 | 5.35 | 3.79 |
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna |
+|---|---|---|---|---|---|---|
+| SFT | 2.7 | 2.9 | — | 4.79 | 3.86 | — |
+| Full DPO | 7.6 | 2.9 | — | 5.13 | 3.76 | — |
+| Selective DPO | 9.0 | 3.1 | — | 5.54 | 3.82 | — |
+| Audit DPO | 8.7 | 2.8 | — | 5.21 | 3.89 | — |
+| Rand-50 DPO | 6.4 | 2.5 | — | 5.26 | 3.87 | — |
+| Len-50 DPO | 6.5 | 2.8 | — | 5.26 | 3.69 | — |
+| Easy-Len-50 DPO | 9.3 | 2.6 | — | 5.35 | 3.79 | — |
 
 <!-- end results -->
+
+GPT-4o's AlpacaEval judgments depend on which answer comes first. AlpacaEval's rule shows the reply first for 406 of
+the 805 prompts, the same prompts in every run. Raw win rate with the reply shown first / second [post-hoc,
+2026-12-30; verified: recomputed from `runs/eval/judgments_alpaca_eval.parquet`, no script in the repo]:
+
+| Runs | GPT-4o | GPT-6 Luna | DeepSeek V4.1 Flash |
+|---|---|---|---|
+| nine 1.7B runs | 27.5% / 4.3% | 6.5% / 6.0% | 7.1% / 5.1% |
+| seven 0.6B runs | 11.9% / 2.7% | — | 3.5% / 2.5% |
+| 1.7B SFT | 5.0% / 2.3% | 8.4% / 8.3% | 3.7% / 2.2% |
+| 1.7B Full DPO | 27.1% / 4.0% | 7.0% / 6.3% | 7.3% / 5.1% |
 
 ## Differences and limits
 
@@ -639,7 +661,7 @@ not run):
 | no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 12 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
 | agreement within Part F and within Part A [Review] | added after the panel results were seen |
 | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
-| the second judge, DeepSeek V3.1 for the 14 runs of step 7 (its calls and scores: `auditdpo/eval@1f37884`, `results/` at commit `653081a`), replaced by DeepSeek V4.1 Flash for all 16 runs. Over step 7's seven runs per size, V3.1 ranked the runs as GPT-4o did at 1.7B (Spearman's ρ 1.00 on LC and on MT-Bench) and nearly so at 0.6B (0.86, 0.75); V4.1 Flash gives 0.89 and 0.96 at 1.7B, and 0.04 and −0.25 at 0.6B, where its LC spans 2.5–3.1 [verified: recomputed from `results/eval_benchmarks.csv`, V3.1's at commit `653081a`] | decided 2026-12-29, after the results and before the new judge ran: no OpenRouter endpoint serves V3.1 with the logprobs AlpacaEval reads, so it could not judge step 6's two runs, and one second judge for every run keeps the tables complete. The new judge's numbers decide nothing |
+| the second judge, DeepSeek V3.1 for the 14 runs of step 7 (its calls and scores: `auditdpo/eval@1f37884`, `results/` at commit `653081a`), replaced by DeepSeek V4.1 Flash for all 16 runs (18 with Next steps 2's). Over step 7's seven runs per size, V3.1 ranked the runs as GPT-4o did at 1.7B (Spearman's ρ 1.00 on LC and on MT-Bench) and nearly so at 0.6B (0.86, 0.75); V4.1 Flash gives 0.89 and 0.96 at 1.7B, and 0.04 and −0.25 at 0.6B, where its LC spans 2.5–3.1 [verified: recomputed from `results/eval_benchmarks.csv`, V3.1's at commit `653081a`] | decided 2026-12-29, after the results and before the new judge ran: no OpenRouter endpoint serves V3.1 with the logprobs AlpacaEval reads, so it could not judge step 6's two runs, and one second judge for every run keeps the tables complete. The new judge's numbers decide nothing |
 | Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
 | GPT-6 Luna in place of GPT-4o as the main benchmark judge, for every run (step 7, Judges); step 6's reading stays GPT-4o's | decided 2026-12-29, after the results and before it judged: the team wants one judge that stays available for the runs of the coming months, at the lowest price; OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names `gpt-6-luna` its replacement [verified: OpenAI's deprecations page] |
 | the runs after step 6: those of Next steps, in place of its "more seeds only" | decided 2026-12-29, after step 6's results: a third benchmark first checks whether the direction AlpacaEval and MT-Bench give holds, before more seeds and larger runs |
@@ -652,8 +674,8 @@ not run):
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before the
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
   missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies, the two
-  methods of step 6 added after the first results, the second judge's replacement, the main judge's replacement and
-  the runs after step 6 (Next steps), all marked as such above.
+  methods of step 6 added after the first results, the second judge's replacement, the main judge's replacement, the
+  runs after step 6 (Next steps) and the check of GPT-4o's answer order, all marked as such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -719,12 +741,16 @@ runs.
    - **Reading, with GPT-6 Luna:** of the five pairs whose LC and MT-Bench differences have the same sign, count those
      whose Arena-Hard-Auto difference has LC's sign: 4 or 5, the same direction; 3, unclear; 2 or fewer, against.
      Confirmed+Flipped − Audit DPO is reported and not read. The reading decides nothing by itself: the team decides
-     steps 2 and 3 after it.
+     Arena-Hard-Auto for 0.6B and step 3 after it.
    - **What it cannot show:** each method ran once (seed 42), so a seed effect looks like a method effect on every
      benchmark; and the same judge, GPT-6 Luna, scores all three benchmarks, two of them against GPT-4 models' answers,
      so their agreement is not three independent checks.
-2. The remaining runs at seed 42: Confirmed DPO and Confirmed+Flipped DPO on Qwen3-0.6B, and Arena-Hard-Auto for the
-   0.6B models.
+2. The remaining runs at seed 42, decided 2026-12-29 to run alongside step 1, before its reading: Confirmed DPO and
+   Confirmed+Flipped DPO on Qwen3-0.6B, with the SFT checkpoint and recipe of the other 0.6B runs, on one
+   A100-SXM4-80GB like them, judged on AlpacaEval and MT-Bench by GPT-6 Luna and DeepSeek V4.1 Flash; GPT-6 Luna also
+   judges the seven earlier 0.6B runs. No reading rule is fixed for 0.6B: unless one is fixed before their results,
+   they are reported as estimates only. Arena-Hard-Auto for the 0.6B models waits for the team's decision after step
+   1's reading.
 3. More seeds (each method ran once per size, seed 42), hyperparameter tuning (every method uses Selective DPO's
    recipe for Qwen2.5-7B: β 0.01, learning rate 8e-7, batch 128, with no search for Qwen3) and maybe a larger Qwen3
    model.

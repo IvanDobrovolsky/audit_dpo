@@ -19,6 +19,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "metaflow>=2.19.39",
     "pytest",
     "ruff>=0.16.10",
 ]

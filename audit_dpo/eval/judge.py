@@ -34,7 +34,7 @@ def runs() -> dict[str, list[jobs.Job]]:
     warn_missing()
     pulled = jobs.pulled_runs(audit_dpo.config.RUNS_DIR)
     if not pulled:
-        raise SystemExit("judge: no replies pulled into runs/ yet")
+        raise SystemExit("judge: no replies pulled into runs/ yet; run make eval-pull first")
     return pulled
 
 
@@ -168,11 +168,16 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     return totals
 
 
-def main(models: tuple[str, ...] = ()) -> None:
-    """Judge the pulled runs of the models named (judge.py qwen3-1.7b), or of every model, and log where each stands."""
+def model_runs(models: tuple[str, ...]) -> dict[str, list[jobs.Job]]:
+    """Return the pulled runs of the models named, or of every model if none is, and their calls."""
     if unknown := sorted(set(models) - set(audit_dpo.config.MODEL_ARMS)):
         raise SystemExit(f"judge: no model {unknown}; name any of {', '.join(audit_dpo.config.MODEL_ARMS)}")
-    all_runs = {run: calls for run, calls in runs().items() if not models or run.split("/")[0] in models}
+    return {run: calls for run, calls in runs().items() if not models or run.split("/")[0] in models}
+
+
+def main(models: tuple[str, ...] = ()) -> None:
+    """Judge the pulled runs of the models named (judge.py qwen3-1.7b), or of every model, and log where each stands."""
+    all_runs = model_runs(models)
     send_all(all_runs)
     status(all_runs)
 

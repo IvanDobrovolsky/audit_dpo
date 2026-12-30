@@ -1,4 +1,4 @@
-"""Each step imports only audit_dpo's root modules and earlier steps; the root imports no step, apart from reproduce.py."""
+"""A step imports only audit_dpo's root and earlier steps; in the root, only reproduce.py and pipeline.py import steps."""
 
 import ast
 
@@ -21,7 +21,7 @@ def test_a_step_imports_only_earlier_steps_and_the_root_imports_none():
     wrong = {}
     for path in python_files():
         parts = path.relative_to(config.REPO_ROOT).parts
-        if parts[0] != "audit_dpo" or "gpu" in parts or parts == ("audit_dpo", "reproduce.py"):
+        if parts[0] != "audit_dpo" or "gpu" in parts or parts[1:] in (("reproduce.py",), ("pipeline.py",)):
             continue
         allowed = set(STEPS[: STEPS.index(parts[1]) + 1]) if len(parts) > 2 else set()
         if later := steps_imported(path.read_text(encoding="utf-8")) - allowed:

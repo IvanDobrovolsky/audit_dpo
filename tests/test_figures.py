@@ -128,7 +128,7 @@ def test_the_post_hoc_runs_sit_apart_below_the_planned_ones():
     assert tops["full_dpo"] - tops["sft"] == 1 and min(tops[arm] for arm in audit_dpo.config.ADDED_BACK) == 2.3
 
 
-def test_a_missing_length_control_stops_rather_than_leave_out_its_point():
+def test_a_missing_length_control_stops_rather_than_leave_out_its_point_and_an_unjudged_size_is_marked():
     rows = [
         {"model": "qwen3-1.7b", "arm": arm, "judge": judge, "baseline": "selective_dpo"}
         | {"difference": 1.0, "ci95_low": -1.0, "ci95_high": 3.0}
@@ -138,6 +138,10 @@ def test_a_missing_length_control_stops_rather_than_leave_out_its_point():
     length.draw_gain(style.figure(2).subplots(), pd.DataFrame(rows))
     with pytest.raises(SystemExit, match=r"no Q3 LC difference for \[\('qwen3-1.7b', 'easylen50_dpo', 'deepseek-v4"):
         length.draw_gain(style.figure(2).subplots(), pd.DataFrame(rows[:-1]))
+    smaller = [row | {"model": "qwen3-0.6b"} for row in rows if row["judge"] == "gpt-4o"]  # DeepSeek not yet
+    ax = style.figure(2).subplots()
+    length.draw_gain(ax, pd.DataFrame(rows + smaller))
+    assert [t.get_text() for t in ax.texts].count("DeepSeek: not judged yet") == 2  # one per length control
 
 
 def test_the_overview_reads_its_counts_from_the_results_in_config_order():
@@ -145,7 +149,10 @@ def test_the_overview_reads_its_counts_from_the_results_in_config_order():
     assert counts.pairs == audit_dpo.config.N_PAIRS and counts.panel == list(audit_dpo.panel.config.JUDGES)
     assert list(counts.sets.index) == list(audit_dpo.config.TRAINING_SETS)
     assert list(counts.sets.index[counts.sets.flipped > 0]) == list(audit_dpo.config.SWAPPING)  # the flips' arrows
-    assert counts.arms == {model: list(audit_dpo.config.MODEL_ARMS[model]) for model in audit_dpo.config.TRAINED_MODELS}
+    runs = eval_table.judged(pd.read_csv(score.OUT))
+    # in config order, the runs judged in full: one judged later is absent until then
+    judged = {m: set(runs.arm[runs.model == m]) for m in audit_dpo.config.TRAINED_MODELS}
+    assert counts.arms == {m: [a for a in audit_dpo.config.MODEL_ARMS[m] if a in judged[m]] for m in judged}
     judges = set(pd.read_csv(score.OUT).judge)
     assert counts.judges[0] == audit_dpo.eval.config.MAIN_JUDGE and set(counts.judges) == judges
     assert overview.set_lines(counts.sets) == ["flipped: 4,213", "30,340–60,679 pairs", "† post-hoc"]

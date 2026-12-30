@@ -27,14 +27,14 @@ METHODS = {
     "easylen50_dpo": "in_easylen50",
 }
 FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the panel flips
-# Added after the first results (docs/overview.md, step 6), trained on Qwen3-1.7B only: Selective DPO's easy half with
+# Added after the first results (docs/overview.md, step 6; Qwen3-0.6B in Next steps 2): Selective DPO's easy half with
 # the difficult pairs of these panel classes added back, the Reversed ones swapped as in Audit DPO.
 ADDED_BACK = {"confirmed_dpo": ("Confirmed",), "confirmedflipped_dpo": ("Confirmed", "Reversed")}
 SWAPPING = (FLIPPED, "confirmedflipped_dpo")  # the training sets that swap the answers of the panel's flips
 TRAINING_SETS = (*METHODS, *ADDED_BACK)  # every published DPO training set, one per method
 TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
-MODEL_ARMS = {model: ARMS for model in TRAINED_MODELS} | {"qwen3-1.7b": (*ARMS, *ADDED_BACK)}  # the arms each model has
+MODEL_ARMS = {model: (*ARMS, *ADDED_BACK) for model in TRAINED_MODELS}  # the arms each model has
 SEEDS = (42,)  # as train/gpu/config.py
 # Display names, in the order figures and tables list them; the methods in ADDED_BACK are shown marked as post-hoc.
 ARM_NAMES = {
@@ -225,5 +225,5 @@ RAW_INPUTS: dict[str, RawPin] = {
 # Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
 # (eval/publish.py), which reproduce reads.
 REVISIONS: dict[str, Revision] = {
-    "eval": Revision(repo="auditdpo/eval", revision="ba0d250bcf6ec9f2dbe4836a5e34975eada2e64b"),
+    "eval": Revision(repo="auditdpo/eval", revision="8812b6200735553f325dccba7eb8ac11621f433e"),
 }

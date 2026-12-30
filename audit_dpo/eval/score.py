@@ -248,7 +248,7 @@ def main() -> None:
     """Score every pulled run for each judge that judged it, write the tables and results, log the runs not pulled."""
     pulled = jobs.pulled(audit_dpo.config.RUNS_DIR)
     if not pulled:
-        raise SystemExit("score: no pulled replies under runs/ yet")
+        raise SystemExit("score: no pulled replies under runs/ yet; run make eval-pull first")
     logger.info("not pulled yet: %s", sorted(set(jobs.expected_runs()) - set(pulled)) or "none")
     write(*score_all(audit_dpo.config.RUNS_DIR, pulled, pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)))
 

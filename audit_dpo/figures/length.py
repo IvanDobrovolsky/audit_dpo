@@ -63,6 +63,21 @@ def draw_difference(ax: Axes, row: pd.Series, y: float, color: str, judge: str) 
     ax.plot(row.difference, y, "o", color=color, markerfacecolor=face, markersize=5, markeredgewidth=1, zorder=3)
 
 
+def mark_pending(ax: Axes, y: float, judge: str) -> None:
+    """Write, in place of a judge's point, that it has not judged this size yet."""
+    name = audit_dpo.eval.config.JUDGE_NAMES[judge][1]
+    ax.text(
+        0.02,
+        y,
+        f"{name}: not judged yet",
+        transform=ax.get_yaxis_transform(),
+        ha="left",
+        va="center",
+        color=style.MUTED,
+        fontsize=6,
+    )
+
+
 def draw_gain(ax: Axes, differences: pd.DataFrame) -> None:
     """Draw each control's LC win rate minus its baseline's with its 95% interval, per model size and judge."""
     rows = differences.set_index(["model", "arm", "judge"])
@@ -70,13 +85,17 @@ def draw_gain(ax: Axes, differences: pd.DataFrame) -> None:
     judges = style.ordered(differences.judge, audit_dpo.eval.config.JUDGE_NAMES)
     models = style.ordered(differences.model, audit_dpo.config.MODEL_NAMES)
     arms = style.ordered(differences.arm, audit_dpo.config.ARM_NAMES)
-    if missing := set(itertools.product(models, arms, judges)) - set(rows.index):
+    begun = set(zip(differences.model, differences.judge, strict=True))  # a size a judge has not judged is marked
+    if missing := {key for key in itertools.product(models, arms, judges) if key[::2] in begun} - set(rows.index):
         raise SystemExit(f"length: no {QUESTION} LC difference for {sorted(missing)}, so the figure would leave it out")
     ticks, labels, y = [], [], 0.0
     for model in models:
         for arm in arms:
             for j, judge in enumerate(judges):
-                draw_difference(ax, rows.loc[(model, arm, judge)], y - JUDGE_STEP * j, style.COLORS[arm], judge)
+                if (model, judge) in begun:
+                    draw_difference(ax, rows.loc[(model, arm, judge)], y - JUDGE_STEP * j, style.COLORS[arm], judge)
+                else:
+                    mark_pending(ax, y - JUDGE_STEP * j, judge)
             ticks.append(y - JUDGE_STEP * (len(judges) - 1) / 2)
             labels.append(f"{audit_dpo.config.ARM_NAMES[arm]}, {audit_dpo.config.MODEL_NAMES[model][1]}")
             y -= 1

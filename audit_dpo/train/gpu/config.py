@@ -129,8 +129,8 @@ MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no
     "rand50_dpo": "rand-50-dpo",
     "len50_dpo": "len-50-dpo",
     "easylen50_dpo": "easy-len-50-dpo",
-    "confirmed_dpo": "confirmed-dpo",  # added after the first results, 1.7B only
-    "confirmedflipped_dpo": "confirmed-flipped-dpo",  # added after the first results, 1.7B only
+    "confirmed_dpo": "confirmed-dpo",  # added after the first results
+    "confirmedflipped_dpo": "confirmed-flipped-dpo",  # added after the first results
 }
 # run_all.py <model> <arm>... runs the model's arm_stages for the named arms only; by default they train from Full
 # DPO's published reference log-probs, answer the benchmarks and upload their replies, so the host can stop at the end.
@@ -221,6 +221,6 @@ DATALOADER_NUM_WORKERS = MODEL.dataloader_num_workers
 DATASET_NUM_PROC = MODEL.dataset_num_proc
 HARDNESS_METHOD = "full_dpo"
 
-WANDB_ENTITY = "kshivvy-google"  # the team on CoreWeave's W&B; keys there have no default entity
+WANDB_ENTITY = "auditdpo"  # the team's W&B workspace: a run's W&B key must be one of its members'
 WANDB_PROJECT = "audit-dpo"
 WANDB_ENABLED = True

@@ -1,0 +1,151 @@
+"""Run a train/gpu configuration on a rented host over SSH: send the bundle, start or find the run, back up, collect."""
+
+import hashlib
+import io
+import logging
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path, PurePosixPath
+
+import audit_dpo.config
+import audit_dpo.log
+from audit_dpo.train import config
+
+logger = logging.getLogger(__name__)
+
+BUNDLE_DIR = "/root/training_bundle"  # where the bundle unpacks on the host
+MARK = "--- audit_dpo host ---"  # printed before a command's output, after any banner the host's shell prints
+
+
+def ssh(host: str) -> list[str]:
+    """Return the ssh command for a host given as user@address:port."""
+    address, port = host.rsplit(":", 1)
+    # a new host's key is accepted on first contact; a lost connection ends ssh within 2 minutes instead of hanging
+    options = ["BatchMode=yes", "ConnectTimeout=30", "StrictHostKeyChecking=accept-new", "ServerAliveInterval=30"]
+    return ["ssh", "-p", port, *(x for option in options for x in ("-o", option)), address]
+
+
+def run(host: str, command: str, stdin: bytes | None = None) -> bytes:
+    """Run a shell command on the host and return what it printed; stop if ssh or the command fails."""
+    done = subprocess.run(
+        [*ssh(host), f"echo '{MARK}'; {command}"], input=stdin or b"", capture_output=True, timeout=1800, check=False
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"host: `{command}` failed on {host}: {done.stderr.decode(errors='replace')[-300:]}")
+    return done.stdout.split(MARK.encode() + b"\n", 1)[-1]
+
+
+def running(host: str) -> bool:
+    """Return whether the host's run, run_and_stop_vast.sh's tmux session, is up."""
+    return b"up" in run(host, "tmux has-session -t train 2>/dev/null && echo up || true")
+
+
+def session(host: str) -> str:
+    """Return the command the host's tmux session runs, as tmux shows it."""
+    return run(host, "tmux display -p -t train '#{pane_start_command}'").decode().strip().strip('"')
+
+
+def exits(host: str) -> list[str]:
+    """Return the exit lines run_and_stop_vast.sh wrote to the host's run log, one per run that ended."""
+    log = f"{BUNDLE_DIR}/out/run.log"
+    return run(host, f"grep -o 'exited with code [0-9]*' {log} 2>/dev/null || true").decode().split("\n")[:-1]
+
+
+def send_bundle(host: str) -> None:
+    """Copy runs/training_bundle.tar to the host and unpack it, unless the host already has the same bundle."""
+    if not config.BUNDLE.exists():
+        raise SystemExit(f"host: no {config.BUNDLE}; run make train-bundle first")
+    data = config.BUNDLE.read_bytes()
+    there = run(host, f"sha256sum {BUNDLE_DIR}.tar 2>/dev/null || true").split(b" ")[0].decode()
+    if there == hashlib.sha256(data).hexdigest():
+        return
+    run(host, f"cat > {BUNDLE_DIR}.tar && tar -xf {BUNDLE_DIR}.tar -C {Path(BUNDLE_DIR).parent}", stdin=data)
+    logger.info("host: sent and unpacked %s on %s", config.BUNDLE.name, host)
+
+
+def start(host: str, args: str) -> None:
+    """Set the host up and start the run in its tmux session, showing setup's warnings; each stage skips work done."""
+    # nohup: a lost connection during setup does not stop it; the script returns once its tmux session is up
+    log = "/root/setup.log"
+    started = f"nohup ./run_and_stop_vast.sh {args} > {log} 2>&1 < /dev/null"
+    run(host, f"cd {BUNDLE_DIR} && {started} || {{ tail {log} >&2; exit 1; }}")  # setup's error, if it fails
+    for line in run(host, f"grep WARNING {log} || true").decode().splitlines():  # a missing key: no upload, no W&B
+        logger.warning("host: %s", line)
+    logger.info("host: started %s on %s", args, host)
+
+
+def outputs(host: str, partial: bool) -> bytes:
+    """Return a tar of the host's outputs under out/<model>/ below 100 MB a file, with or without partial replies."""
+    skip = "" if partial else "! -name replies.partial.jsonl"
+    found = f"find out -mindepth 2 -type f -size -100M {skip} -print0"  # no model weights
+    return run(host, f"cd {BUNDLE_DIR} && {found} | tar --null -T - -cf - || [ $? -eq 1 ]")  # 1: a file grew meanwhile
+
+
+def wait(host: str, backup: Path, every: float = 300, misses: int = 6) -> None:
+    """Back up the host's outputs every 5 minutes until its run ends; stop if the host is lost for 30 minutes."""
+    lost = 0
+    while True:
+        try:
+            up = running(host)
+            backup.write_bytes(outputs(host, partial=True))
+            lost = 0
+        except (SystemExit, subprocess.TimeoutExpired) as e:  # a lost connection: the run goes on on the host
+            lost += 1
+            logger.warning("host: %s unreachable (%s of %s): %s", host, lost, misses, e)
+            if lost == misses:
+                raise SystemExit(f"host: {host} unreachable {misses} times; the run may go on: run this again") from e
+            up = True
+        if not up:
+            return
+        time.sleep(every)
+
+
+def files(archive: bytes) -> dict[PurePosixPath, bytes]:
+    """Return the files of a tar of out/, by their path under runs/; stop on a path outside out/<model>/."""
+    found = {}
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar.getmembers():
+            path = PurePosixPath(member.name)
+            if path.parts[0] != "out" or len(path.parts) < 3 or ".." in path.parts or not member.isfile():
+                raise SystemExit(f"host: {member.name} is not a file under out/<model>/")
+            found[PurePosixPath(*path.parts[1:])] = tar.extractfile(member).read()
+    return found
+
+
+def collect(archive: bytes) -> list[str]:
+    """Copy a tar of the host's outputs into runs/: a new file, or one extending the local one; stop on any other."""
+    root, found = audit_dpo.config.RUNS_DIR, files(archive)
+    clashes = [
+        p.as_posix() for p, x in found.items() if (root / p).exists() and not x.startswith((root / p).read_bytes())
+    ]
+    if clashes:
+        raise SystemExit(f"host: these host files differ from runs/'s, not only by lines added: {clashes}; none copied")
+    for path, data in found.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    logger.info("host: copied %s files into %s", len(found), root)
+    return sorted(p.as_posix() for p in found)
+
+
+def main(host: str, gpu_config: str, methods: tuple[str, ...] = ()) -> list[str]:
+    """Run a configuration on the host, unless it is running there, wait for it, and copy its outputs into runs/."""
+    args = " ".join([gpu_config, *methods])
+    backup = audit_dpo.config.RUNS_DIR / "gpu_backup" / f"{gpu_config}_{host.replace('@', '_').replace(':', '_')}.tar"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    ended = len(exits(host))  # the runs that ended before this one
+    if not running(host):
+        send_bundle(host)
+        start(host, args)
+    elif not (command := session(host)).endswith(f"run_and_stop_vast.sh {args}"):
+        raise SystemExit(f"host: {host} runs `{command}`, not {args}; wait for it to end, or stop it, first")
+    wait(host, backup)
+    if (last := exits(host)[ended:]) != ["exited with code 0"]:
+        raise SystemExit(f"host: the run on {host} ended with {last or 'no exit line'}; see out/run.log there")
+    return collect(outputs(host, partial=False))
+
+
+if __name__ == "__main__":
+    audit_dpo.log.setup()
+    main(sys.argv[1], sys.argv[2], tuple(sys.argv[3:]))

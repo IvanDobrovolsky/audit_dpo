@@ -2,8 +2,8 @@ PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
-	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
-	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures
+	length-subsets length-publish train-publish train-bundle train-host eval-pull eval-judge eval-score eval-publish \
+	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures pipeline
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -56,6 +56,14 @@ train-publish: data
 train-bundle: data
 	$(PY) -m audit_dpo.train.bundle
 
+# GPU: runs a train/gpu configuration on a rented host and copies its outputs into runs/ (HOST=user@address:port
+# CONFIG=qwen3-1.7b-arena-hard); it waits while the run goes on there.
+train-host: train-bundle  # METHODS="confirmed_dpo confirmedflipped_dpo" trains only the new methods named
+	$(PY) -m audit_dpo.train.host $(HOST) $(CONFIG) $(METHODS)
+
+eval-pull: data
+	$(PY) -m audit_dpo.eval.pull
+
 # Paid: judges every pulled run.
 eval-judge: data  # MODEL=qwen3-1.7b judges only that model's runs
 	$(PY) -m audit_dpo.eval.judge $(MODEL)
@@ -80,6 +88,12 @@ analysis-readings: .venv/bin/python
 
 analysis-direction: .venv/bin/python
 	$(PY) -m audit_dpo.analysis.direction
+
+# The study for one model as a Metaflow flow (MODEL=qwen3-1.7b); PAY=True sends the judge calls owed (paid), and
+# HOST and CONFIG run a train/gpu configuration on a GPU host first. Each step skips the work done.
+pipeline: .venv/bin/python
+	$(PY) -m audit_dpo.pipeline run --model $(or $(MODEL),qwen3-1.7b) --pay $(or $(PAY),False) \
+		$(if $(HOST),--host $(HOST) --gpu-config $(CONFIG)) $(if $(METHODS),--methods "$(METHODS)")
 
 figures: .venv/bin/python
 	$(PY) -m audit_dpo.figures.overview

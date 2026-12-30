@@ -8,6 +8,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 import audit_dpo.config
+import audit_dpo.train.config
 from audit_dpo import openrouter, sampling
 from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 
@@ -239,12 +240,23 @@ def starts_as(path: Path, pinned: Path) -> bool:
     return path.exists() and path.read_bytes().startswith(pinned.read_bytes())
 
 
+def loss_files() -> list[Path]:
+    """Return each trained model's per-pair loss files that the agreement with Selective DPO reads, under runs/."""
+    losses = audit_dpo.train.config.PER_PAIR_LOSSES.values()
+    return [Path(model) / relative for model in audit_dpo.config.TRAINED_MODELS for relative in losses]
+
+
+def pinned_runs(pinned: Path) -> list[str]:
+    """Return the runs, model/arm/seed, of a pinned eval revision's folder."""
+    return [path.parent.relative_to(pinned).as_posix() for path in sorted(pinned.glob("*/*/seed*/generations.jsonl"))]
+
+
 def check_extends_pinned(root: Path) -> None:
     """Stop unless each pinned eval file under root, and all of a pulled run's, starts with its published bytes."""
     pinned = audit_dpo.config.REVISIONS["eval"].folder
     if not pinned.exists():
         raise SystemExit(f"jobs: the pinned eval revision is not in {pinned}; run make data first")
-    runs = [path.parent.relative_to(pinned).as_posix() for path in sorted(pinned.glob("*/*/seed*/generations.jsonl"))]
+    runs = pinned_runs(pinned)
     pulled = {run for run in runs if (root / run / "generations.jsonl").exists()}
     # A run not pulled is not judged, but publish.py uploads every log under root: a file of it found there is checked.
     files = [path for run in runs for path in published_files(pinned, run) if run in pulled or (root / path).exists()]
