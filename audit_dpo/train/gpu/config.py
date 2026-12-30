@@ -1,5 +1,6 @@
 """Standalone configuration for SFT and DPO training on the GPU host."""
 
+import json
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -33,6 +34,10 @@ class ModelConfig:
     arm_stages: tuple[str, ...] = ("ref_cache", "dpo", "generate", "publish_dpo")  # what run_all.py runs for named arms
 
 
+# Each model's published DPO checkpoints, method -> commit: the commit whose weights answered the benchmarks
+# (gen_summary.json). The laptop's pipeline pins a new run's in pins.json (audit_dpo/pins.py), packed with this code.
+CHECKPOINTS = json.loads(Path(__file__).resolve().with_name("pins.json").read_text(encoding="utf-8"))["checkpoints"]
+
 MODELS = {
     # DPO on one 80 GB A100 or H100 (it peaked at 40.4 GiB allocated, more than a 40 GB A100 holds); SFT ran on one
     # L4. Matches qwen3-1.7b's DPO settings (batch 128).
@@ -53,14 +58,7 @@ MODELS = {
         dpo_gpu="NVIDIA A100-SXM4-80GB",
         sft_model_repo="auditdpo/qwen3-0.6b-sft",
         sft_model_revision="110743850a1f64398f941e530b1511172a367d6d",  # the SFT run, stopping at <|im_end|> too
-        dpo_model_revisions={  # auditdpo/qwen3-0.6b-<name>, the commit that answered the benchmarks (gen_summary.json)
-            "full_dpo": "0e2f26bbe969ca12576e87e6b2edba3915be16f4",
-            "selective_dpo": "1d82ed961e237ecb36f56bc893d60ccf4a34ae5e",
-            "audit_dpo": "bb75f55887521f4d44b3faf4ab2f495958911f11",
-            "rand50_dpo": "925cc6375fcef1e9a6b41904944b01edbb2d8842",
-            "len50_dpo": "7d6af0e7afe490c50945ed5a9009590f505793f3",
-            "easylen50_dpo": "d8a29c116ea90638fc495d2355971acfc628d3dc",
-        },
+        dpo_model_revisions=CHECKPOINTS["qwen3-0.6b"],
     ),
     # DPO on one H100 PCIe on Vast.ai, from the published SFT checkpoint pinned below.
     "qwen3-1.7b": ModelConfig(
@@ -80,16 +78,7 @@ MODELS = {
         dpo_gpu="NVIDIA H100 PCIe",
         sft_model_repo="auditdpo/qwen3-1.7b-sft",
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
-        dpo_model_revisions={  # auditdpo/qwen3-1.7b-<name>, the commit whose weights answered (gen_summary.json)
-            "full_dpo": "3c906ed4f159cd95c2411adcfa6b5b97f4fe3bc0",
-            "selective_dpo": "79f8209fc6873c0fbe84de42cb63a6d25a457a57",
-            "audit_dpo": "6731f6cb103c0160d7a7c7992959151ce62be696",
-            "rand50_dpo": "48d2be9abb06795d2f7091b2a03d63f692b0d136",
-            "len50_dpo": "715b0370c048dc66542e1ecea3e3f0cc9c968f74",
-            "easylen50_dpo": "42c3a95fb8907f4f112c404cecf68c621ea8276b",
-            "confirmed_dpo": "c1f88b8ae11c584c11447a2ad462e1f6cdba0252",
-            "confirmedflipped_dpo": "c46c40681be02eacf65a9252453d7276ce8c99db",
-        },
+        dpo_model_revisions=CHECKPOINTS["qwen3-1.7b"],
     ),
 }
 # Arena-Hard-Auto for the published 1.7B runs (docs/overview.md, Next steps 1): the same model and pins, generate only.

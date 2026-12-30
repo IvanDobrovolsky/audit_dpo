@@ -7,7 +7,7 @@ import pandas as pd
 
 import audit_dpo.config
 import audit_dpo.log
-from audit_dpo import huggingface
+from audit_dpo import huggingface, pins
 from audit_dpo.eval import config, jobs
 
 logger = logging.getLogger(__name__)
@@ -90,17 +90,31 @@ def replaced_judges() -> list[str]:
     return sorted(f"eval/{folder.name}/" for folder in pinned.glob("*/") if folder.name not in config.JUDGES)
 
 
-def main() -> None:
-    """Upload the replies, per-pair losses, judge logs and card, and drop replaced judges' logs, in one commit."""
+def read_back(commit: str, files: dict[str, str | bytes], deleted: list[str]) -> None:
+    """Download a published revision; stop unless it holds each file as uploaded and none of the deleted folders."""
+    pinned = audit_dpo.config.REVISIONS[REPO]
+    folder = huggingface.download_revision(audit_dpo.config.Revision(repo=pinned.repo, revision=commit))
+    sent = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
+    wrong = [path for path, x in sent.items() if not (folder / path).is_file() or (folder / path).read_bytes() != x]
+    if wrong := wrong + [path for path in deleted if (folder / path).exists()]:
+        raise SystemExit(f"publish: {pinned.repo}@{commit} does not hold {wrong} as uploaded; nothing pinned")
+
+
+def main() -> str:
+    """Upload the replies, losses, judge logs and card, drop replaced judges' logs, in one commit; read back, pin it."""
     jobs.check_extends_pinned(audit_dpo.config.RUNS_DIR)
     runs = list(jobs.pulled(audit_dpo.config.RUNS_DIR))  # stops on a run whose replies lack items
     paths = run_files(runs) + loss_files() + eval_files()
     if not paths:
         raise SystemExit(f"publish: no pulled replies or judge logs under {audit_dpo.config.RUNS_DIR} to publish")
     files = {path.relative_to(audit_dpo.config.RUNS_DIR).as_posix(): path.read_bytes() for path in paths}
+    files = {"README.md": card(runs), **files}
     replaced = replaced_judges()
-    logger.info("publishing %s files of %s pulled runs, deleting %s", len(files), len(runs), replaced or "nothing")
-    huggingface.upload(REPO, {"README.md": card(runs), **files}, replaced, audit_dpo.config.REVISIONS[REPO].revision)
+    logger.info("publishing %s files of %s pulled runs, deleting %s", len(files) - 1, len(runs), replaced or "nothing")
+    commit = huggingface.upload(REPO, files, replaced, audit_dpo.config.REVISIONS[REPO].revision)
+    read_back(commit, files, replaced)
+    pins.pin_eval(commit)
+    return commit
 
 
 if __name__ == "__main__":

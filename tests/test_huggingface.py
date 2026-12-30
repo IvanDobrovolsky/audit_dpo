@@ -90,7 +90,7 @@ def test_upload_deletes_the_named_folders_in_the_same_commit(hub):
 
 def test_upload_logs_the_commit_to_pin(hub, logs):
     huggingface.upload("ds", {"t.csv": "x\n"})
-    assert f'published {config.HF_ORG}/ds at commit commit2: pin revision="commit2"' in "\n".join(logs())
+    assert f"published {config.HF_ORG}/ds at commit commit2" in "\n".join(logs())
 
 
 def test_a_file_with_the_account_id_stops_before_any_call(hub):

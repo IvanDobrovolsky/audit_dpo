@@ -1,4 +1,4 @@
-"""Run the study for one model as a Metaflow flow: inputs, GPU replies, judging, scores, analyses and figures."""
+"""Run the study for one model as a Metaflow flow: inputs, GPU replies, judging, scores, analyses, figures, upload."""
 
 import hashlib
 import logging
@@ -12,9 +12,12 @@ import audit_dpo.analysis.composition
 import audit_dpo.analysis.direction
 import audit_dpo.analysis.readings
 import audit_dpo.config
+import audit_dpo.eval.jobs
 import audit_dpo.eval.judge
+import audit_dpo.eval.publish
 import audit_dpo.eval.pull
 import audit_dpo.eval.score
+import audit_dpo.eval.state
 import audit_dpo.figures.audit
 import audit_dpo.figures.difficulty_map
 import audit_dpo.figures.docs_tables
@@ -24,6 +27,7 @@ import audit_dpo.figures.overview
 import audit_dpo.figures.rank_agreement
 import audit_dpo.huggingface
 import audit_dpo.log
+import audit_dpo.pins
 import audit_dpo.train.bundle
 import audit_dpo.train.host
 
@@ -31,13 +35,57 @@ logger = logging.getLogger(__name__)
 
 
 def check(model: str, host: str, gpu_config: str, methods: str) -> None:
-    """Stop unless the model is known, and a host comes with a configuration of that model's and methods only with it."""
+    """Stop unless the model is known, a host comes with one of its configurations, and the methods are new ones."""
     if model not in audit_dpo.config.MODEL_ARMS:
         raise SystemExit(f"pipeline: no model {model}; name one of {', '.join(audit_dpo.config.MODEL_ARMS)}")
     if bool(host) != bool(gpu_config) or (methods and not host):
         raise SystemExit("pipeline: give --host and --gpu-config together, and --methods only with them")
     if gpu_config and not gpu_config.startswith(model):  # else the flow trains one model and judges another
         raise SystemExit(f"pipeline: --gpu-config {gpu_config} is not one of {model}'s; give --model")
+    if gpu_config:
+        audit_dpo.train.host.gpu_settings(gpu_config)  # stops on a name train/gpu/config.py does not define
+    trained = [arm for arm in audit_dpo.config.MODEL_ARMS[model] if arm in audit_dpo.config.TRAINING_SETS]
+    if unknown := sorted(set(methods.split()) - set(trained)):
+        raise SystemExit(f"pipeline: {unknown} are not {model}'s DPO methods: {', '.join(trained)}")
+    if published := sorted(set(methods.split()) & set(audit_dpo.config.PINS.checkpoints.get(model, {}))):
+        raise SystemExit(
+            f"pipeline: {model}'s {published} are published ({audit_dpo.config.PINS_FILE.name}); name new ones"
+        )
+
+
+def summary_files(model: str) -> list[str]:
+    """Return the model's generation summaries under runs/, by their path there."""
+    root = audit_dpo.config.RUNS_DIR
+    return [path.relative_to(root).as_posix() for path in sorted(root.glob(f"{model}/*/seed*/gen_summary*.json"))]
+
+
+def check_collected(model: str, methods: str, collected: list[str]) -> None:
+    """Stop unless every reply file the host gave has all its items and each method named has its replies."""
+    root = audit_dpo.config.RUNS_DIR
+    for name in collected:
+        if name.endswith("/generations.jsonl"):
+            audit_dpo.eval.jobs.read_generations(root / name)  # stops on a benchmark that lacks items
+    seeds = audit_dpo.config.SEEDS
+    paths = {
+        f"{m}/seed{s}": audit_dpo.eval.jobs.generations_path(root, model, m, s) for m in methods.split() for s in seeds
+    }
+    if lacking := [run for run, path in paths.items() if not path.exists()]:
+        raise SystemExit(f"pipeline: the host's run left no replies for {lacking}; see out/run.log there")
+
+
+def check_publishable(model: str, calls: dict[str, int]) -> None:
+    """Stop unless every run of the model has its replies in runs/ and none of its calls is owed."""
+    root, runs = audit_dpo.config.RUNS_DIR, audit_dpo.eval.jobs.expected_runs()
+    missing = [
+        run
+        for run, parts in runs.items()
+        if parts[0] == model and not audit_dpo.eval.jobs.generations_path(root, *parts).exists()
+    ]
+    if missing or calls["to_send"]:
+        raise SystemExit(
+            f"pipeline: {model} is published once every run has its replies and no call is owed; "
+            f"without replies: {missing or 'none'}, calls owed: {calls['to_send']:,}"
+        )
 
 
 class StudyFlow(FlowSpec):
@@ -48,6 +96,7 @@ class StudyFlow(FlowSpec):
     gpu_config = Parameter("gpu-config", default="", help="the train/gpu/config.py configuration the host runs")
     methods = Parameter("methods", default="", help="the new methods the host trains, space-separated; default all")
     pay = Parameter("pay", default=False, type=bool, help="send the judge calls owed (paid); without it, count them")
+    publish_runs = Parameter("publish", default=False, type=bool, help="publish runs/ and pin the eval revision")
 
     @step
     def start(self) -> None:
@@ -67,20 +116,24 @@ class StudyFlow(FlowSpec):
 
     @step
     def gpu(self) -> None:
-        """Run --gpu-config on --host and copy its outputs into runs/; with no host, judge the replies there."""
+        """Run --gpu-config on --host and copy its outputs into runs/, checked; pin each run's checkpoint from runs/."""
         self.collected = []
         if self.host:
             audit_dpo.train.bundle.main()
             self.collected = audit_dpo.train.host.main(self.host, self.gpu_config, tuple(self.methods.split()))
+            check_collected(self.model, self.methods, self.collected)
+        self.pinned = audit_dpo.pins.pin_checkpoints(audit_dpo.train.host.checkpoints(summary_files(self.model)))
         self.next(self.judge)
 
     @step
     def judge(self) -> None:
-        """Send the model's judge calls owed if --pay is given, and log each run's calls done and owed."""
+        """Send the model's judge calls owed if --pay is given, and log each run's; with --pay, stop if any is owed."""
         runs = audit_dpo.eval.judge.model_runs((self.model,))
         if self.pay:
             audit_dpo.eval.judge.send_all(runs)
         self.calls = audit_dpo.eval.judge.status(runs)
+        if self.pay and self.calls["to_send"]:  # a judge stopped or failed: the scores would miss them
+            raise SystemExit(f"pipeline: {self.calls['to_send']:,} calls are still owed; run it again to send them")
         self.next(self.score)
 
     @step
@@ -109,14 +162,24 @@ class StudyFlow(FlowSpec):
         audit_dpo.figures.eval_table.main()
         audit_dpo.figures.rank_agreement.main()
         audit_dpo.figures.docs_tables.main()
+        self.next(self.publish)
+
+    @step
+    def publish(self) -> None:
+        """With --publish, once the model's runs are judged, publish runs/, read the revision back and pin it."""
+        self.revision = ""
+        if self.publish_runs:
+            check_publishable(self.model, self.calls)
+            self.revision = audit_dpo.eval.publish.main()
         self.next(self.end)
 
     @step
     def end(self) -> None:
-        """Record each results file's SHA-256 with the run, so two runs' outputs can be compared."""
+        """Record each results file's SHA-256 with the run, and log where the model stands and its next step."""
         paths = sorted(p for p in audit_dpo.config.RESULTS.iterdir() if p.is_file() and not p.name.startswith("."))
         self.outputs = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
         logger.info("pipeline: run %s at %s, calls %s", current.run_id, self.commit[:7], self.calls)
+        self.next_step = audit_dpo.eval.state.main((self.model,))[self.model]
 
 
 if __name__ == "__main__":

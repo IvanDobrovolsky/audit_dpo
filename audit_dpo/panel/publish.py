@@ -73,7 +73,8 @@ def main() -> None:
     _, tables = score.outputs()
     card = CARD.format(table=huggingface.markdown_table(summary(answers)))
     files = {"README.md": card, "panel.parquet": huggingface.parquet(answers, judge.TABLE), **tables}
-    huggingface.upload(REPO, files)  # then pin the revision in the three auditdpo/panel pins
+    commit = huggingface.upload(REPO, files)
+    logger.info('pin revision="%s" in audit_dpo/config.py\'s three auditdpo/panel pins, then make data', commit)
     logger.info("the logs in %s are then in the table and can be deleted", config.NEW_ANSWERS)
 
 

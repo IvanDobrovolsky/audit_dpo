@@ -2,7 +2,7 @@ PY := nice .venv/bin/python -B
 RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
-	length-subsets length-publish train-publish train-bundle train-host eval-pull eval-judge eval-score eval-publish \
+	length-subsets length-publish train-publish train-bundle train-host eval-pull eval-judge eval-score eval-publish eval-state \
 	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures pipeline
 
 .venv/bin/python:
@@ -71,8 +71,13 @@ eval-judge: data  # MODEL=qwen3-1.7b judges only that model's runs
 eval-score: data
 	$(PY) -m audit_dpo.eval.score
 
+# Publishes runs/ as a new auditdpo/eval revision, reads it back and pins it in audit_dpo/train/gpu/pins.json.
 eval-publish: data
 	$(PY) -m audit_dpo.eval.publish
+
+# Where each model's runs stand, and the one command that does its next step (MODEL=qwen3-0.6b: that model only).
+eval-state: data
+	$(PY) -m audit_dpo.eval.state $(MODEL)
 
 analysis-agreement: data
 	$(PY) -m audit_dpo.analysis.agreement
@@ -89,10 +94,12 @@ analysis-readings: .venv/bin/python
 analysis-direction: .venv/bin/python
 	$(PY) -m audit_dpo.analysis.direction
 
-# The study for one model as a Metaflow flow (MODEL=qwen3-1.7b); PAY=True sends the judge calls owed (paid), and
-# HOST and CONFIG run a train/gpu configuration on a GPU host first. Each step skips the work done.
+# The study for one model as a Metaflow flow (MODEL=qwen3-1.7b); PAY=True sends the judge calls owed (paid),
+# HOST and CONFIG run a train/gpu configuration on a GPU host first, and PUBLISH=True publishes runs/ at the end and
+# pins the revision. Each step skips the work done; the last logs the model's next step, as make eval-state.
 pipeline: .venv/bin/python
 	$(PY) -m audit_dpo.pipeline run --model $(or $(MODEL),qwen3-1.7b) --pay $(or $(PAY),False) \
+		--publish $(or $(PUBLISH),False) \
 		$(if $(HOST),--host $(HOST) --gpu-config $(CONFIG)) $(if $(METHODS),--methods "$(METHODS)")
 
 figures: .venv/bin/python

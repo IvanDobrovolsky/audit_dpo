@@ -15,6 +15,7 @@ from audit_dpo.eval import arena_hard, config, jobs, judge
 FIVE = (("M", -0.1), ("m", -2.4), (" M", -9.0), (" m", -9.5), ("**", -12.0))
 TOP = {"content": [{"token": "M", "logprob": -0.1, "top_logprobs": [{"token": t, "logprob": p} for t, p in FIVE]}]}
 RUN = "qwen3-0.6b/sft/seed42"
+WAITS = judge.arena_hard_waits  # the lock, which the judges fixture opens
 
 
 def job(benchmark, prompt_id, turn=1, reply="r", messages=True):
@@ -67,6 +68,7 @@ def judges(monkeypatch, tmp_path, routes):
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
     plan = {"calls": calls()}
     monkeypatch.setattr(judge, "runs", lambda: {RUN: plan["calls"]})
+    monkeypatch.setattr(judge, "arena_hard_waits", lambda pulled: [])  # its turn has come; its own tests close it
     nap = judge.time.sleep
     monkeypatch.setattr(judge.time, "sleep", lambda seconds: nap(0.002))  # retries and polling, made short
     posts, serve = [], {"answer": reply}
@@ -430,3 +432,30 @@ def test_a_second_attempt_that_failed_is_sent_on_the_rerun(judges):
     serve["answer"] = lambda body: reply(body, text="[[B>>A]]")
     judge.main()
     assert len(posts) == 10 + 2 and all(len(logged(name, "ok")) == 2 for name in SENT)
+
+
+def test_arena_hard_waits_for_every_model_s_runs_and_its_other_calls_then_goes_last(judges, monkeypatch):
+    posts, serve, plan = judges
+    other = "qwen3-1.7b/sft/seed42"
+    expected = {RUN: ("qwen3-0.6b", "sft", 42), other: ("qwen3-1.7b", "sft", 42)}
+    monkeypatch.setattr(jobs, "expected_runs", lambda: expected)
+    monkeypatch.setattr(jobs, "pulled_runs", lambda root: {RUN: plan["calls"]})
+    monkeypatch.setattr(judge, "arena_hard_waits", WAITS)
+    serve["answer"] = lambda body: reply(body, text="My final verdict is [[A>B]].")
+    plan["calls"] = calls() + arena_hard_calls()
+    with pytest.raises(SystemExit, match=f"judged last.*{other} has no replies.*{SENT[0]} {RUN} owes 3 calls"):
+        judge.main()
+    assert posts == []  # nothing is sent, the other benchmarks' calls neither
+    plan["calls"] = calls()
+    judge.main()
+    del expected[other]
+    plan["calls"] = calls() + arena_hard_calls()
+    judge.main()  # every run is in and no other call is owed: Arena-Hard-Auto's turn
+    assert [cap(p) == 4096 for p in posts] == [False] * 3 * len(SENT) + [True] * 4 * len(SENT)
+
+
+def test_arena_hard_s_own_calls_owed_do_not_hold_it_back(monkeypatch, tmp_path):
+    monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path)
+    monkeypatch.setattr(jobs, "expected_runs", lambda: {RUN: ("qwen3-0.6b", "sft", 42)})
+    assert WAITS({RUN: arena_hard_calls()}) == []
+    assert WAITS({RUN: calls()}) == [f"{name} {RUN} owes 3 calls" for name in SENT]

@@ -236,3 +236,20 @@ def test_no_pinned_eval_revision_stops_before_any_run_is_read(published, monkeyp
     monkeypatch.setitem(audit_dpo.config.REVISIONS, "eval", other)
     with pytest.raises(SystemExit, match="run make data"):
         jobs.check_extends_pinned(published)
+
+
+def test_arena_hard_replies_are_left_out_until_their_model_is_judged_on_it(monkeypatch, tmp_path):
+    counts = {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}
+    answered = {"category": "c", "turns": ["Q"], "responses": ["A"], "finish_reasons": ["stop"]}
+    lines = [
+        jobs.Generation(benchmark=name, prompt_id=f"{name}_{i}", **answered)
+        for name, n in counts.items()
+        for i in range(n)
+    ]
+    path = jobs.generations_path(tmp_path, "qwen3-1.7b", "sft", 42)
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(g.model_dump_json() + "\n" for g in lines), encoding="utf-8")
+    found = jobs.pulled(tmp_path)["qwen3-1.7b/sft/seed42"]
+    assert {name: len(items) for name, items in found.items()} == counts | {"arena_hard": 0}
+    monkeypatch.setattr(config, "ARENA_HARD_MODELS", ("qwen3-1.7b",))
+    assert len(jobs.pulled(tmp_path)["qwen3-1.7b/sft/seed42"]["arena_hard"]) == 500

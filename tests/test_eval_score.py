@@ -30,6 +30,8 @@ def pulled(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
     monkeypatch.setattr(score, "OUT", tmp_path / "results" / "eval_benchmarks.csv")
     monkeypatch.setattr(jobs, "check_extends_pinned", lambda root: None)  # its stand-in sits where a published run is
+    monkeypatch.setattr(config, "ARENA_HARD_MODELS", ("qwen3-0.6b",))  # its Arena-Hard-Auto replies are judged
+    monkeypatch.setattr(judge, "arena_hard_waits", lambda pulled: [])  # and their turn has come
     generations = stand_in(REPLY)
     reference = json.loads(audit_dpo.config.INPUTS["alpaca_eval_reference"].path.read_text(encoding="utf-8"))
     alpaca = [

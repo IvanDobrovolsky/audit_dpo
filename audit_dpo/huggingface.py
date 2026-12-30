@@ -78,9 +78,7 @@ def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = 
     except OSError as error:  # requests' errors, the Hub's HTTP errors included, are OSErrors
         hint = f"; it must still be at the pinned {parent[:7]}: pull main, then make data" if parent else ""
         raise SystemExit(f"publish: {repo_id} not updated, nothing was committed: {error}{hint}") from None
-    logger.info(
-        'published %s at commit %s: pin revision="%s" in audit_dpo/config.py, then make data', repo_id, commit, commit
-    )
+    logger.info("published %s at commit %s", repo_id, commit)
     return commit
 
 

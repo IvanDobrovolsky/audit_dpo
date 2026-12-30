@@ -1,7 +1,8 @@
 # GPU training
 
 `MODEL` is `qwen3-0.6b`, `qwen3-1.7b` or `qwen3-1.7b-arena-hard` (Arena-Hard-Auto for published 1.7B methods,
-below); each one's settings are in `config.py` (`MODELS`).
+below); each one's settings are in `config.py` (`MODELS`), and each published DPO checkpoint's commit in `pins.json`,
+which the laptop's pipeline writes after each run.
 
 ## Host
 
@@ -13,7 +14,7 @@ below); each one's settings are in `config.py` (`MODELS`).
 | CUDA | `torch==2.8.0` from PyPI is the CUDA 12.8 build on Linux x86_64. NVIDIA's [CUDA 12.8 release notes](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html) list Linux driver ≥ 570.26 for it, or ≥ 525.60.13 under minor-version compatibility. |
 
 The published runs: the GPU from each run's `manifest.json` (the model repo's `run/` at the revision pinned in
-`config.py`; the 2-fold check's in the SFT repo's `run/hardness_2fold/` at `main`), and the largest GPU memory logged
+`pins.json`; the 2-fold check's in the SFT repo's `run/hardness_2fold/` at `main`), and the largest GPU memory logged
 in `run/train_log.jsonl` (the 1.7B 2-fold check's in its two `train_log_<fold>.jsonl`; the 0.6B one published none):
 
 | Run | GPU | Peak GPU memory (GiB, allocated / reserved) |
@@ -107,9 +108,9 @@ On GCP:
 dpo, two_fold_hardness, generate.
 
 - **SFT is skipped** while the model's `sft_model_repo` is set; both pin the published SFT checkpoint, and DPO starts
-  from it. To retrain SFT, set `sft_model_repo` and `sft_model_revision` to `""` and `dpo_model_revisions` to `{}`, make
-  `"sft"` the first of the model's `stages` (1.7B's lack it), and start from an empty `out/<model>/`: its reference
-  log-probs and finished methods come from the old checkpoint.
+  from it. To retrain SFT, set `sft_model_repo` and `sft_model_revision` to `""` and the model's checkpoints in
+  `pins.json` to `{}`, make `"sft"` the first of the model's `stages` (1.7B's lack it), and start from an empty
+  `out/<model>/`: its reference log-probs and finished methods come from the old checkpoint.
 - **Shared reference log-probs.** `dpo.py` trains Full DPO first and caches its reference log-probs in
   `out/<model>/ref_logps_fp32/seed42/`. The other methods and the 2-fold check read them instead of loading a reference
   model, matched by prompt id and answer hashes; Audit DPO's swapped pairs read them swapped. Full DPO computes them
@@ -145,10 +146,10 @@ With `/etc/secrets/hf` on such a host, `ref_cache.py`, `dpo.py` and `publish_dpo
 named: they would retrain a published method, or give the SFT repo a `checkpoints.json` listing this host's methods
 only.
 
-Then, on the laptop: pin the commit each method's `gen_summary.json` names in the model's `dpo_model_revisions`
-(`published.json` names the later commit of the replies); put its `generations.jsonl` and `gen_summary.json` in
-`runs/<model>/<method>/seed42/`, from the host's `out/` or the method's repo's `run/` at its "Upload <method>
-benchmark generations" commit; then step 3 of "From the host to the laptop".
+Then, on the laptop, step 2 of "From the host to the laptop" copies `out/` into `runs/` and pins the commit each
+method's `gen_summary.json` names in `pins.json` (`published.json` names the later commit of the replies). Without the
+host, put its `generations.jsonl` and `gen_summary.json` in `runs/<model>/<method>/seed42/`, from the method's repo's
+`run/` at its "Upload <method> benchmark generations" commit; `make pipeline MODEL=<model>` pins them from there.
 
 ## Arena-Hard-Auto for the nine published 1.7B models
 
@@ -213,15 +214,19 @@ second and the third.
    - first copy to the host's `/etc/secrets/` the keys of Secrets, above: `hf` for a configuration that uploads, and
      `forge` only if it is a W&B key of a member of the `auditdpo` team;
    - it sends the bundle and starts the run, unless one is running there (it stops if that one runs another
-     configuration), and shows setup's warnings, such as a missing key;
+     configuration), and shows setup's warnings, such as a missing key; a configuration that trains stops first if
+     the host has no `/etc/secrets/hf` to publish its checkpoints with;
    - it backs up `out/` to `runs/gpu_backup/<config>_<host>.tar` every 5 minutes;
    - when the run exits with code 0, it copies each file under 100 MB, but `replies.partial.jsonl`, into `runs/`; it
      stops, copying nothing, if a host file would change a local file rather than add lines to it;
+   - it pins in `pins.json` the checkpoint each new DPO run's `gen_summary.json` names, and stops if one differs from
+     its pin;
    - then stop or destroy the instance: `make train-host` leaves it running.
 
-   `make pipeline MODEL=<model> PAY=True HOST=... CONFIG=...` does the same, then judges (paid), scores and draws the
-   figures. The eval and analysis steps read `generations.jsonl`, `gen_summary.json`,
-   `full_dpo/seed42/pair_losses_train.parquet` and `hardness_2fold/seed42/pair_losses_heldout.parquet` there.
+   `make pipeline MODEL=<model> PAY=True HOST=... CONFIG=...` does the same, checks each copied reply file holds all
+   its items, then judges (paid), scores and draws the figures. The eval and analysis steps read `generations.jsonl`,
+   `gen_summary.json`, `full_dpo/seed42/pair_losses_train.parquet` and `hardness_2fold/seed42/pair_losses_heldout.parquet`
+   there.
 3. `make eval-judge` (paid), then `make eval-publish`, which publishes the replies, judge calls and losses to
-   `auditdpo/eval`.
-   Pin its commit in `audit_dpo.config.REVISIONS`; `make data` downloads it for `make reproduce`.
+   `auditdpo/eval`, downloads the new revision, checks it holds each file as uploaded and pins it in `pins.json`.
+   `make pipeline MODEL=<model> PUBLISH=True` does it once each of the model's runs has its replies and no call is owed.

@@ -5,7 +5,7 @@ import json
 import pytest
 
 import audit_dpo.config
-from audit_dpo import huggingface
+from audit_dpo import huggingface, pins
 from audit_dpo.eval import config, publish
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -50,13 +50,21 @@ def runs(tmp_path, monkeypatch):
 
 @pytest.fixture
 def sent(monkeypatch):
-    """Replace the upload with one that records each commit's repo, files, deleted folders and parent revision."""
+    """Record each upload's repo, files, deleted folders and parent; a download gives back the last upload's files."""
     commits = []
     monkeypatch.setattr(
         huggingface,
         "upload",
         lambda repo, files, delete, parent: commits.append((repo, files, delete, parent)) or COMMIT,
     )
+
+    def download(pin):
+        for path, data in commits[-1][1].items():
+            (pin.folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (pin.folder / path).write_bytes(data.encode() if isinstance(data, str) else data)
+        return pin.folder
+
+    monkeypatch.setattr(huggingface, "download_revision", download)
     return commits
 
 
@@ -98,6 +106,16 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
     assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 | 0 |" in files["README.md"]
     out = "\n".join(logs())
     assert "publishing 9 files of 2 pulled runs" in out
+    assert pins.read().eval == COMMIT and f"pinned the eval revision {COMMIT}" in out  # once read back as sent
+
+
+def test_a_revision_that_does_not_read_back_as_uploaded_is_not_pinned(runs, sent, monkeypatch):
+    runs("eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl")
+    before = pins.read()
+    monkeypatch.setattr(huggingface, "download_revision", lambda pin: pin.folder)  # a revision holding none of them
+    with pytest.raises(SystemExit, match="does not hold"):
+        publish.main()
+    assert pins.read() == before
 
 
 def test_a_judge_no_longer_in_the_config_has_its_pinned_logs_deleted(runs, sent):

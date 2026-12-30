@@ -1,16 +1,20 @@
 """Run a train/gpu configuration on a rented host over SSH: send the bundle, start or find the run, back up, collect."""
 
 import hashlib
+import importlib.util
 import io
+import json
 import logging
 import subprocess
 import sys
 import tarfile
 import time
 from pathlib import Path, PurePosixPath
+from types import ModuleType
 
 import audit_dpo.config
 import audit_dpo.log
+from audit_dpo import pins
 from audit_dpo.train import config
 
 logger = logging.getLogger(__name__)
@@ -129,13 +133,47 @@ def collect(archive: bytes) -> list[str]:
     return sorted(p.as_posix() for p in found)
 
 
+def checkpoints(collected: list[str]) -> dict[str, dict[str, str]]:
+    """Return the DPO checkpoint each collected run answered with, model -> method -> commit, from its summary."""
+    found: dict[str, dict[str, str]] = {}
+    for name in collected:
+        path = PurePosixPath(name)
+        if path.name.startswith("gen_summary") and path.parts[1] in audit_dpo.config.TRAINING_SETS:
+            revision = json.loads((audit_dpo.config.RUNS_DIR / path).read_text(encoding="utf-8"))["revision"]
+            if revision is None:  # dpo.py uploads each run before it answers, unless the host has no token
+                raise SystemExit(f"host: {name} names no published checkpoint; was /etc/secrets/hf on the host?")
+            found.setdefault(path.parts[0], {})[path.parts[1]] = revision
+    return found
+
+
+def gpu_settings(name: str) -> ModuleType:
+    """Return train/gpu/config.py as the host loads it for a configuration; stop with the choices on another name."""
+    spec = importlib.util.spec_from_file_location(f"gpu_config_{name}", config.GPU / "config.py")
+    module = importlib.util.module_from_spec(spec)
+    argv, sys.argv = sys.argv, ["config.py", name]  # it reads the configuration from the command line, as on the host
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.argv = argv
+    return module
+
+
+def check_token(host: str, gpu_config: str, methods: tuple[str, ...]) -> None:
+    """Stop before a run that trains unless the host has the Hugging Face token its checkpoints are published with."""
+    settings = gpu_settings(gpu_config)
+    trains = "dpo" in (settings.ARM_STAGES if methods else settings.STAGES)
+    if trains and not run(host, f"test -s {settings.HF_TOKEN_FILE} && echo found || true").strip():
+        raise SystemExit(f"host: {host} has no {settings.HF_TOKEN_FILE} to publish its checkpoints with; copy it first")
+
+
 def main(host: str, gpu_config: str, methods: tuple[str, ...] = ()) -> list[str]:
-    """Run a configuration on the host, unless it is running there, wait for it, and copy its outputs into runs/."""
+    """Run a configuration on the host unless it runs there, wait, copy its outputs into runs/ and pin new runs."""
     args = " ".join([gpu_config, *methods])
     backup = audit_dpo.config.RUNS_DIR / "gpu_backup" / f"{gpu_config}_{host.replace('@', '_').replace(':', '_')}.tar"
     backup.parent.mkdir(parents=True, exist_ok=True)
     ended = len(exits(host))  # the runs that ended before this one
     if not running(host):
+        check_token(host, gpu_config, methods)
         send_bundle(host)
         start(host, args)
     elif not (command := session(host)).endswith(f"run_and_stop_vast.sh {args}"):
@@ -143,7 +181,9 @@ def main(host: str, gpu_config: str, methods: tuple[str, ...] = ()) -> list[str]
     wait(host, backup)
     if (last := exits(host)[ended:]) != ["exited with code 0"]:
         raise SystemExit(f"host: the run on {host} ended with {last or 'no exit line'}; see out/run.log there")
-    return collect(outputs(host, partial=False))
+    collected = collect(outputs(host, partial=False))
+    pins.pin_checkpoints(checkpoints(collected))
+    return collected
 
 
 if __name__ == "__main__":

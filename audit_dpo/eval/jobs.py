@@ -1,7 +1,6 @@
 """The judge calls: built from a run's benchmark replies and the pinned inputs, keyed, and read back from their logs."""
 
 import json
-import logging
 from pathlib import Path
 
 import pandas as pd
@@ -12,11 +11,9 @@ import audit_dpo.train.config
 from audit_dpo import openrouter, sampling
 from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 
-logger = logging.getLogger(__name__)
-
 COUNTS = {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}  # the items each judged benchmark has
 RUN_FILES = ("generations.jsonl", "gen_summary.json", "gen_summary_arena_hard.json")  # a run's published files
-# The benchmark a run may lack: Arena-Hard-Auto runs only where docs/overview.md's Next steps run it.
+# The benchmark a run may lack: Arena-Hard-Auto, judged only for config.ARENA_HARD_MODELS (docs/overview.md, Next steps).
 NOT_RUN = "arena_hard"
 
 
@@ -98,8 +95,6 @@ def read_generations(path: Path) -> dict[str, list[Generation]]:
     answered = all(len(r.responses) == len(r.turns) == len(r.finish_reasons) for r in rows)
     if counts not in (COUNTS, COUNTS | {NOT_RUN: 0}) or not answered:
         raise SystemExit(f"jobs: {path} lacks items or replies; expected {COUNTS}, or no {NOT_RUN}")
-    if not counts[NOT_RUN]:
-        logger.info("%s is not run, so only the other benchmarks are judged in %s", NOT_RUN, path)
     return by_benchmark
 
 
@@ -218,9 +213,11 @@ def expected_runs() -> dict[str, tuple[str, str, int]]:
 
 
 def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
-    """Return the replies of every run under a runs folder, by model/arm/seed."""
+    """Return the replies of every run under a runs folder, by model/arm/seed; Arena-Hard's where it is judged."""
     paths = {run: generations_path(root, *parts) for run, parts in expected_runs().items()}
-    return {run: read_generations(path) for run, path in paths.items() if path.exists()}
+    found = {run: read_generations(path) for run, path in paths.items() if path.exists()}
+    judged = {run: run.split("/")[0] in config.ARENA_HARD_MODELS for run in found}  # the others' are left out
+    return {run: items if judged[run] else items | {NOT_RUN: []} for run, items in found.items()}
 
 
 def pulled_runs(root: Path) -> dict[str, list[Job]]:

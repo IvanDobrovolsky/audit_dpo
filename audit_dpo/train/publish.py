@@ -61,7 +61,8 @@ def main() -> None:
     """Build the sets from the pinned inputs and upload them with the card in one commit."""
     files = bundle.files()
     rows = json.loads(files["manifest.json"])["rows"]
-    huggingface.upload(REPO, {"README.md": card(rows), **files})
+    commit = huggingface.upload(REPO, {"README.md": card(rows), **files})
+    logger.info('pin revision="%s" in audit_dpo/config.py\'s training_sets, then make data', commit)
 
 
 if __name__ == "__main__":

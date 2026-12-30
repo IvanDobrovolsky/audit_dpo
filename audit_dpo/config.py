@@ -1,6 +1,7 @@
 """Settings more than one step shares: the seed, the slices, the methods, the folders, the keys and the pinned inputs."""
 
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,6 +18,9 @@ OPENAI_KEY_FILE = "/etc/secrets/openai"  # read by the benchmark judges on OpenA
 
 RESULTS = REPO_ROOT / "results"  # every step's small final outputs, named <step>_<what>
 RUNS_DIR = REPO_ROOT / "runs"  # the GPU runs' outputs pulled from the hosts, the bundle and the judge logs
+# The commits the pipeline pins (audit_dpo/pins.py), never edited by hand: the published eval revision and each model's
+# DPO checkpoints, packed with the GPU host's code, which answers with them.
+PINS_FILE = REPO_ROOT / "audit_dpo" / "train" / "gpu" / "pins.json"
 # The length step's subset column each DPO method keeps; None keeps every pair.
 METHODS = {
     "full_dpo": None,
@@ -83,6 +87,18 @@ class Revision(BaseModel):
     def folder(self) -> Path:
         """Return the folder the revision downloads into: data/hf/datasets/<repo>/<revision>."""
         return REPO_ROOT / "data" / "hf" / "datasets" / self.repo / self.revision
+
+
+Commit = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+
+
+class Pins(BaseModel):
+    """The commits in PINS_FILE: the eval revision and, by model and method, each published DPO checkpoint."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    eval: Commit
+    checkpoints: dict[str, dict[str, Commit]]
 
 
 SEGMENT = r"\.?[A-Za-z0-9_-][A-Za-z0-9_.-]*"  # a URL path segment, never "." or "..", which step off the commit
@@ -223,7 +239,6 @@ RAW_INPUTS: dict[str, RawPin] = {
 }
 
 # Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
-# (eval/publish.py), which reproduce reads.
-REVISIONS: dict[str, Revision] = {
-    "eval": Revision(repo="auditdpo/eval", revision="8812b6200735553f325dccba7eb8ac11621f433e"),
-}
+# (eval/publish.py, which pins the new one in PINS_FILE), which reproduce reads.
+PINS = Pins.model_validate_json(PINS_FILE.read_text(encoding="utf-8"))
+REVISIONS: dict[str, Revision] = {"eval": Revision(repo="auditdpo/eval", revision=PINS.eval)}

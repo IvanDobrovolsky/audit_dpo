@@ -1,12 +1,15 @@
 """Tests of train/host.py with a fake host: its banner, the start, the session, the wait, the exit and the files."""
 
 import io
+import json
 import subprocess
+import sys
 import tarfile
 
 import pytest
 
 import audit_dpo.config
+from audit_dpo import pins
 from audit_dpo.train import config, host
 
 HOST = "root@203.0.113.7:18588"
@@ -27,9 +30,10 @@ def tar(files):
 class Fake:
     """A host answering host.run: its tmux session up or not at each check in turn, an exit line once it ended."""
 
-    def __init__(self, up, code=0, args="qwen3-1.7b-arena-hard", warning=b""):
+    def __init__(self, up, code=0, args="qwen3-1.7b-arena-hard", warning=b"", outputs=None, token=True):
         self.up, self.code, self.sent, self.stdin = list(up), code, [], []
-        self.args, self.warning = args, warning
+        self.args, self.warning, self.token = args, warning, token
+        self.outputs = outputs or {f"out/{REPLIES}": b"published\nnew\n"}
 
     def __call__(self, address, command, stdin=None):
         self.sent.append(command)
@@ -43,7 +47,9 @@ class Fake:
         if "exited with code" in command:
             return f"exited with code {self.code}\n".encode() if not self.up else b""
         if "find out" in command:
-            return tar({f"out/{REPLIES}": b"published\nnew\n"})
+            return tar(self.outputs)
+        if "test -s" in command:
+            return b"found\n" if self.token else b""
         return b""
 
 
@@ -128,3 +134,40 @@ def test_a_changed_file_or_one_outside_a_model_s_outputs_stops_and_none_is_copie
     with pytest.raises(SystemExit, match=why):
         host.collect(tar(files | {"out/qwen3-1.7b/sft/seed42/new.json": b"{}\n"}))
     assert (runs / REPLIES).read_bytes() == b"published\n" and not (runs / "qwen3-1.7b/sft/seed42/new.json").exists()
+
+
+def test_a_training_host_s_new_runs_are_collected_and_their_checkpoints_pinned(runs, monkeypatch):
+    run = "qwen3-0.6b/confirmed_dpo/seed42"
+    summary = json.dumps({"arm": "confirmed_dpo", "revision": "f" * 40}).encode()
+    outputs = {f"out/{run}/generations.jsonl": b"new\n", f"out/{run}/gen_summary.json": summary}
+    fake = Fake(up=[False, True, False], args="qwen3-0.6b confirmed_dpo", outputs=outputs)
+    monkeypatch.setattr(host, "run", fake)
+    assert host.main(HOST, "qwen3-0.6b", ("confirmed_dpo",)) == [f"{run}/gen_summary.json", f"{run}/generations.jsonl"]
+    assert pins.read().checkpoints["qwen3-0.6b"]["confirmed_dpo"] == "f" * 40
+    assert any("test -s /etc/secrets/hf" in x for x in fake.sent)  # the token its checkpoints were published with
+
+
+def test_a_training_run_stops_before_the_bundle_on_a_host_with_no_token(runs, monkeypatch):
+    fake = Fake(up=[False], token=False)
+    monkeypatch.setattr(host, "run", fake)
+    with pytest.raises(SystemExit, match="has no /etc/secrets/hf to publish its checkpoints with"):
+        host.main(HOST, "qwen3-0.6b", ("confirmed_dpo",))
+    assert not any("cat >" in x or "nohup" in x for x in fake.sent)
+
+
+def test_a_dpo_run_s_summary_with_no_published_checkpoint_stops_and_an_sft_run_s_is_not_pinned(runs):
+    for arm, revision in (("sft", "a" * 40), ("confirmed_dpo", None)):
+        (runs / "qwen3-0.6b" / arm / "seed42").mkdir(parents=True)
+        (runs / "qwen3-0.6b" / arm / "seed42" / "gen_summary.json").write_text(json.dumps({"revision": revision}))
+    assert host.checkpoints(["qwen3-0.6b/sft/seed42/gen_summary.json"]) == {}
+    with pytest.raises(SystemExit, match="names no published checkpoint"):
+        host.checkpoints(["qwen3-0.6b/confirmed_dpo/seed42/gen_summary.json"])
+
+
+def test_a_configuration_s_settings_are_read_as_the_host_reads_them_and_the_command_line_is_kept():
+    argv = list(sys.argv)
+    assert host.gpu_settings("qwen3-0.6b").DPO_GPU == "NVIDIA A100-SXM4-80GB"
+    assert host.gpu_settings("qwen3-1.7b-arena-hard").GEN_BENCHMARKS == ("arena_hard",)
+    with pytest.raises(SystemExit, match="name one configuration"):
+        host.gpu_settings("qwen3-4b")
+    assert sys.argv == argv

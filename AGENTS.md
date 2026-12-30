@@ -14,7 +14,8 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
   which fills the result tables of `docs/overview.md`). A step imports only `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
-- `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
+- `tests/`; `docs/overview.md` (the study plan, notes and future work), `docs/qwen3-0.6b-runs.md` (the keys and the
+  runs left) and `docs/references.bib`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
 ## Rules
@@ -65,10 +66,12 @@ checks, review).
   `import numpy as np` and `import pandas as pd`; never alias the repo's own modules.
 - Flat scripts, one job each, named for the job, run as modules, each with a `make <step>-<script>` target (`make
   panel-judge`, `make eval-score`); the figures share one `make figures`; `make pipeline` runs a model's scripts from
-  `make data` to the figures as a Metaflow flow (`audit_dpo/pipeline.py`), each step skipping the work done: the GPU
-  host's run with `HOST=`, the judge calls with `PAY=True`, then the scores, analyses and figures; the panel, length and
-  publish scripts run on their own. Settings live in the step's `config.py`; a script may take a command-line argument
-  that picks one of the configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).
+  `make data` to the figures as a Metaflow flow (`audit_dpo/pipeline.py`), each step skipping the work done and checking
+  what it made: the GPU host's run with `HOST=`, the judge calls with `PAY=True`, then the scores, analyses and figures,
+  and `eval-publish` with `PUBLISH=True`; it ends with `make eval-state`, which reads each model's state from `runs/`
+  and the pins and logs the one command that does its next step. The panel, length and their publish scripts run on
+  their own. Settings live in the step's `config.py`; a script may take a command-line argument that picks one of the
+  configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.
@@ -78,10 +81,11 @@ checks, review).
   `audit_dpo.config` by full name, and another step's config the same way (`audit_dpo.train.config`).
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
   Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`, and whole published dataset revisions
-  (the benchmark replies, judge calls and per-pair losses) in `audit_dpo.config.REVISIONS`. Published data lives on
-  huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it (stopping on a
-  file that holds an API key, the OpenRouter account's user id or an OpenAI organization or project id), and `make
-  data` pulls it.
+  (the benchmark replies, judge calls and per-pair losses) in `audit_dpo.config.REVISIONS`. The pipeline writes the
+  eval revision and each model's DPO checkpoints in `audit_dpo/train/gpu/pins.json` (`audit_dpo/pins.py`), after a
+  publish and a GPU run, never by hand. Published data lives on huggingface.co/auditdpo at pinned revisions;
+  `audit_dpo/huggingface.py` downloads and uploads it (stopping on a file that holds an API key, the OpenRouter
+  account's user id or an OpenAI organization or project id), and `make data` pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
   `audit_dpo.log.setup()` at its entry point. Ruff bans `print`.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`

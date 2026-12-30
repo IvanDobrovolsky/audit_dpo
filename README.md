@@ -64,6 +64,8 @@ On Windows, if you don't have `make`, run:
 uv run python -m audit_dpo.reproduce
 ```
 
+The keys the API and GPU steps need, and the runs left, are in [`docs/qwen3-0.6b-runs.md`](docs/qwen3-0.6b-runs.md).
+
 To reproduce every experiment and result individually, including those that require computationally-heavy experiments with API and GPU:
 
 | Step | Command | Output | What |
@@ -83,7 +85,8 @@ To reproduce every experiment and result individually, including those that requ
 | eval | `make eval-pull` | `runs/` | the published replies and judge calls that `runs/` lacks |
 |  | `make eval-judge` (`MODEL=qwen3-1.7b` for one model) | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
-|  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
+|  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval), `audit_dpo/train/gpu/pins.json` | replies and judge calls, read back and pinned |
+|  | `make eval-state` (`MODEL=qwen3-0.6b` for one model) | the log | each model's runs, calls owed, pins and files not published, and its next command |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json), [`analysis_rank_bins.csv`](results/analysis_rank_bins.csv) | our difficulty vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
@@ -96,7 +99,7 @@ To reproduce every experiment and result individually, including those that requ
 |  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' difficulty rank of each pair against Selective DPO's |
 |  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 |  |  | [`docs/overview.md`](docs/overview.md) | its result tables, drawn from the results files |
-| all | `make pipeline MODEL=qwen3-1.7b` (`PAY=True` to judge, `HOST=` `CONFIG=` `METHODS=` for a GPU host) | `.metaflow/` | `make data`, `eval-pull`, `train-host` with `HOST=`, `eval-judge` with `PAY=True`, `eval-score`, the analyses and `figures`, as a Metaflow flow (macOS and Linux), each skipping the work done; not the panel, length or publish steps |
+| all | `make pipeline MODEL=qwen3-1.7b` (`PAY=True` to judge, `HOST=` `CONFIG=` `METHODS=` for a GPU host, `PUBLISH=True` to publish) | `.metaflow/` | `make data`, `eval-pull`, `train-host` with `HOST=`, `eval-judge` with `PAY=True`, `eval-score`, the analyses, `figures`, `eval-publish` with `PUBLISH=True` and `eval-state`, as a Metaflow flow (macOS and Linux), each skipping the work done and checking it; not the panel or length steps |
 
 ## Datasets and models
 
@@ -138,7 +141,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
 | [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
-| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `8812b62` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
+| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `eval` in [`pins.json`](audit_dpo/train/gpu/pins.json) | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
 

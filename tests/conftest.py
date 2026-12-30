@@ -33,6 +33,15 @@ def no_keys(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def pins_copy(monkeypatch, tmp_path_factory):
+    """Point the pins file at a copy of it in a folder of its own, so no test writes the repo's or finds it in tmp_path."""
+    copy = tmp_path_factory.mktemp("pins") / "pins.json"
+    copy.write_bytes(config.PINS_FILE.read_bytes())
+    monkeypatch.setattr(config, "PINS_FILE", copy)
+    return copy
+
+
+@pytest.fixture(autouse=True)
 def logs(caplog):
     """Capture the repo's INFO log lines in every test; return a function giving the lines logged since its last call."""
     for name in audit_dpo.log.OURS:

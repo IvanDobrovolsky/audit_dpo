@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+import pandas as pd
 
 import audit_dpo.config
 import audit_dpo.log
@@ -130,8 +131,37 @@ def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Clie
             send(run, again, judge, http, stopped)
 
 
+def counts(run_jobs: list[jobs.Job], judge: str, calls: pd.DataFrame) -> dict[str, int]:
+    """Return a run's calls to a judge done, rejected and to send, the second attempts Arena-Hard needs included."""
+    last = jobs.last_attempts(calls)
+    sent = run_jobs + jobs.follow_ups(run_jobs, judge, last)
+    states = [jobs.state(job, judge, last)[0] for job in sent if job.messages]
+    found = {s: sum(x == s for x in states) for s in ("ok", "rejected")}
+    return found | {"to_send": len(states) - found["ok"] - found["rejected"]}
+
+
+def arena_hard_waits(pulled: dict[str, list[jobs.Job]]) -> list[str]:
+    """Return what Arena-Hard-Auto, judged last, waits for: every model's runs not pulled, and the other calls owed."""
+    root = audit_dpo.config.RUNS_DIR
+    missing = [run for run in jobs.expected_runs() if run not in pulled]
+    others = {run: [job for job in found if job.benchmark != jobs.NOT_RUN] for run, found in pulled.items()}
+    owed = {
+        f"{judge} {run}": counts(found, judge, jobs.read_calls(root, run, judge))["to_send"]
+        for judge in sent_judges()
+        for run, found in others.items()
+    }
+    return [f"{run} has no replies" for run in missing] + [f"{name} owes {n} calls" for name, n in owed.items() if n]
+
+
 def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
     """Send the runs' calls to each judge not retired, through its API, all at once; a stop or Ctrl-C ends them all."""
+    arena_hard = any(job.benchmark == jobs.NOT_RUN for found in all_runs.values() for job in found)
+    if arena_hard and (waits := arena_hard_waits(jobs.pulled_runs(audit_dpo.config.RUNS_DIR))):
+        shown = "; ".join(waits[:6]) + (f"; and {len(waits) - 6} more" if len(waits) > 6 else "")
+        raise SystemExit(
+            f"judge: Arena-Hard-Auto is judged last, and it waits for: {shown}. Take its models out of "
+            "eval/config.py's ARENA_HARD_MODELS until then; nothing was sent"
+        )
     stopped, judges = threading.Event(), sent_judges()
     with (
         openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as routed,
@@ -156,14 +186,10 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     for judge in sent_judges():
         for run, run_jobs in all_runs.items():
             calls = jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)
-            last = jobs.last_attempts(calls)
-            sent = run_jobs + jobs.follow_ups(run_jobs, judge, last)
-            states = [jobs.state(job, judge, last)[0] for job in sent if job.messages]
-            counts = {s: sum(x == s for x in states) for s in ("ok", "rejected")}
-            counts["to_send"] = len(states) - counts["ok"] - counts["rejected"]
-            totals = {s: totals[s] + counts[s] for s in totals}
+            found = counts(run_jobs, judge, calls)
+            totals = {s: totals[s] + found[s] for s in totals}
             logger.info(
-                "%s %s: %s ok, %s rejected, %s to send, $%.2f", judge, run, *counts.values(), calls.cost_usd.sum()
+                "%s %s: %s ok, %s rejected, %s to send, $%.2f", judge, run, *found.values(), calls.cost_usd.sum()
             )
     return totals
 
