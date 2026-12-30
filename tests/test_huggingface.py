@@ -286,3 +286,23 @@ def test_an_empty_token_file_counts_as_missing(hub, monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match="no Hugging Face write token"):
         huggingface.upload("ds", {"t.csv": "x\n"})
     assert hub.calls == []
+
+
+def test_a_model_repo_s_file_downloads_once_at_its_commit_with_no_token(monkeypatch, tmp_path):
+    calls = []
+
+    class Hub:
+        def __init__(self, token):
+            calls.append(token)
+
+        def hf_hub_download(self, repo_id, filename, revision, local_dir):
+            calls.append((repo_id, filename, revision))
+            (local_dir / filename).parent.mkdir(parents=True)
+            (local_dir / filename).write_text('{"step": 1}\n')
+
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(huggingface, "HfApi", Hub)
+    for _ in range(2):
+        assert huggingface.model_file("auditdpo/qwen3-0.6b-sft", "run/train_log.jsonl", REV) == '{"step": 1}\n'
+    assert calls == [False, ("auditdpo/qwen3-0.6b-sft", "run/train_log.jsonl", REV)]
+    assert (tmp_path / "data/hf/models/auditdpo/qwen3-0.6b-sft" / REV / "run/train_log.jsonl").exists()

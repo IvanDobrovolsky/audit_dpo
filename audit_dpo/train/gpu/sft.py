@@ -102,7 +102,6 @@ def run_sft(
     save_steps: int = config.SFT_SAVE_STEPS,
     logging_steps: int = config.SFT_LOGGING_STEPS,
     packing: bool = config.SFT_PACKING,
-    use_wandb: bool = True,
 ) -> Path:
     """Run 1-epoch SFT on the model's Qwen3 base and save weights, logs, val_metrics.json, manifest.json and done.json."""
     folder = common.run_dir("sft", seed, out_dir)
@@ -139,7 +138,7 @@ def run_sft(
         save_strategy="steps" if save_steps > 0 else "no",
         save_steps=save_steps if save_steps > 0 else None,
         save_total_limit=config.SAVE_TOTAL_LIMIT,
-        report_to=common.wandb_report_to(enabled=use_wandb),
+        report_to=[],
         run_name=f"{config.MODEL_SLUG}-sft-seed{seed}",
         seed=seed,
         data_seed=seed,
@@ -189,7 +188,6 @@ def run_sft(
         ),
     )
     common.mark_done(folder, {"stage": "sft", "elapsed_s": elapsed_s, "eval_loss": eval_metrics.get("eval_loss")})
-    common.finish_wandb()
     logger.info("sft seed%s: finished in %.1fs; weights saved to %s", seed, elapsed_s, folder / "model")
     del trainer, model
     gc.collect()

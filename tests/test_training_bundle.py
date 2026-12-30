@@ -438,11 +438,10 @@ def _load_dpo_with_publish_stubs(monkeypatch, events):
     monkeypatch.setitem(sys.modules, "config", load_training_module("config"))
     stubs = {
         "common": types.SimpleNamespace(
-            finish_wandb=lambda: events.append("finish_wandb"),
             write_json=lambda path, payload: events.append(("write_json", path.name, payload["checkpoint_hf_repo"])),
             runtime_metadata=lambda seed, manifest: manifest,
         ),
-        "pair_dpo": types.SimpleNamespace(PairLoggingDPOTrainer=object, log_wandb_checkpoint_ref=None),
+        "pair_dpo": types.SimpleNamespace(PairLoggingDPOTrainer=object),
         "publish_dpo": types.SimpleNamespace(maybe_publish_arm=None),
         "pair_metrics": types.SimpleNamespace(),
         "torch": types.SimpleNamespace(),
@@ -453,7 +452,7 @@ def _load_dpo_with_publish_stubs(monkeypatch, events):
     return load_training_module("dpo"), stubs
 
 
-def test_dpo_logs_a_failed_upload_or_wandb_reference_and_goes_on(tmp_path, monkeypatch, caplog):
+def test_dpo_logs_a_failed_upload_and_goes_on(tmp_path, monkeypatch, caplog):
     events = []
     dpo_mod, stubs = _load_dpo_with_publish_stubs(monkeypatch, events)
 
@@ -461,12 +460,9 @@ def test_dpo_logs_a_failed_upload_or_wandb_reference_and_goes_on(tmp_path, monke
         raise OSError("503 from the Hub")
 
     stubs["publish_dpo"].maybe_publish_arm = fail
-    dpo_mod._publish_and_finish_wandb("audit_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
-    assert events == ["finish_wandb"]
+    dpo_mod._publish("audit_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
+    assert events == []
     assert "audit_dpo seed42" in caplog.text and "503 from the Hub" in caplog.text
-    events.clear()
     stubs["publish_dpo"].maybe_publish_arm = lambda *args, **kwargs: ("auditdpo/qwen3-0.6b-full-dpo", "abc")
-    stubs["pair_dpo"].log_wandb_checkpoint_ref = fail
-    dpo_mod._publish_and_finish_wandb("full_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
-    assert events == [("write_json", "manifest.json", "auditdpo/qwen3-0.6b-full-dpo"), "finish_wandb"]
-    assert "full_dpo seed42" in caplog.text
+    dpo_mod._publish("full_dpo", 42, tmp_path, {}, out_dir=tmp_path, publish=True)
+    assert events == [("write_json", "manifest.json", "auditdpo/qwen3-0.6b-full-dpo")]

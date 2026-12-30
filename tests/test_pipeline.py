@@ -8,7 +8,7 @@ import pytest
 
 from audit_dpo.eval import jobs
 
-STEPS = ["start", "data", "gpu", "judge", "score", "analysis", "figures", "publish", "end"]
+STEPS = ["start", "data", "gpu", "judge", "score", "analysis", "figures", "publish", "dashboard", "end"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Metaflow runs on macOS and Linux only")

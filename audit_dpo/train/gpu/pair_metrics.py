@@ -478,7 +478,7 @@ class HealthMetricsTracker:
             logs["eval_margin_gap"] = self.last_train_margin - float(logs["eval_rewards/margins"])
 
     def enrich(self, logs: dict[str, float], step: int) -> None:
-        """Mutate ``logs`` in-place with health diagnostics before Trainer records history and calls W&B."""
+        """Mutate ``logs`` in-place with health diagnostics before Trainer records history."""
         is_train = "loss" in logs
         is_eval = "eval_loss" in logs
         if not (is_train or is_eval):

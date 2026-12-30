@@ -45,31 +45,6 @@ def use_bf16() -> bool:
     return torch.cuda.is_available() and torch.cuda.is_bf16_supported()
 
 
-def wandb_report_to(*, enabled: bool = True) -> list[str]:
-    """Return ['wandb'] when W&B is enabled and credentials exist (env or ~/.netrc), else []."""
-    if not enabled or not config.WANDB_ENABLED or os.environ.get("WANDB_MODE") == "disabled":
-        return []
-    netrc = Path.home() / ".netrc"
-    has_netrc = netrc.is_file() and "api.wandb.ai" in netrc.read_text(encoding="utf-8", errors="ignore")
-    if not (os.environ.get("WANDB_API_KEY") or has_netrc):
-        logger.info("wandb: no credentials found; logging locally only (run `wandb login` for live tracking)")
-        return []
-    if config.WANDB_ENTITY:
-        os.environ.setdefault("WANDB_ENTITY", config.WANDB_ENTITY)
-    os.environ.setdefault("WANDB_PROJECT", config.WANDB_PROJECT)
-    return ["wandb"]
-
-
-def finish_wandb() -> None:
-    """Close the active W&B run cleanly so each DPO arm and fold logs as its own separate run."""
-    try:
-        import wandb
-    except ImportError:
-        return
-    if wandb.run is not None:
-        wandb.finish()
-
-
 def set_deterministic(seed: int) -> None:
     """Seed Python, NumPy, PyTorch and enable deterministic GPU algorithms (warn-only for unsupported ops)."""
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")

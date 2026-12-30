@@ -7,13 +7,11 @@
 #   ./run_and_stop_vast.sh qwen3-1.7b-arena-hard  # Arena-Hard-Auto only, for SFT and every DPO method, after the
 #     # published replies; it uploads nothing, so no AUTO_STOP: copy them off first
 # Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
-# W&B: copy the key file to /etc/secrets/forge first (scp); it is written to ~/.netrc, never printed.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 HERE="$(pwd)"
 : "${1:?name the configuration: qwen3-0.6b, qwen3-1.7b or qwen3-1.7b-arena-hard (config.py MODELS)}"
-WANDB_KEY_FILE="${WANDB_KEY_FILE:-/etc/secrets/forge}"
 
 setup() {
   nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
@@ -27,18 +25,6 @@ setup() {
   if [[ ! -x .venv/bin/python ]]; then
     python3 -m venv .venv
     .venv/bin/pip install -q -r requirements.txt
-  fi
-  if [[ -f "${WANDB_KEY_FILE}" ]] && ! grep -qs "api.wandb.ai" ~/.netrc; then
-    .venv/bin/python - "${WANDB_KEY_FILE}" <<'EOF'
-import sys
-from pathlib import Path
-key = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
-netrc = Path.home() / ".netrc"
-netrc.touch(mode=0o600)
-netrc.chmod(0o600)  # private before the key is written, also when the file already existed
-with netrc.open("a", encoding="utf-8") as f:  # keep any other machine already in ~/.netrc
-    f.write(f"machine api.wandb.ai\n  login user\n  password {key}\n")
-EOF
   fi
   command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq tmux)
   mkdir -p out

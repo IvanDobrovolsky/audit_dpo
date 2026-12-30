@@ -73,7 +73,7 @@ def _pair_tables(
     return train_pairs, val_pairs
 
 
-def _publish_and_finish_wandb(
+def _publish(
     method: str,
     seed: int,
     folder: Path,
@@ -82,24 +82,22 @@ def _publish_and_finish_wandb(
     out_dir: Path | None,
     publish: bool,
 ) -> None:
-    """Upload the finished arm to Hugging Face (if enabled), log its ref to W&B, and close the W&B run."""
+    """Upload the finished arm to Hugging Face, if enabled, and record the commit in its manifest."""
     if publish:
         try:
             published = publish_dpo.maybe_publish_arm(method, seed, folder, out_dir=out_dir)
             if published is not None:
                 manifest["checkpoint_hf_repo"], manifest["checkpoint_hf_revision"] = published
                 common.write_json(folder / "manifest.json", common.runtime_metadata(seed, manifest))
-                pair_dpo.log_wandb_checkpoint_ref(method, seed, *published)
         except Exception as error:  # one failed upload must not stop the other arms
             logger.warning(
-                "%s seed%s: Hugging Face upload or W&B reference failed (python publish_dpo.py %s uploads it): %s: %s",
+                "%s seed%s: Hugging Face upload failed (python publish_dpo.py %s uploads it): %s: %s",
                 method,
                 seed,
                 config.MODEL_SLUG,
                 type(error).__name__,
                 error,
             )
-    common.finish_wandb()
 
 
 def run_dpo_arm(
@@ -117,7 +115,6 @@ def run_dpo_arm(
     save_steps: int = config.DPO_SAVE_STEPS,
     logging_steps: int = config.DPO_LOGGING_STEPS,
     precompute_ref: bool = True,
-    use_wandb: bool = True,
     publish: bool = True,
 ) -> Path:
     """Train one DPO arm and write weights, train_log.jsonl, pair_losses_{train,val}.parquet, val_metrics and done."""
@@ -147,7 +144,6 @@ def run_dpo_arm(
         logging_steps=logging_steps,
         precompute_ref=precompute_ref,
         run_name=f"{config.MODEL_SLUG}-{method}-seed{seed}",
-        use_wandb=use_wandb,
     )
     trainer = pair_dpo.build_dpo_trainer(
         model,
@@ -178,7 +174,6 @@ def run_dpo_arm(
         pair_dpo.save_ref_logps_cache(ref_dir / "val.parquet", eval_ds, val_pairs)
     curve = _eval_curve_from_history(list(trainer.state.log_history))
     val_summary = pair_metrics.summarize_val_pairs(val_pairs, curve, beta=config.DPO_BETA)
-    pair_dpo.log_wandb_val_summary(val_pairs, val_summary)
     common.save_weights_only(trainer.model, tokenizer, folder)
     elapsed_s = round(time.monotonic() - t0, 1)
     manifest = {
@@ -202,7 +197,7 @@ def run_dpo_arm(
     }
     _write_arm_outputs(folder, seed, train_pairs, val_pairs, val_summary, manifest)
     common.cleanup_checkpoints(folder / "trainer_tmp")
-    _publish_and_finish_wandb(method, seed, folder, manifest, out_dir=out_dir, publish=publish)
+    _publish(method, seed, folder, manifest, out_dir=out_dir, publish=publish)
     logger.info(
         "%s seed%s: done in %.1fs (val_loss=%s, acc=%s, train_pairs=%s)",
         method,

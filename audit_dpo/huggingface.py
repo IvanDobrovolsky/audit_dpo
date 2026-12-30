@@ -34,6 +34,14 @@ def download_revision(pin: config.Revision) -> Path:
     return pin.folder
 
 
+def model_file(repo: str, path: str, revision: str) -> str:
+    """Return a text file of a public model repo at a commit, downloaded once into data/hf/models/; no token is sent."""
+    folder = config.REPO_ROOT / "data" / "hf" / "models" / repo / revision
+    if not (folder / path).exists():
+        HfApi(token=False).hf_hub_download(repo, path, revision=revision, local_dir=folder)
+    return (folder / path).read_text(encoding="utf-8")
+
+
 def download_raw(http: httpx.Client, pin: config.RawPin) -> Path:
     """Download a file pinned by a commit's raw GitHub or Space URL unless it is there, whole or not at all."""
     if not pin.path.exists():

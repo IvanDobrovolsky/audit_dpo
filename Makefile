@@ -3,7 +3,8 @@ RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
 	length-subsets length-publish train-publish train-bundle train-host eval-pull eval-judge eval-score eval-publish eval-state \
-	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures pipeline
+	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures pipeline \
+	train-dashboard train-dashboard-ui
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -101,6 +102,17 @@ pipeline: .venv/bin/python
 	$(PY) -m audit_dpo.pipeline run --model $(or $(MODEL),qwen3-1.7b) --pay $(or $(PAY),False) \
 		--publish $(or $(PUBLISH),False) \
 		$(if $(HOST),--host $(HOST) --gpu-config $(CONFIG)) $(if $(METHODS),--methods "$(METHODS)")
+
+# The MLflow dashboards in runs/mlflow/ of every pinned training run and those in the GPU hosts' copies (MODEL=
+# qwen3-0.6b: that model only); make pipeline refreshes its model's, and with HOST= after each 5-minute copy.
+train-dashboard: .venv/bin/python
+	$(PY) -m audit_dpo.train.dashboard $(MODEL)
+
+# Serves the dashboards at http://127.0.0.1:5001, without MLflow's usage reports or its job runners.
+train-dashboard-ui: export MLFLOW_DISABLE_TELEMETRY = true
+train-dashboard-ui: export MLFLOW_SERVER_ENABLE_JOB_EXECUTION = false
+train-dashboard-ui: .venv/bin/python
+	.venv/bin/mlflow ui --backend-store-uri sqlite:///runs/mlflow/mlflow.db --port 5001
 
 figures: .venv/bin/python
 	$(PY) -m audit_dpo.figures.overview

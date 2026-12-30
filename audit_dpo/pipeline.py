@@ -1,4 +1,4 @@
-"""Run the study for one model as a Metaflow flow: inputs, GPU replies, judging, scores, analyses, figures, upload."""
+"""Run the study for one model as a Metaflow flow: inputs, GPU runs, judging, scores, analyses, upload, dashboards."""
 
 import hashlib
 import logging
@@ -116,11 +116,14 @@ class StudyFlow(FlowSpec):
 
     @step
     def gpu(self) -> None:
-        """Run --gpu-config on --host and copy its outputs into runs/, checked; pin each run's checkpoint from runs/."""
+        """Run --gpu-config on --host, its dashboards fed every 5 minutes, and copy its outputs into runs/, checked; pin."""
         self.collected = []
         if self.host:
             audit_dpo.train.bundle.main()
-            self.collected = audit_dpo.train.host.main(self.host, self.gpu_config, tuple(self.methods.split()))
+            from audit_dpo.train import dashboard  # here: MLflow loads slowly, and every step starts a new process
+
+            methods = tuple(self.methods.split())
+            self.collected = audit_dpo.train.host.main(self.host, self.gpu_config, methods, dashboard.live)
             check_collected(self.model, self.methods, self.collected)
         self.pinned = audit_dpo.pins.pin_checkpoints(audit_dpo.train.host.checkpoints(summary_files(self.model)))
         self.next(self.judge)
@@ -171,6 +174,14 @@ class StudyFlow(FlowSpec):
         if self.publish_runs:
             check_publishable(self.model, self.calls)
             self.revision = audit_dpo.eval.publish.main()
+        self.next(self.dashboard)
+
+    @step
+    def dashboard(self) -> None:
+        """Bring the model's MLflow dashboards up to each pinned run's logs and scores, tagged with this run."""
+        from audit_dpo.train import dashboard  # here, as in gpu
+
+        self.dashboards = dashboard.main((self.model,), metaflow_run=current.run_id)
         self.next(self.end)
 
     @step

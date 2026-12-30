@@ -92,10 +92,24 @@ def test_an_idle_host_gets_the_bundle_and_the_run_and_its_outputs_extend_runs(ru
 
 
 def test_a_running_host_is_waited_for_and_neither_sent_the_bundle_nor_started(runs, monkeypatch):
-    fake = Fake(up=[True, True, False])
+    fake, backups = Fake(up=[True, True, False]), []
     monkeypatch.setattr(host, "run", fake)
-    host.main(HOST, "qwen3-1.7b-arena-hard")
+    host.main(HOST, "qwen3-1.7b-arena-hard", on_backup=backups.append)
     assert not any("cat >" in x or "nohup" in x for x in fake.sent)
+    assert backups == [runs / host.BACKUPS / "qwen3-1.7b-arena-hard_root_203.0.113.7_18588.tar"] * 2
+
+
+def test_each_backup_is_written_whole_and_a_dashboard_failure_is_logged_and_the_wait_goes_on(runs, monkeypatch, caplog):
+    monkeypatch.setattr(host, "run", Fake(up=[True, True, False]))
+    seen = []
+
+    def on_backup(backup):
+        seen.append(backup.read_bytes())
+        raise ValueError("no store")
+
+    host.wait(HOST, runs / "backup.tar", every=0, on_backup=on_backup)
+    assert seen == [tar({f"out/{REPLIES}": b"published\nnew\n"})] * 3 and not (runs / "backup.tar.part").exists()
+    assert caplog.text.count("the dashboards were not updated: ValueError: no store") == 3
 
 
 def test_a_host_running_another_configuration_stops_before_any_wait(runs, monkeypatch):

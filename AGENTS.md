@@ -8,10 +8,11 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
 
 - `audit_dpo/`: one package. Its root holds the code and pins more than one step shares, `reproduce.py` and
   `pipeline.py`; one subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit),
-  `length/` (length against difficulty and the training subsets), `train/` (the training sets and the bundle;
-  `train/gpu/` is the GPU host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of
-  the results) and `figures/` (the paper's figures, one script each, with their shared `style.py`, and `docs_tables.py`,
-  which fills the result tables of `docs/overview.md`). A step imports only `audit_dpo/`'s root and earlier steps.
+  `length/` (length against difficulty and the training subsets), `train/` (the training sets, the bundle and the runs'
+  MLflow dashboards; `train/gpu/` is the GPU host's code), `eval/` (judging and scoring the benchmark replies),
+  `analysis/` (comparisons of the results) and `figures/` (the paper's figures, one script each, with their shared
+  `style.py`, and `docs_tables.py`, which fills the result tables of `docs/overview.md`). A step imports only
+  `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
 - `tests/`; `docs/overview.md` (the study plan, notes and future work), `docs/qwen3-0.6b-runs.md` (the keys and the
@@ -68,7 +69,8 @@ checks, review).
   panel-judge`, `make eval-score`); the figures share one `make figures`; `make pipeline` runs a model's scripts from
   `make data` to the figures as a Metaflow flow (`audit_dpo/pipeline.py`), each step skipping the work done and checking
   what it made: the GPU host's run with `HOST=`, the judge calls with `PAY=True`, then the scores, analyses and figures,
-  and `eval-publish` with `PUBLISH=True`; it ends with `make eval-state`, which reads each model's state from `runs/`
+  `eval-publish` with `PUBLISH=True` and the model's dashboards (`make train-dashboard`; with `HOST=` also after each
+  5-minute copy of the host's outputs); it ends with `make eval-state`, which reads each model's state from `runs/`
   and the pins and logs the one command that does its next step. The panel, length and their publish scripts run on
   their own. Settings live in the step's `config.py`; a script may take a command-line argument that picks one of the
   configurations defined there (the GPU's training: `python run_all.py qwen3-1.7b`).

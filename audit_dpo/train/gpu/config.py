@@ -209,7 +209,3 @@ DPO_PRECOMPUTE_REF_BATCH_SIZE = MODEL.dpo_precompute_ref_batch_size
 DATALOADER_NUM_WORKERS = MODEL.dataloader_num_workers
 DATASET_NUM_PROC = MODEL.dataset_num_proc
 HARDNESS_METHOD = "full_dpo"
-
-WANDB_ENTITY = "auditdpo"  # the team's W&B workspace: a run's W&B key must be one of its members'
-WANDB_PROJECT = "audit-dpo"
-WANDB_ENABLED = True

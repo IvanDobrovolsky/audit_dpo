@@ -44,7 +44,6 @@ def _score_fold(
     batch_size: int,
     grad_accum: int,
     precompute_ref: bool,
-    use_wandb: bool,
     ref_cache_path: Path,
 ) -> pd.DataFrame:
     """Train DPO on one fold and return exact per-pair DPO losses on the complementary held-out fold."""
@@ -65,7 +64,6 @@ def _score_fold(
         logging_steps=config.DPO_LOGGING_STEPS,
         precompute_ref=precompute_ref,
         run_name=f"{config.MODEL_SLUG}-{fold_name}-seed{seed}",
-        use_wandb=use_wandb,
     )
     trainer = pair_dpo.build_dpo_trainer(
         model,
@@ -86,7 +84,6 @@ def _score_fold(
     trainer.reset_pair_records("eval")
     trainer.evaluate()
     scored = trainer.pair_table("eval").assign(fold=fold_name)
-    common.finish_wandb()
     del trainer, model, ref_model
     gc.collect()
     if torch.cuda.is_available():
@@ -104,7 +101,6 @@ def run_two_fold_hardness(
     batch_size: int = config.DPO_BATCH_SIZE,
     grad_accum: int = config.DPO_GRAD_ACCUM,
     precompute_ref: bool = True,
-    use_wandb: bool = True,
 ) -> Path:
     """Run 2-fold held-out DPO scoring on full_dpo and save pair_losses_heldout.parquet (no weights kept)."""
     folder = common.run_dir("hardness_2fold", seed, out_dir)
@@ -134,7 +130,6 @@ def run_two_fold_hardness(
                 batch_size=batch_size,
                 grad_accum=grad_accum,
                 precompute_ref=precompute_ref,
-                use_wandb=use_wandb,
                 ref_cache_path=ref_cache,
             )
             pair_metrics.check_one_row_per_pair(table, list(heldout_part["prompt_id"]), f"hardness {fold_name}")

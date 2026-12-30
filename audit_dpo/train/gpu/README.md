@@ -40,16 +40,8 @@ On the laptop, `make train-bundle` packs this folder and `dataset.json` (the pin
 | File | Used for | Without it |
 |---|---|---|
 | `/etc/secrets/hf` | uploads to `config.HF_ORG` (`auditdpo`): each DPO method as it finishes, `publish_dpo.py`, `publish_sft.py` | `dpo.py` and `publish_dpo.py` log a warning and keep everything in `out/`; `publish_sft.py` stops |
-| `/etc/secrets/forge` (optional) | W&B: `run_and_stop_vast.sh` adds it to `~/.netrc`; the key's owner must be a member of the `WANDB_ENTITY` team (`auditdpo`) | no W&B; the training logs stay in `out/` |
 
 The token needs write access to `HF_ORG`; to publish elsewhere, change `HF_ORG` in `config.py`.
-
-## Turning off W&B and uploads
-
-- W&B: set `WANDB_MODE=disabled`, or `WANDB_ENABLED = False` in `config.py`. Without W&B credentials nothing is sent.
-- Your own W&B: `WANDB_ENTITY` and `WANDB_PROJECT` from the environment win over `config.WANDB_ENTITY` (the team's) and
-  `config.WANDB_PROJECT`.
-- Uploads: leave out `/etc/secrets/hf`.
 
 ## Setup
 
@@ -211,12 +203,12 @@ second and the third.
 2. Copy `out/<model>/` from the host into the laptop's `runs/<model>/` (`model/` is not needed) with `make train-host
    HOST=root@<ip>:<port> CONFIG=<config>` on the laptop (`METHODS="confirmed_dpo confirmedflipped_dpo"`: only those
    new methods):
-   - first copy to the host's `/etc/secrets/` the keys of Secrets, above: `hf` for a configuration that uploads, and
-     `forge` only if it is a W&B key of a member of the `auditdpo` team;
+   - first copy `/etc/secrets/hf`, of Secrets above, to the host for a configuration that uploads;
    - it sends the bundle and starts the run, unless one is running there (it stops if that one runs another
      configuration), and shows setup's warnings, such as a missing key; a configuration that trains stops first if
      the host has no `/etc/secrets/hf` to publish its checkpoints with;
-   - it backs up `out/` to `runs/gpu_backup/<config>_<host>.tar` every 5 minutes;
+   - it backs up `out/` to `runs/gpu_backup/<config>_<host>.tar` every 5 minutes; `make train-dashboard` adds the new
+     training logs in it to the MLflow dashboards, as `make pipeline HOST=...` does after each copy;
    - when the run exits with code 0, it copies each file under 100 MB, but `replies.partial.jsonl`, into `runs/`; it
      stops, copying nothing, if a host file would change a local file rather than add lines to it;
    - it pins in `pins.json` the checkpoint each new DPO run's `gen_summary.json` names, and stops if one differs from

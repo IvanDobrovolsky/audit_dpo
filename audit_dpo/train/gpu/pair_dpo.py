@@ -3,8 +3,8 @@
 Builds on Hugging Face TRL's ``DPOTrainer`` and ``DataCollatorForPreference`` (Apache-2.0,
 https://github.com/huggingface/trl). Modifications: (1) preserve integer ``pair_idx`` through collation so every
 example maps back to its UltraFeedback ``prompt_id``; (2) intercept ``get_batch_loss_metrics`` and ``dpo_loss`` to
-record per-pair losses, policy/reference log-probs, rewards, completion token lengths, and rich W&B metrics without
-altering TRL's math; (3) cache and reuse shared SFT reference log-probabilities across all DPO arms and folds.
+record per-pair losses, policy/reference log-probs, rewards, completion token lengths, and rich training metrics
+without altering TRL's math; (3) cache and reuse shared SFT reference log-probabilities across all DPO arms and folds.
 """
 
 import hashlib
@@ -13,7 +13,6 @@ from pathlib import Path
 
 import common
 import config
-import numpy as np
 import pair_metrics
 import pandas as pd
 import torch
@@ -133,63 +132,8 @@ def lookup_cached_ref_logps(cache_path: Path, raw_dataset: Dataset) -> tuple[lis
     return ref_chosen, ref_rejected
 
 
-def log_wandb_val_summary(val_pairs: pd.DataFrame, val_summary: dict[str, object]) -> None:
-    """Log end-of-arm validation histograms, the kl_by_length table and all summary scalars to the active W&B run."""
-    try:
-        import wandb
-    except ImportError:
-        return
-    if wandb.run is None or val_pairs.empty:
-        return
-    c_shift = (val_pairs["policy_chosen_logp"] - val_pairs["ref_chosen_logp"]).to_numpy(dtype=np.float64)
-    r_shift = (val_pairs["policy_rejected_logp"] - val_pairs["ref_rejected_logp"]).to_numpy(dtype=np.float64)
-    c_tok = np.maximum(val_pairs["chosen_tokens"].to_numpy(dtype=np.float64), 1.0)
-    r_tok = np.maximum(val_pairs["rejected_tokens"].to_numpy(dtype=np.float64), 1.0)
-    margin_pt = config.DPO_BETA * (c_shift / c_tok - r_shift / r_tok)
-    payload: dict[str, object] = {
-        "val_final/pair_dpo_loss_hist": wandb.Histogram(val_pairs["dpo_loss"].to_numpy()),
-        "val_final/pair_margin_hist": wandb.Histogram(val_pairs["margin"].to_numpy()),
-        "val_final/pair_margin_per_tok_hist": wandb.Histogram(margin_pt),
-        "val_final/pair_chosen_kl_hist": wandb.Histogram(c_shift),
-        "val_final/pair_rejected_kl_hist": wandb.Histogram(r_shift),
-        "val_final/pair_chosen_nll_delta_hist": wandb.Histogram(-c_shift / c_tok),
-    }
-    scalars = {
-        f"val_final/{k}": float(v)
-        for k, v in val_summary.items()
-        if isinstance(v, int | float) and not isinstance(v, bool)
-    }
-    payload.update(scalars)
-    kl_rows = val_summary.get("kl_by_length", [])
-    if isinstance(kl_rows, list) and kl_rows:
-        cols = list(kl_rows[0].keys())
-        payload["val_final/kl_by_length"] = wandb.Table(columns=cols, data=[[r[c] for c in cols] for r in kl_rows])
-    wandb.log(payload)
-
-
-def log_wandb_checkpoint_ref(method: str, seed: int, repo_id: str, revision: str) -> None:
-    """Record a published Hugging Face checkpoint revision and reference artifact on the active W&B run."""
-    try:
-        import wandb
-    except ImportError:
-        return
-    if wandb.run is None:
-        return
-    url = f"https://huggingface.co/{repo_id}/tree/{revision}"
-    wandb.run.summary["val_final/checkpoint_hf_repo"] = repo_id
-    wandb.run.summary["val_final/checkpoint_hf_revision"] = revision
-    wandb.run.summary["val_final/checkpoint_hf_url"] = url
-    artifact = wandb.Artifact(
-        name=f"{config.MODEL_SLUG}-{method}-seed{seed}",
-        type="model",
-        metadata={"repo": repo_id, "revision": revision, "method": method, "seed": seed},
-    )
-    artifact.add_reference(url, name="hf_checkpoint")
-    wandb.run.log_artifact(artifact)
-
-
 class PairLoggingDPOTrainer(DPOTrainer):
-    """DPOTrainer that captures per-pair DPO loss, log-probs, rewards, completion lengths, and rich W&B metrics."""
+    """DPOTrainer that captures per-pair DPO loss, log-probs, rewards, completion lengths, and rich training metrics."""
 
     def __init__(
         self,
@@ -361,7 +305,6 @@ def build_dpo_config(
     precompute_batch_size: int = config.DPO_PRECOMPUTE_REF_BATCH_SIZE,
     num_workers: int = config.DATALOADER_NUM_WORKERS,
     run_name: str | None = None,
-    use_wandb: bool = True,
 ) -> DPOConfig:
     """Return a standardized DPOConfig shared by every DPO method and the 2-fold hardness scoring."""
     bf16 = common.use_bf16()
@@ -392,7 +335,7 @@ def build_dpo_config(
         save_strategy="steps" if save_steps > 0 else "no",
         save_steps=save_steps if save_steps > 0 else None,
         save_total_limit=config.SAVE_TOTAL_LIMIT,
-        report_to=common.wandb_report_to(enabled=use_wandb),
+        report_to=[],
         run_name=run_name,
         seed=seed,
         data_seed=seed,

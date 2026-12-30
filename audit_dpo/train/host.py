@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import time
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 BUNDLE_DIR = "/root/training_bundle"  # where the bundle unpacks on the host
 MARK = "--- audit_dpo host ---"  # printed before a command's output, after any banner the host's shell prints
+BACKUPS = "gpu_backup"  # the folder under runs/ of each host run's latest copy of its outputs
 
 
 def ssh(host: str) -> list[str]:
@@ -75,7 +77,7 @@ def start(host: str, args: str) -> None:
     log = "/root/setup.log"
     started = f"nohup ./run_and_stop_vast.sh {args} > {log} 2>&1 < /dev/null"
     run(host, f"cd {BUNDLE_DIR} && {started} || {{ tail {log} >&2; exit 1; }}")  # setup's error, if it fails
-    for line in run(host, f"grep WARNING {log} || true").decode().splitlines():  # a missing key: no upload, no W&B
+    for line in run(host, f"grep WARNING {log} || true").decode().splitlines():  # a missing key: no upload
         logger.warning("host: %s", line)
     logger.info("host: started %s on %s", args, host)
 
@@ -87,13 +89,30 @@ def outputs(host: str, partial: bool) -> bytes:
     return run(host, f"cd {BUNDLE_DIR} && {found} | tar --null -T - -cf - || [ $? -eq 1 ]")  # 1: a file grew meanwhile
 
 
-def wait(host: str, backup: Path, every: float = 300, misses: int = 6) -> None:
+def save(backup: Path, archive: bytes) -> None:
+    """Write a copy of the host's outputs whole, so that a reader of it never finds half of one."""
+    part = backup.with_name(backup.name + ".part")
+    part.write_bytes(archive)
+    part.replace(backup)
+
+
+def follow(on_backup: Callable[[Path], None], backup: Path) -> None:
+    """Hand a new copy to on_backup, the dashboards; a failure there is logged and stops neither the wait nor the run."""
+    try:
+        on_backup(backup)
+    except Exception as e:  # the dashboards are a view of the copy: the copy matters, they can be refreshed later
+        logger.warning("host: the dashboards were not updated: %s: %s", type(e).__name__, e)
+
+
+def wait(
+    host: str, backup: Path, every: float = 300, misses: int = 6, on_backup: Callable[[Path], None] | None = None
+) -> None:
     """Back up the host's outputs every 5 minutes until its run ends; stop if the host is lost for 30 minutes."""
     lost = 0
     while True:
         try:
             up = running(host)
-            backup.write_bytes(outputs(host, partial=True))
+            save(backup, outputs(host, partial=True))
             lost = 0
         except (SystemExit, subprocess.TimeoutExpired) as e:  # a lost connection: the run goes on on the host
             lost += 1
@@ -101,6 +120,9 @@ def wait(host: str, backup: Path, every: float = 300, misses: int = 6) -> None:
             if lost == misses:
                 raise SystemExit(f"host: {host} unreachable {misses} times; the run may go on: run this again") from e
             up = True
+        else:
+            if on_backup:
+                follow(on_backup, backup)
         if not up:
             return
         time.sleep(every)
@@ -166,10 +188,12 @@ def check_token(host: str, gpu_config: str, methods: tuple[str, ...]) -> None:
         raise SystemExit(f"host: {host} has no {settings.HF_TOKEN_FILE} to publish its checkpoints with; copy it first")
 
 
-def main(host: str, gpu_config: str, methods: tuple[str, ...] = ()) -> list[str]:
+def main(
+    host: str, gpu_config: str, methods: tuple[str, ...] = (), on_backup: Callable[[Path], None] | None = None
+) -> list[str]:
     """Run a configuration on the host unless it runs there, wait, copy its outputs into runs/ and pin new runs."""
     args = " ".join([gpu_config, *methods])
-    backup = audit_dpo.config.RUNS_DIR / "gpu_backup" / f"{gpu_config}_{host.replace('@', '_').replace(':', '_')}.tar"
+    backup = audit_dpo.config.RUNS_DIR / BACKUPS / f"{gpu_config}_{host.replace('@', '_').replace(':', '_')}.tar"
     backup.parent.mkdir(parents=True, exist_ok=True)
     ended = len(exits(host))  # the runs that ended before this one
     if not running(host):
@@ -178,7 +202,7 @@ def main(host: str, gpu_config: str, methods: tuple[str, ...] = ()) -> list[str]
         start(host, args)
     elif not (command := session(host)).endswith(f"run_and_stop_vast.sh {args}"):
         raise SystemExit(f"host: {host} runs `{command}`, not {args}; wait for it to end, or stop it, first")
-    wait(host, backup)
+    wait(host, backup, on_backup=on_backup)
     if (last := exits(host)[ended:]) != ["exited with code 0"]:
         raise SystemExit(f"host: the run on {host} ended with {last or 'no exit line'}; see out/run.log there")
     collected = collect(outputs(host, partial=False))
