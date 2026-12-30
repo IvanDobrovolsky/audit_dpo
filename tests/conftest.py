@@ -1,4 +1,4 @@
-"""Shared test setup: no network, the repo's log lines captured, and data tests skipped without the pinned downloads."""
+"""Shared test setup: no network or key, the repo's log lines captured, and data tests skipped without the downloads."""
 
 import logging
 import socket
@@ -23,6 +23,13 @@ def no_network(monkeypatch):
     """Block socket.connect and socket.create_connection in every test."""
     monkeypatch.setattr(socket.socket, "connect", refuse_connection)
     monkeypatch.setattr(socket, "create_connection", refuse_connection)
+
+
+@pytest.fixture(autouse=True)
+def no_keys(monkeypatch, tmp_path):
+    """Point each API key and token file at a missing file of its own in tmp_path, so no test reads a real one."""
+    for name in ("OPENROUTER_KEY_FILE", "OPENAI_KEY_FILE", "HF_TOKEN_FILE"):
+        monkeypatch.setattr(config, name, str(tmp_path / f"missing-{name.lower()}"))
 
 
 @pytest.fixture(autouse=True)

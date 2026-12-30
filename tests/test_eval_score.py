@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 import pytest
 import sklearn
-from eval_fakes import stand_in
+from eval_fakes import SENT, cap, served, stand_in
 
 import audit_dpo.config
-from audit_dpo import openrouter
+from audit_dpo import openai_api, openrouter
 from audit_dpo.eval import alpaca_eval, arena_hard, config, jobs, judge, mt_bench, score
 
 REPLY = "A reply of our model."
@@ -29,6 +29,7 @@ def pulled(monkeypatch, tmp_path):
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
     monkeypatch.setattr(score, "OUT", tmp_path / "results" / "eval_benchmarks.csv")
+    monkeypatch.setattr(jobs, "check_extends_pinned", lambda root: None)  # its stand-in sits where a published run is
     generations = stand_in(REPLY)
     reference = json.loads(audit_dpo.config.INPUTS["alpaca_eval_reference"].path.read_text(encoding="utf-8"))
     alpaca = [
@@ -65,15 +66,16 @@ def arena_hard_reply(body):
 
 def fake_judge(body):
     """Answer as a fake judge: AlpacaEval prefers our reply at 0.9 wherever it is, MT-Bench rates turns 7 and 5."""
-    pin = next(j for j in config.JUDGES.values() if j["model"] == body["model"])
-    user = body["messages"][-1]["content"]
-    head = {"model": pin["served_models"][0], "provider": pin["served_provider"], "usage": {"cost": 0.001}}
-    if body["max_tokens"] == 4096:
+    user, alpaca = body["messages"][-1]["content"], "top_logprobs" in body
+    tokens = {"prompt_tokens": 1000, "completion_tokens": cap(body) if alpaca else 40}  # any hidden tokens, then one
+    head = served(body) | {"usage": {"cost": 0.001, **tokens}}
+    if cap(body) == 4096:
         return httpx.Response(200, json=head | {"choices": [{"message": {"content": arena_hard_reply(body)}}]})
-    if body["max_tokens"] == 1:
+    if alpaca:
         ours = "m" if user.index(f'"""{REPLY}"""') < user.index('"model_identifier": "M"') else "M"
         other = "M" if ours == "m" else "m"
         top = [{"token": ours, "logprob": math.log(0.9)}, {"token": other, "logprob": math.log(0.1)}]
+        top += [{"token": f"x{i}", "logprob": -20.0} for i in range(body["top_logprobs"] - 2)]
         logprobs = {"content": [{"token": ours, "logprob": math.log(0.9), "top_logprobs": top}]}
         return httpx.Response(200, json=head | {"choices": [{"message": {"content": ours}, "logprobs": logprobs}]})
     rating = 5 if "<|The Start of Assistant A's Conversation with User|>" in user else 7
@@ -89,11 +91,17 @@ def arena_hard_holds(row):
     arena = pd.read_parquet(config.EVAL / "judgments_arena_hard.parquet")
     assert len(arena) == 1000 * 2 and set(arena.verdict) == {"A=B", "B>A"} and arena.status.eq("ok").all()
     assert arena.groupby(["judge", "game"]).verdict.agg(set).to_dict() == {
-        (name, game): {"B>A" if game == 1 else "A=B"} for name in config.JUDGES for game in (1, 2)
+        (name, game): {"B>A" if game == 1 else "A=B"} for name in SENT for game in (1, 2)
     }
-    assert list(arena.question_index[arena.judge == "gpt-4o"]) == [i // 2 for i in range(1000)]
-    mine = arena[arena.judge == "gpt-4o"].assign(model="m")
+    assert list(arena.question_index[arena.judge == "gpt-6-luna"]) == [i // 2 for i in range(1000)]
+    mine = arena[arena.judge == "gpt-6-luna"].assign(model="m")
     assert arena_hard.model_win_rate(arena_hard.battles(mine)) == pytest.approx(row.ah_win_rate, abs=1e-6)  # again
+
+
+def serve(monkeypatch, handle):
+    """Answer every call, on OpenRouter or OpenAI's own API, with handle."""
+    for api in (openrouter, openai_api):
+        monkeypatch.setattr(api, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
 
 
 def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, monkeypatch):
@@ -104,12 +112,12 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
         posts.append(body)
         return fake_judge(body)
 
-    monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
+    serve(monkeypatch, handle)
     judge.main()
     assert len(posts) == (804 + 160 + 1000 + 2) * 2  # instruction 1 is a tie with no call; SLOW needs 2 more
     score.main()
     results = pd.read_csv(score.OUT)
-    assert list(results.judge) == list(config.JUDGES) and results.complete.all()
+    assert list(results.judge) == SENT and results.complete.all()  # retired GPT-4o logged no call: no row
     row = results.iloc[0]
     assert row.ae_win_rate == pytest.approx(100 * (804 * 0.9 + 0.5) / 805, abs=1e-5)
     assert (row.ae_n_total, row.ae_n_missing) == (805, 0)
@@ -127,12 +135,12 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     alpaca = pd.read_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
     assert len(alpaca) == 805 * 2 and alpaca.loc[alpaca.alpaca_index == 1, "status"].eq("unjudged").all()
     assert set(alpaca[["model", "arm", "seed"]].itertuples(index=False, name=None)) == {("qwen3-0.6b", "sft", 42)}
-    mine = alpaca[alpaca.judge == "gpt-4o"]  # the tables give the results again, as the Q3 analysis will use them
+    mine = alpaca[alpaca.judge == "gpt-6-luna"]  # the tables give the results again, as the Q3 analysis uses them
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
     lc, _, c = alpaca_eval.lc_win_rate(mine, gamed)
     assert (lc, c) == (pytest.approx(row.ae_lc_win_rate, abs=1e-5), pytest.approx(row.ae_lc_c, abs=1e-6))
     mt = pd.read_parquet(config.EVAL / "judgments_mt_bench.parquet")
-    assert mt_bench.scores(mt[mt.judge == "gpt-4o"])["average"] == row.mt_average
+    assert mt_bench.scores(mt[mt.judge == "gpt-6-luna"])["average"] == row.mt_average
     assert mt.reply_empty.sum() == 2 and set(mt.reply_special_tokens) == {0, 2}  # one blank reply, for each judge
 
 
@@ -140,9 +148,9 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
     def handle(request):
         body = json.loads(request.content)
         poem = "poem" in body["messages"][-1]["content"].split("## Model Outputs")[0]
-        if poem and body["model"] == config.JUDGES["gpt-4o"]["model"]:
+        if poem and body["model"] == config.JUDGES["gpt-6-luna"]["model"]:
             return httpx.Response(503)
-        if poem and body["max_tokens"] > 1:  # the second judge answers MT-Bench's poem turn with no rating
+        if poem and "top_logprobs" not in body:  # the other judge answers MT-Bench's poem turn with no rating
             reply = fake_judge(body).json()
             reply["choices"][0]["message"]["content"] = "Fine."
             return httpx.Response(200, json=reply)
@@ -152,24 +160,24 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
     unanswered = sum("poem" in g.turns[0] for g in generations["alpaca_eval"])
     unrated = sum("poem" in j.messages[-1]["content"] for j in jobs.mt_bench_jobs(generations["mt_bench"]))
     nap = openrouter.time.sleep
-    monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(handle)))
+    serve(monkeypatch, handle)
     monkeypatch.setattr(openrouter.time, "sleep", lambda seconds: nap(0.0005))  # retries and polling, made short
     judge.main()
     score.main()
     results = pd.read_csv(score.OUT).set_index("judge")
-    assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v4.1-flash", "complete"]
+    assert not results.loc["gpt-6-luna", "complete"] and results.loc["deepseek-v4.1-flash", "complete"]
     assert (
-        0 < unanswered == results.loc["gpt-4o", "ae_n_missing"]
+        0 < unanswered == results.loc["gpt-6-luna", "ae_n_missing"]
         and results.loc["deepseek-v4.1-flash", "ae_n_missing"] == 0
     )
     mt = results[["mt_n_rated", "mt_n_unrated", "mt_n_unanswered"]]
-    assert mt.loc["gpt-4o"].tolist() == [160 - unrated, 0, unrated] and unrated > 0
+    assert mt.loc["gpt-6-luna"].tolist() == [160 - unrated, 0, unrated] and unrated > 0
     assert mt.loc["deepseek-v4.1-flash"].tolist() == [160 - unrated, unrated, 0]
     games = [j.messages[1]["content"] for j in jobs.arena_hard_jobs(generations["arena_hard"])]
     poems, slow = sum("poem" in g for g in games), sum(SLOW in g and "poem" not in g for g in games)
     arena = results[["ah_n_verdicts", "ah_n_unanswered", "ah_n_second_attempts"]]
     assert (
-        arena.loc["gpt-4o"].tolist() == [1000 - poems, poems, slow] and poems > 0
+        arena.loc["gpt-6-luna"].tolist() == [1000 - poems, poems, slow] and poems > 0
     )  # the second judge's are answered again
     assert arena.loc["deepseek-v4.1-flash"].tolist() == [1000, 0, poems + slow]
 
@@ -180,23 +188,66 @@ def test_scoring_stops_with_no_pulled_replies(monkeypatch, tmp_path):
         score.main()
 
 
-def test_a_judge_with_no_calls_yet_gets_no_scores(pulled):
-    score.main()  # nothing judged: only the tie has a preference
+def test_a_judge_with_no_answered_call_gets_no_scores_and_one_with_no_logged_call_no_row(pulled):
+    line = {"benchmark": "mt_bench", "prompt_id": "mt_81", "turn": 1, "request": "r", "status": "error"}
+    path = jobs.log_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b/sft/seed42", "gpt-6-luna")
+    path.parent.mkdir(parents=True)
+    openrouter.append(path, line | {"error": "HTTP 503"})  # one call tried, none answered
+    score.main()  # nothing answered: only the tie has a preference
     results = pd.read_csv(score.OUT)
+    assert list(results.judge) == ["gpt-6-luna"]  # GPT-4o and DeepSeek logged no call for the run
     assert results.ae_win_rate.isna().all() and results.ae_lc_win_rate.isna().all() and not results.complete.any()
     assert results.ae_lc_c.isna().all()
     assert (results.mt_n_rated == 0).all()
+    tables = [pd.read_parquet(config.EVAL / f"judgments_{name}.parquet") for name in ("alpaca_eval", "mt_bench")]
+    assert all(set(table.judge) == {"gpt-6-luna"} for table in tables)
+
+
+def test_a_retired_judge_is_scored_only_on_the_benchmarks_it_judged_and_its_row_stays_complete(pulled, monkeypatch):
+    serve(monkeypatch, answer)
+    monkeypatch.setattr(config, "RETIRED", ())  # GPT-4o judged once, before it was retired
+    judge.main()
+    path = jobs.log_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b/sft/seed42", "gpt-4o")
+    lines = path.read_text(encoding="utf-8").split("\n")
+    path.write_text("\n".join(line for line in lines if '"arena_hard"' not in line), encoding="utf-8")  # never AH
+    monkeypatch.setattr(config, "RETIRED", ("gpt-4o",))
+    score.main()
+    results = pd.read_csv(score.OUT)
+    assert list(results.judge) == list(config.JUDGES) and results.complete.all()
+    retired = results.judge == "gpt-4o"
+    assert results[retired].ah_win_rate.isna().all() and results[~retired].ah_win_rate.notna().all()
+    assert (results.mt_n_rated == 160).all()
+    assert "gpt-4o" not in set(pd.read_parquet(config.EVAL / "judgments_arena_hard.parquet").judge)
+
+
+def test_a_judge_that_began_a_model_gets_a_row_for_each_of_its_runs_and_one_it_has_not_reached_is_incomplete(
+    pulled, logs
+):
+    first = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
+    second = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "full_dpo", 42)
+    second.parent.mkdir(parents=True)
+    second.write_bytes(first.read_bytes())
+    line = {"benchmark": "mt_bench", "prompt_id": "mt_81", "turn": 1, "request": "r", "status": "error"}
+    path = jobs.log_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b/sft/seed42", "gpt-6-luna")
+    path.parent.mkdir(parents=True)
+    openrouter.append(path, line | {"error": "HTTP 503"})  # GPT-6 Luna began qwen3-0.6b; DeepSeek did not
+    score.main()
+    results = pd.read_csv(score.OUT)
+    assert list(zip(results.arm, results.judge, strict=True)) == [("sft", "gpt-6-luna"), ("full_dpo", "gpt-6-luna")]
+    assert not results.complete.any()
+    assert "gpt-6-luna has judged other qwen3-0.6b runs but not qwen3-0.6b/full_dpo/seed42 yet" in "\n".join(logs())
 
 
 def test_a_run_with_no_arena_hard_replies_is_scored_on_the_rest_and_complete(pulled, monkeypatch):
     path = jobs.generations_path(audit_dpo.config.RUNS_DIR, "qwen3-0.6b", "sft", 42)
     lines = path.read_text(encoding="utf-8").splitlines()
     path.write_text("".join(line + "\n" for line in lines if '"arena_hard"' not in line), encoding="utf-8")
-    monkeypatch.setattr(openrouter, "client", lambda key_file: httpx.Client(transport=httpx.MockTransport(answer)))
+    serve(monkeypatch, answer)
     judge.main()
     score.main()
     results = pd.read_csv(score.OUT)
-    assert results.ae_win_rate.notna().all() and (results.mt_n_rated == 160).all() and results.complete.all()
+    assert list(results.judge) == SENT and results.ae_win_rate.notna().all() and results.complete.all()
+    assert (results.mt_n_rated == 160).all()
     assert "ah_win_rate" not in results and not (config.EVAL / "judgments_arena_hard.parquet").exists()
 
 

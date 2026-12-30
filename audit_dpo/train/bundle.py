@@ -140,11 +140,12 @@ def files() -> dict[str, bytes]:
 
 
 def dataset_pointer() -> bytes:
-    """Return dataset.json: the published repo and revision the host loads, and each model's methods."""
-    pin = audit_dpo.config.INPUTS["training_sets"]
+    """Return dataset.json: the training sets' repo and revision, each model's methods, and the published replies."""
+    pin, replies = audit_dpo.config.INPUTS["training_sets"], audit_dpo.config.REVISIONS["eval"]
     sets = audit_dpo.config.TRAINING_SETS
     methods = {model: [arm for arm in arms if arm in sets] for model, arms in audit_dpo.config.MODEL_ARMS.items()}
     pointer = {"repo": pin.repo, "revision": pin.revision, "methods": methods}
+    pointer["replies"] = {"repo": replies.repo, "revision": replies.revision}  # what generate.py's extending runs keep
     return (json.dumps(pointer, indent=1) + "\n").encode("utf-8")
 
 

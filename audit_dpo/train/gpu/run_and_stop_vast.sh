@@ -4,13 +4,15 @@
 #   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
 #   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)
 #   ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo  # only the arms named (config.ARM_STAGES)
+#   ./run_and_stop_vast.sh qwen3-1.7b-arena-hard  # Arena-Hard-Auto only, for SFT and every DPO method, after the
+#     # published replies; it uploads nothing, so no AUTO_STOP: copy them off first
 # Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
 # W&B: copy the key file to /etc/secrets/forge first (scp); it is written to ~/.netrc, never printed.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-: "${1:?name the model: qwen3-0.6b or qwen3-1.7b}"
+: "${1:?name the configuration: qwen3-0.6b, qwen3-1.7b or qwen3-1.7b-arena-hard (config.py MODELS)}"
 WANDB_KEY_FILE="${WANDB_KEY_FILE:-/etc/secrets/forge}"
 
 setup() {

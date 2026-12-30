@@ -33,7 +33,7 @@ flowchart LR
     panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
     length["<b>length</b><br/>Answer length vs Selective DPO's difficulty,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
     train["<b>train</b><br/>SFT, then DPO on 8 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO<br/>post-hoc: Confirmed DPO,<br/>Confirmed+Flipped DPO"]
-    eval["<b>eval</b><br/>GPT-4o and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
+    eval["<b>eval</b><br/>GPT-4o, GPT-6 Luna and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
     analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
     data --> panel --> train --> eval --> analysis
     data --> length --> train
@@ -79,13 +79,14 @@ To reproduce every experiment and result individually, including those that requ
 | train | `make train-publish` | [`auditdpo/train`](https://huggingface.co/datasets/auditdpo/train) | the training sets |
 |  | `make train-bundle` | `runs/training_bundle.tar` | Bundle GPU host's code |
 |  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, the DPO methods, 2-fold difficulty and replies on the GPU host |
-| eval | `make eval-judge` | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
+| eval | `make eval-judge` (`MODEL=qwen3-1.7b` for one model) | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
 |  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
 |  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json), [`analysis_rank_bins.csv`](results/analysis_rank_bins.csv) | our difficulty vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
 |  | `make analysis-readings` | [`analysis_readings.csv`](results/analysis_readings.csv) | step 6's readings of Confirmed and Confirmed+Flipped DPO |
+|  | `make analysis-direction` | [`analysis_direction.csv`](results/analysis_direction.csv) | each pair's Arena-Hard-Auto difference beside AlpacaEval LC's and MT-Bench's (Next steps 1) |
 | figures | `make figures` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
 |  |  | [`figure_difficulty_map.pdf`](results/figure_difficulty_map.pdf) | AI judges' verdicts along Selective DPO's difficulty order |
 |  |  | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
@@ -185,6 +186,7 @@ Secrets for the paid and publishing steps
 | Secret | File |
 |---|---|
 | OpenRouter API key | `/etc/secrets/open-router` |
+| OpenAI API key | `/etc/secrets/openai` |
 | Hugging Face token | `/etc/secrets/hf` |
 | W&B API key (optional) | `/etc/secrets/forge` |
 

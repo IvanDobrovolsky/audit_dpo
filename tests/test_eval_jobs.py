@@ -6,10 +6,23 @@ import pytest
 from eval_fakes import stand_in
 
 import audit_dpo.config
-from audit_dpo.eval import arena_hard, jobs
+from audit_dpo.eval import arena_hard, config, jobs
 
 RAW = ("alpaca_eval_prompt", "mt_bench_prompts", "mt_bench_reference", "mt_bench_questions")
 RAW += ("arena_hard_judge_config", "arena_hard_baseline")
+RUN = "qwen3-1.7b/audit_dpo/seed42"
+LOGS = [f"eval/{judge}/qwen3-1.7b_audit_dpo_seed42.jsonl" for judge in config.JUDGES]
+PUBLISHED = {  # one run's files in the pinned eval revision
+    f"{RUN}/generations.jsonl": '{"prompt_id": "alpaca_0000"}\n{"prompt_id": "mt_81"}\n',
+    f"{RUN}/gen_summary.json": '{"arm": "audit_dpo"}\n',
+    **{log: '{"status": "error"}\n{"status": "ok"}\n' for log in LOGS},
+}
+CHANGES = {  # a changed reply line with a line added after it, a changed summary, a shortened log and a missing one
+    f"{RUN}/generations.jsonl": '{"prompt_id": "alpaca_0000"}\n{"prompt_id": "mt_82"}\n{"prompt_id": "arena"}\n',
+    f"{RUN}/gen_summary.json": '{"arm": "sft"}\n',
+    LOGS[0]: '{"status": "error"}\n',
+    LOGS[1]: None,
+}
 
 
 @pytest.fixture
@@ -146,3 +159,80 @@ def test_a_run_with_no_arena_hard_replies_is_judged_on_the_rest_and_a_part_of_th
     path.write_text("".join(g.model_dump_json() + "\n" for g in items), encoding="utf-8")
     with pytest.raises(SystemExit, match="lacks items or replies"):
         jobs.read_generations(path)
+
+
+def test_a_reply_holding_a_line_separator_stays_one_item(tmp_path):
+    reply = "one\u2028two\u2029three\x85four"
+    items = [
+        {"benchmark": name, "prompt_id": f"{name}_{i}", "category": "c", "turns": ["Q"], "responses": [reply]}
+        | {"finish_reasons": ["stop"]}
+        for name in ("alpaca_eval", "mt_bench")
+        for i in range(jobs.COUNTS[name])
+    ]
+    path = tmp_path / "generations.jsonl"
+    path.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items), encoding="utf-8")
+    found = jobs.read_generations(path)  # generate.py writes the replies as they are, U+2028 included
+    assert {name: len(found[name]) for name in jobs.COUNTS} == {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 0}
+    assert {response for group in found.values() for item in group for response in item.responses} == {reply}
+
+
+@pytest.fixture
+def published(monkeypatch, tmp_path):
+    """Pin a fake eval revision holding one run, pulled unchanged into tmp_path/runs; return that runs folder."""
+    monkeypatch.setattr(audit_dpo.config, "REPO_ROOT", tmp_path)
+    for root in (audit_dpo.config.REVISIONS["eval"].folder, tmp_path / "runs"):
+        for name, text in PUBLISHED.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8", newline="\n")
+    return tmp_path / "runs"
+
+
+def change(root, name, text):
+    """Rewrite a pulled file, or delete it if text is None."""
+    if text is None:
+        (root / name).unlink()
+    else:
+        (root / name).write_text(text, encoding="utf-8", newline="\n")
+
+
+def test_a_pulled_run_unchanged_or_extended_passes_and_a_run_not_pulled_needs_none_of_its_files(published):
+    jobs.check_extends_pinned(published)
+    for name in (f"{RUN}/generations.jsonl", *LOGS):
+        with (published / name).open("a", encoding="utf-8", newline="\n") as f:
+            f.write('{"benchmark": "arena_hard"}\n')
+    (published / RUN / "gen_summary_arena_hard.json").write_text("{}\n", encoding="utf-8")
+    jobs.check_extends_pinned(published)  # Arena-Hard's replies and judge calls added after the published lines
+    change(published, f"{RUN}/generations.jsonl", None)
+    change(published, LOGS[0], None)
+    jobs.check_extends_pinned(published)  # a run not pulled is not judged, and a file not there is not published
+
+
+def test_a_shortened_log_of_a_run_not_pulled_stops_as_publish_uploads_every_log(published):
+    change(published, f"{RUN}/generations.jsonl", None)
+    change(published, LOGS[0], '{"status": "error"}\n')
+    with pytest.raises(SystemExit, match="not as published") as stop:
+        jobs.check_extends_pinned(published)
+    assert [path for path in PUBLISHED if path in str(stop.value)] == [LOGS[0]]
+
+
+@pytest.mark.parametrize("name", list(CHANGES))
+def test_a_changed_reply_or_summary_or_a_shortened_or_missing_log_stops(published, name):
+    change(published, name, CHANGES[name])
+    with pytest.raises(SystemExit, match="not as published") as stop:
+        jobs.check_extends_pinned(published)
+    assert [path for path in PUBLISHED if path in str(stop.value)] == [name]
+
+
+def test_every_file_not_as_published_is_listed_in_one_stop(published):
+    for name, text in CHANGES.items():
+        change(published, name, text)
+    with pytest.raises(SystemExit) as stop:
+        jobs.check_extends_pinned(published)
+    assert [path for path in PUBLISHED if path in str(stop.value)] == list(CHANGES)
+
+
+def test_no_pinned_eval_revision_stops_before_any_run_is_read(published, monkeypatch):
+    other = audit_dpo.config.Revision(repo="auditdpo/eval", revision="f" * 40)  # not downloaded
+    monkeypatch.setitem(audit_dpo.config.REVISIONS, "eval", other)
+    with pytest.raises(SystemExit, match="run make data"):
+        jobs.check_extends_pinned(published)

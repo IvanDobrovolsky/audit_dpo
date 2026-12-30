@@ -14,7 +14,9 @@ from audit_dpo.eval import alpaca_eval, arena_hard, config, mt_bench
 logger = logging.getLogger(__name__)
 
 COUNTS = {"alpaca_eval": 805, "mt_bench": 80, "arena_hard": 500}  # the items each judged benchmark has
-NOT_RUN = "arena_hard"  # its code is kept, but it is not generated or judged (docs/overview.md Step 6)
+RUN_FILES = ("generations.jsonl", "gen_summary.json", "gen_summary_arena_hard.json")  # a run's published files
+# The benchmark a run may lack: Arena-Hard-Auto runs only where docs/overview.md's Next steps run it.
+NOT_RUN = "arena_hard"
 
 
 class Generation(BaseModel):
@@ -88,7 +90,8 @@ def generations_path(root: Path, model: str, arm: str, seed: int) -> Path:
 
 def read_generations(path: Path) -> dict[str, list[Generation]]:
     """Return a run's judged items by benchmark; stop unless each has all its items (NOT_RUN may have none), answered."""
-    rows = [Generation.model_validate_json(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    lines = path.read_text(encoding="utf-8").split("\n")  # not splitlines(), which splits at a U+2028 inside a reply
+    rows = [Generation.model_validate_json(line) for line in lines if line]
     by_benchmark = {name: [r for r in rows if r.benchmark == name] for name in COUNTS}
     counts = {name: len(items) for name, items in by_benchmark.items()}
     answered = all(len(r.responses) == len(r.turns) == len(r.finish_reasons) for r in rows)
@@ -222,3 +225,32 @@ def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
 def pulled_runs(root: Path) -> dict[str, list[Job]]:
     """Return the judge calls of every run under a runs folder, by model/arm/seed."""
     return {run: jobs(generations) for run, generations in pulled(root).items()}
+
+
+def published_files(pinned: Path, run: str) -> list[Path]:
+    """Return a pinned run's replies, generation summary and judge logs, relative to the pinned revision's folder."""
+    paths = [pinned / run / name for name in RUN_FILES]
+    paths += [log_path(pinned, run, judge) for judge in config.JUDGES]
+    return [path.relative_to(pinned) for path in paths if path.exists()]
+
+
+def starts_as(path: Path, pinned: Path) -> bool:
+    """Return whether a file exists and starts with its pinned copy's bytes."""
+    return path.exists() and path.read_bytes().startswith(pinned.read_bytes())
+
+
+def check_extends_pinned(root: Path) -> None:
+    """Stop unless each pinned eval file under root, and all of a pulled run's, starts with its published bytes."""
+    pinned = audit_dpo.config.REVISIONS["eval"].folder
+    if not pinned.exists():
+        raise SystemExit(f"jobs: the pinned eval revision is not in {pinned}; run make data first")
+    runs = [path.parent.relative_to(pinned).as_posix() for path in sorted(pinned.glob("*/*/seed*/generations.jsonl"))]
+    pulled = {run for run in runs if (root / run / "generations.jsonl").exists()}
+    # A run not pulled is not judged, but publish.py uploads every log under root: a file of it found there is checked.
+    files = [path for run in runs for path in published_files(pinned, run) if run in pulled or (root / path).exists()]
+    if changed := [path.as_posix() for path in files if not starts_as(root / path, pinned / path)]:
+        raise SystemExit(
+            f"jobs: these files under {root} are not as published in {pinned}, unchanged or with lines added after: "
+            f"{changed}; copy them back from there, as a changed reply or a lost log line would be judged again "
+            "(paid) and replace published results"
+        )

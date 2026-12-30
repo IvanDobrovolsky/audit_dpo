@@ -205,6 +205,13 @@ def test_a_torn_line_is_skipped_even_when_it_ends_in_a_brace_and_the_next_line_s
     assert openrouter.read_lines(tmp_path / "missing.jsonl") == []
 
 
+def test_a_line_holding_a_line_separator_is_read_whole_not_taken_for_a_torn_one(tmp_path):
+    path = tmp_path / "log.jsonl"
+    line = {"job": "a", "status": "ok", "text": "one\u2028two\u2029three\x85four"}
+    path.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert openrouter.read_lines(path) == [line]
+
+
 def test_a_job_is_done_when_its_last_line_is_ok_or_rejected():
     lines = pd.DataFrame(
         {

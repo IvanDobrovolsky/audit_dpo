@@ -196,23 +196,37 @@ def summary(
     return head | scores | replies | run | environment()
 
 
+def judged(root: Path, pulled: dict[str, Generations]) -> dict[tuple[str, str], pd.DataFrame]:
+    """Return the logged calls of each run and judge given a row: a retired judge's judged runs, a sent one's models."""
+    calls = {(run, judge): jobs.read_calls(root, run, judge) for run in pulled for judge in config.JUDGES}
+    begun = {(run.split("/")[0], judge) for (run, judge), logged in calls.items() if not logged.empty}
+    kept = {}
+    for (run, judge), logged in calls.items():
+        if logged.empty and (judge in config.RETIRED or (run.split("/")[0], judge) not in begun):
+            continue  # a retired judge that never judged this run, or a model this judge has not begun
+        if logged.empty:  # its row is incomplete, so the figures and tables wait for it
+            logger.warning("%s has judged other %s runs but not %s yet", judge, run.split("/")[0], run)
+        kept[(run, judge)] = logged
+    return kept
+
+
 def score_all(
     root: Path, pulled: dict[str, Generations], gamed: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Return the per-prompt tables of every run and judge, and the results, one row per run and judge."""
+    """Return the per-prompt tables of every run and judge, and the results, one row per run and judge with calls."""
     tables, results = {name: [] for name in jobs.COUNTS}, []
     rows = {"alpaca_eval": alpaca_eval_rows, "mt_bench": mt_bench_rows, "arena_hard": arena_hard_rows}
-    for run, generations in pulled.items():
-        for judge in config.JUDGES:
-            calls, head = jobs.read_calls(root, run, judge), run_columns(run, judge)
-            last = jobs.last_attempts(calls)
-            found = {name: rows[name](generations, judge, last) for name in jobs.COUNTS if generations[name]}
-            results.append(summary(head, found, gamed, calls.cost_usd.astype(float).sum()))
-            for name, table in found.items():
-                tables[name].append(table.assign(**head))
-            logger.info(
-                "%s %s: %s", run, judge, {k: round(float(v), 2) for k, v in results[-1].items() if k.endswith("rate")}
-            )
+    for (run, judge), calls in judged(root, pulled).items():
+        generations, head, last = pulled[run], run_columns(run, judge), jobs.last_attempts(calls)
+        # A retired judge is scored only on the benchmarks it judged: it is sent no new benchmark's calls.
+        kept = [name for name in jobs.COUNTS if judge not in config.RETIRED or (calls.benchmark == name).any()]
+        found = {name: rows[name](generations, judge, last) for name in kept if generations[name]}
+        results.append(summary(head, found, gamed, calls.cost_usd.astype(float).sum()))
+        for name, table in found.items():
+            tables[name].append(table.assign(**head))
+        logger.info(
+            "%s %s: %s", run, judge, {k: round(float(v), 2) for k, v in results[-1].items() if k.endswith("rate")}
+        )
     return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}, pd.DataFrame(results)
 
 
@@ -231,7 +245,7 @@ def write(tables: dict[str, pd.DataFrame], results: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    """Score every pulled run for each judge, write the tables and the results, and log the runs not pulled."""
+    """Score every pulled run for each judge that judged it, write the tables and results, log the runs not pulled."""
     pulled = jobs.pulled(audit_dpo.config.RUNS_DIR)
     if not pulled:
         raise SystemExit("score: no pulled replies under runs/ yet")

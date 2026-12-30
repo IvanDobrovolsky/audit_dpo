@@ -1,6 +1,7 @@
 """Tests of training only named methods on a GPU host: run_all, dpo, ref_cache and publish_dpo, without torch or network."""
 
 import json
+import logging
 import sys
 import types
 from pathlib import Path
@@ -106,6 +107,21 @@ def test_run_all_runs_the_arm_stages_with_the_named_arms_and_every_stage_without
     monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b"])
     run_all.main()
     assert ran == [[f"{stage}.py", "qwen3-1.7b"] for stage in tcfg.STAGES]
+
+
+def test_the_arena_hard_configuration_runs_only_generate_py_and_passes_it_its_own_name(monkeypatch, caplog):
+    ran = []
+    five = ["full_dpo", "selective_dpo", "audit_dpo", "confirmed_dpo", "confirmedflipped_dpo"]
+    _, run_all = _load("run_all", monkeypatch, ["qwen3-1.7b-arena-hard", *five], {"common": _common()})
+    monkeypatch.setattr(run_all.subprocess, "run", lambda args, check: ran.append([Path(args[2]).name, *args[3:]]))
+    caplog.set_level(logging.INFO, logger=run_all.logger.name)
+    run_all.main()
+    assert ran == [["generate.py", "qwen3-1.7b-arena-hard", *five]]  # its slug, qwen3-1.7b, would load the base one
+    assert "run_all: qwen3-1.7b-arena-hard full_dpo" in caplog.text
+    ran.clear()
+    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b-arena-hard"])
+    run_all.main()
+    assert ran == [["generate.py", "qwen3-1.7b-arena-hard"]]
 
 
 def _load_dpo(monkeypatch, argv, common, tcfg=None):

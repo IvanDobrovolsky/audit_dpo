@@ -1,7 +1,7 @@
 """Standalone configuration for SFT and DPO training on the GPU host."""
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -26,6 +26,11 @@ class ModelConfig:
     sft_model_repo: str = ""  # the checkpoint publish_sft.py published; used when no local SFT run exists
     sft_model_revision: str = ""  # the commit publish_sft.py logs
     dpo_model_revisions: dict[str, str] = field(default_factory=dict)  # published arm -> commit, for generate.py
+    gen_benchmarks: tuple[str, ...] = ("alpaca_eval", "mt_bench")  # what generate.py answers
+    # True: each run's published replies (dataset.json's "replies") stay the first lines of its generations.jsonl, and
+    # only gen_benchmarks are generated after them.
+    extends_published: bool = False
+    arm_stages: tuple[str, ...] = ("ref_cache", "dpo", "generate", "publish_dpo")  # what run_all.py runs for named arms
 
 
 MODELS = {
@@ -87,17 +92,26 @@ MODELS = {
         },
     ),
 }
+# Arena-Hard-Auto for the published 1.7B runs (docs/overview.md, Next steps 1): the same model and pins, generate only.
+MODELS["qwen3-1.7b-arena-hard"] = replace(
+    MODELS["qwen3-1.7b"],
+    stages=("generate",),
+    arm_stages=("generate",),
+    gen_benchmarks=("arena_hard",),
+    extends_published=True,
+)
 
 
-def model_from_command_line(argv: list[str]) -> ModelConfig:
-    """Return the model named as the script's argument (run_all.py qwen3-1.7b); stop with the choices otherwise."""
-    named = [MODELS[arg] for arg in argv[1:] if arg in MODELS]
+def model_from_command_line(argv: list[str]) -> str:
+    """Return the configuration named as the argument (run_all.py qwen3-1.7b); stop with the choices otherwise."""
+    named = [arg for arg in argv[1:] if arg in MODELS]
     if len(named) != 1:
-        sys.exit(f"name one model as the argument: {' or '.join(MODELS)}")
+        sys.exit(f"name one configuration as the argument: {' or '.join(MODELS)}")
     return named[0]
 
 
-MODEL = model_from_command_line(sys.argv)  # read on import, so every module and every default sees the chosen model
+MODEL_NAME = model_from_command_line(sys.argv)  # read on import, so every module and default sees the chosen model
+MODEL = MODELS[MODEL_NAME]
 BASE_MODEL = MODEL.base_model
 BASE_MODEL_REVISION = MODEL.base_model_revision
 MODEL_SLUG = MODEL.slug
@@ -118,9 +132,9 @@ MODEL_NAMES = {  # each DPO method's model name on Hugging Face; one seed, so no
     "confirmed_dpo": "confirmed-dpo",  # added after the first results, 1.7B only
     "confirmedflipped_dpo": "confirmed-flipped-dpo",  # added after the first results, 1.7B only
 }
-# run_all.py <model> <arm>... trains only the named arms, from Full DPO's published reference log-probs, answers the
-# benchmarks with them and uploads their replies, so the host can stop when it ends.
-ARM_STAGES = ("ref_cache", "dpo", "generate", "publish_dpo")
+# run_all.py <model> <arm>... runs the model's arm_stages for the named arms only; by default they train from Full
+# DPO's published reference log-probs, answer the benchmarks and upload their replies, so the host can stop at the end.
+ARM_STAGES = MODEL.arm_stages
 HF_TOKEN_FILE = "/etc/secrets/hf"  # Hugging Face token: the publish stages upload with it, generate.py reads it
 
 # Pinned UltraChat-200k SFT dataset (matches Selective DPO's SFT stage; separate from UltraFeedback DPO pairs).
@@ -162,9 +176,10 @@ MT_BENCH_TEMPERATURES = {
 GEN_MAX_NEW_TOKENS = {"alpaca_eval": 2048, "arena_hard": 4096, "mt_bench": 1024}
 GEN_TOP_P, GEN_TOP_K = 1.0, 50
 GEN_BATCH_SIZE = 16  # one decoding setting per batch; 16 keeps a 4,096-token Arena-Hard batch within one 80 GB GPU
-# Generated now (2026-11-30); Arena-Hard-Auto later. Its batches keep their numbers and seeds, so adding it only
-# generates the missing batches.
-GEN_BENCHMARKS = ("alpaca_eval", "mt_bench")
+# AlpacaEval and MT-Bench are generated with each run (2026-11-30). Arena-Hard-Auto's batches keep their numbers and
+# seeds, so a configuration that extends the published runs generates only its batches.
+GEN_BENCHMARKS = MODEL.gen_benchmarks
+EXTENDS_PUBLISHED = MODEL.extends_published
 DATASET_POINTER = Path(__file__).resolve().with_name("dataset.json")
 OUT_DIR = Path(__file__).resolve().with_name("out")
 

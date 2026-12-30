@@ -24,6 +24,16 @@ COMPARISONS = {
         ("confirmedflipped_dpo", "confirmed_dpo"),
     ),
 }
+# The pairs whose differences' signs direction.py compares across the benchmarks, each an arm minus its baseline:
+# decided 2026-12-29, after step 6's results (docs/overview.md, Next steps 1).
+DIRECTION_PAIRS = (
+    ("audit_dpo", "full_dpo"),
+    ("audit_dpo", "selective_dpo"),
+    ("confirmed_dpo", "selective_dpo"),
+    ("confirmedflipped_dpo", "selective_dpo"),
+    ("confirmedflipped_dpo", "confirmed_dpo"),
+    ("confirmedflipped_dpo", "audit_dpo"),
+)
 # Step 6's reading (docs/overview.md), fixed before its two runs for one run only: their LC win rates with GPT-4o on
 # Qwen3-1.7B at seed 42, against Audit and Selective DPO's there. No other size or seed is read until a rule is fixed.
 READING_RUN = ("qwen3-1.7b", 42, "gpt-4o")  # model, seed and judge

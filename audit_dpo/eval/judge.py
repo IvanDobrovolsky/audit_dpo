@@ -1,7 +1,8 @@
-"""Send every pulled run's benchmark replies to both judges (PAID); a rerun sends only the calls not done."""
+"""Send the pulled runs' benchmark replies to each judge not retired (PAID); a rerun sends only the calls not done."""
 
 import itertools
 import logging
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ import httpx
 
 import audit_dpo.config
 import audit_dpo.log
-from audit_dpo import openrouter
+from audit_dpo import openai_api, openrouter
 from audit_dpo.eval import config, jobs
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,8 @@ def warn_missing() -> None:
 
 
 def runs() -> dict[str, list[jobs.Job]]:
-    """Return the pulled runs and their calls."""
+    """Return the pulled runs and their calls, once the published ones are found unchanged or extended."""
+    jobs.check_extends_pinned(audit_dpo.config.RUNS_DIR)
     warn_missing()
     pulled = jobs.pulled_runs(audit_dpo.config.RUNS_DIR)
     if not pulled:
@@ -43,7 +45,12 @@ def filtered(attempt: openrouter.ScoredAttempt) -> bool:
     )
 
 
-def unusable(job: jobs.Job, attempt: openrouter.ScoredAttempt) -> str | None:
+def sent_judges() -> list[str]:
+    """Return the judges calls go to: every judge but the retired ones."""
+    return [name for name in config.JUDGES if name not in config.RETIRED]
+
+
+def unusable(job: jobs.Job, judge: str, attempt: openrouter.ScoredAttempt) -> str | None:
     """Return why a reply shows the judge's settings did not hold, or None if it can be scored."""
     if filtered(attempt):
         return None
@@ -52,10 +59,13 @@ def unusable(job: jobs.Job, attempt: openrouter.ScoredAttempt) -> str | None:
     if attempt.status != "ok":
         return None
     if job.benchmark == "alpaca_eval":
+        pin = config.ALPACA_EVAL_JUDGES[judge]
         content = attempt.logprobs.get("content") if isinstance(attempt.logprobs, dict) else None
         one = isinstance(content, list) and len(content) == 1 and isinstance(content[0].get("top_logprobs"), list)
-        if not one or attempt.completion_tokens not in (None, 1):  # more tokens: the judge reasoned or wrote on
+        if not one or (attempt.completion_tokens or 0) > pin.max_tokens:  # more: the judge reasoned or wrote on
             return f"AlpacaEval wants one token and its top logprobs, got {attempt.completion_tokens} tokens"
+        if len(content[0]["top_logprobs"]) != pin.options["top_logprobs"]:  # fewer make the preference 0 or 1
+            return f"AlpacaEval wants {pin.options['top_logprobs']} top logprobs, got {len(content[0]['top_logprobs'])}"
         return None
     return None if isinstance(attempt.text, str) and attempt.text.strip() else "the judgment is empty"
 
@@ -87,10 +97,9 @@ def send(run: str, run_jobs: list[jobs.Job], judge: str, http: httpx.Client, sto
         if stopped.is_set():
             return
         try:
-            for attempt in openrouter.attempts(
-                http, config.BENCHMARK_JUDGES[job.benchmark][judge], job.messages, stopped
-            ):
-                why, again = unusable(job, attempt), jobs.key(job, judge) in failed
+            pin = config.BENCHMARK_JUDGES[job.benchmark][judge]
+            for attempt in config.API[judge].attempts(http, pin, job.messages, stopped):
+                why, again = unusable(job, judge, attempt), jobs.key(job, judge) in failed
                 with lock:
                     openrouter.append(
                         path,
@@ -122,13 +131,15 @@ def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Clie
 
 
 def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
-    """Send the runs' calls to their judges, both at once; a stop from any call, or Ctrl-C, ends both."""
-    stopped = threading.Event()
+    """Send the runs' calls to each judge not retired, through its API, all at once; a stop or Ctrl-C ends them all."""
+    stopped, judges = threading.Event(), sent_judges()
     with (
-        openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as http,
-        ThreadPoolExecutor(len(config.JUDGES)) as pool,
+        openrouter.client(audit_dpo.config.OPENROUTER_KEY_FILE) as routed,
+        openai_api.client(audit_dpo.config.OPENAI_KEY_FILE) as direct,
+        ThreadPoolExecutor(len(judges)) as pool,
     ):
-        futures = [pool.submit(judge_runs, judge, all_runs, http, stopped) for judge in config.JUDGES]
+        http = {openrouter: routed, openai_api: direct}
+        futures = [pool.submit(judge_runs, judge, all_runs, http[config.API[judge]], stopped) for judge in judges]
         try:
             while not all(f.done() for f in futures):
                 time.sleep(0.5)  # a sleep, unlike a wait on the pool, lets Ctrl-C through on every system
@@ -140,9 +151,9 @@ def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
 
 
 def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
-    """Log, per judge and run, the calls done, rejected and still to send, and the cost; return the totals."""
+    """Log, per judge not retired and per run, the calls done, rejected and to send, and the cost; return the totals."""
     totals = {"ok": 0, "rejected": 0, "to_send": 0}
-    for judge in config.JUDGES:
+    for judge in sent_judges():
         for run, run_jobs in all_runs.items():
             calls = jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)
             last = jobs.last_attempts(calls)
@@ -157,13 +168,15 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     return totals
 
 
-def main() -> None:
-    """Judge every pulled run and log where each stands."""
-    all_runs = runs()
+def main(models: tuple[str, ...] = ()) -> None:
+    """Judge the pulled runs of the models named (judge.py qwen3-1.7b), or of every model, and log where each stands."""
+    if unknown := sorted(set(models) - set(audit_dpo.config.MODEL_ARMS)):
+        raise SystemExit(f"judge: no model {unknown}; name any of {', '.join(audit_dpo.config.MODEL_ARMS)}")
+    all_runs = {run: calls for run, calls in runs().items() if not models or run.split("/")[0] in models}
     send_all(all_runs)
     status(all_runs)
 
 
 if __name__ == "__main__":
     audit_dpo.log.setup()
-    main()
+    main(tuple(sys.argv[1:]))

@@ -3,7 +3,7 @@ RUFF := .venv/bin/ruff
 
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
 	length-subsets length-publish train-publish train-bundle eval-judge eval-score eval-publish \
-	analysis-agreement analysis-comparison analysis-composition analysis-readings figures
+	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -57,8 +57,8 @@ train-bundle: data
 	$(PY) -m audit_dpo.train.bundle
 
 # Paid: judges every pulled run.
-eval-judge: data
-	$(PY) -m audit_dpo.eval.judge
+eval-judge: data  # MODEL=qwen3-1.7b judges only that model's runs
+	$(PY) -m audit_dpo.eval.judge $(MODEL)
 
 eval-score: data
 	$(PY) -m audit_dpo.eval.score
@@ -77,6 +77,9 @@ analysis-composition: data
 
 analysis-readings: .venv/bin/python
 	$(PY) -m audit_dpo.analysis.readings
+
+analysis-direction: .venv/bin/python
+	$(PY) -m audit_dpo.analysis.direction
 
 figures: .venv/bin/python
 	$(PY) -m audit_dpo.figures.overview

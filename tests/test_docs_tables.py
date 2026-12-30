@@ -27,8 +27,35 @@ Text right after a block.
 
 <!-- end results -->
 
+<!-- results: direction model=qwen3-1.7b seed=42 -->
+<!-- end results -->
+
 The end.
 """
+
+
+def direction_rows() -> pd.DataFrame:
+    """Return a small direction table: DeepSeek's row first, a pair out of order, Arena-Hard in one row, two seeds."""
+    table = pd.DataFrame(
+        {
+            "judge": [DS, "gpt-4o", "gpt-4o"],
+            "arm": ["audit_dpo", "confirmedflipped_dpo", "audit_dpo"],
+            "baseline": ["full_dpo", "audit_dpo", "full_dpo"],
+            "lc": [0.651264, 0.491272, 2.382627],
+            "lc_ci95_low": [-0.612318, -1.610552, 0.494586],
+            "lc_ci95_high": [2.04555, 2.566917, 4.255358],
+            "mt": [0.0875, -0.075, 0.13125],
+            "mt_ci95_low": [-0.2125, -0.35, -0.16875],
+            "mt_ci95_high": [0.381406, 0.20625, 0.43125],
+            "ah": [np.nan, -1.5, np.nan],
+            "ah_ci95_low": [np.nan, -3.25, np.nan],
+            "ah_ci95_high": [np.nan, 0.5, np.nan],
+            "lc_as_mt": ["same", "opposite", "same"],
+            "ah_as_lc": ["not run", "opposite", "not run"],
+            "ah_as_mt": ["not run", "same", "not run"],
+        }
+    ).assign(model="qwen3-1.7b", seed=42, complete=True)
+    return pd.concat([table, table.assign(seed=43, lc=9.0)])
 
 
 def results() -> dict[str, pd.DataFrame]:
@@ -52,7 +79,8 @@ def results() -> dict[str, pd.DataFrame]:
     ]
     readings = pd.DataFrame(reading, columns=["method", "baseline", "value", "reading"])
     readings = readings.assign(model="qwen3-1.7b", seed=42)
-    return {"benchmarks": pd.concat([runs, *others]), "differences": differences, "readings": readings}
+    tables = {"benchmarks": pd.concat([runs, *others]), "differences": differences, "readings": readings}
+    return tables | {"direction": direction_rows()}
 
 
 def test_numbers_round_half_up_from_their_digits_with_a_true_minus_and_differences_carry_a_sign():
@@ -96,6 +124,21 @@ def test_a_reading_table_gives_each_method_s_measure_to_six_decimals_and_its_rea
     ]
 
 
+def test_a_direction_table_lists_the_main_judge_first_its_pairs_in_order_and_a_dash_for_what_did_not_run():
+    table = docs_tables.direction_table(results()["direction"], "qwen3-1.7b", "42")
+    assert list(table.columns) == ["Difference (1.7B)", "Judge", "AlpacaEval LC", "MT-Bench", "Arena-Hard"] + [
+        "LC and MT-Bench",
+        "Arena-Hard and LC",
+        "Arena-Hard and MT-Bench",
+    ]
+    assert table.to_numpy().tolist() == [
+        ["Audit DPO − Full DPO", "GPT-4o", "+2.38 [0.49, 4.26]", "+0.13 [−0.17, 0.43]", "—", "same", "—", "—"],
+        ["Confirmed+Flipped DPO (post-hoc) − Audit DPO", "GPT-4o", "+0.49 [−1.61, 2.57]", "−0.08 [−0.35, 0.21]"]
+        + ["−1.50 [−3.25, 0.50]", "opposite", "opposite", "same"],
+        ["Audit DPO − Full DPO", "DeepSeek", "+0.65 [−0.61, 2.05]", "+0.09 [−0.21, 0.38]", "—", "same", "—", "—"],
+    ]
+
+
 def outside(text: str) -> str:
     """Return the text with each block's inside left out, its markers kept."""
     return docs_tables.BLOCK.sub(lambda block: block[0].splitlines()[0] + docs_tables.END, text)
@@ -111,6 +154,7 @@ def test_only_the_text_between_the_markers_changes_and_a_second_pass_changes_not
         "| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |",
         "|---|---|---|---|---|",
     ]
+    assert blocks[2][2].startswith("| Difference (1.7B) | Judge | AlpacaEval LC |") and len(blocks[2]) == 9
     assert all(block[-2:] == ["", docs_tables.END] for block in blocks)
 
 
@@ -169,7 +213,7 @@ def test_reproduce_flags_a_stale_table_until_make_figures_rewrites_it(monkeypatc
 
 def test_the_docs_tables_draw_from_the_results_files_and_redrawing_them_changes_nothing():
     text = docs_tables.outputs()[docs_tables.DOCS]
-    assert len(docs_tables.BLOCK.findall(text)) == 4
+    assert len(docs_tables.BLOCK.findall(text)) == 5
     assert outside(text) == outside(docs_tables.DOCS.read_text(encoding="utf-8"))
     frames = {kind: pd.read_csv(path) for kind, (path, _) in docs_tables.TABLES.items()}
     assert docs_tables.filled(text, frames) == text

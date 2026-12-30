@@ -31,16 +31,25 @@ arm (the SFT model or a DPO method) and a seed. The files keep their paths under
 reproduce` recomputes `results/eval_benchmarks.csv` and the `analysis_*` files from this revision. The
 length-controlled win rate depends on numpy and scikit-learn, which `eval_benchmarks.csv` records.
 
+GPT-6 Luna is called on OpenAI's own API, on its Flex tier. That is not zero data retention: OpenAI keeps
+abuse-monitoring logs for up to 30 days, though no completion is stored (`store` false). Its `cost_usd` is computed
+from each call's tokens and OpenAI's Flex prices.
+The other judges are called through OpenRouter on one pinned zero-data-retention endpoint each, and their `cost_usd` is
+OpenRouter's. OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names GPT-6 Luna its replacement, so GPT-4o
+judges no new calls; its logged calls stay published and are still scored.
+
 Licence: CC BY-NC 4.0, as the AlpacaEval 2.0 prompts it repeats (`tatsu-lab/alpaca_eval`, CC BY-NC 4.0); the
-MT-Bench prompts are Apache-2.0 (`lm-sys/FastChat`), both at the revisions the repository pins.
+MT-Bench prompts are Apache-2.0 (`lm-sys/FastChat`), and so are the Arena-Hard-Auto v0.1 questions
+(`lmarena-ai/arena-hard-auto-v0.1`), all at the revisions the repository pins.
 
 | File | One line or row per | Holds |
 |---|---|---|
-| `<model>/<arm>/seed<k>/generations.jsonl` | benchmark item (AlpacaEval 2.0, MT-Bench) | its prompts, the run's replies, how each reply ended and its tokens |
+| `<model>/<arm>/seed<k>/generations.jsonl` | benchmark item (AlpacaEval 2.0, MT-Bench and, where run, Arena-Hard-Auto v0.1) | its prompts, the run's replies, how each reply ended and its tokens |
 | `<model>/<arm>/seed<k>/gen_summary.json` | run | the checkpoint that answered, the token cap and the reply lengths |
+| `<model>/<arm>/seed<k>/gen_summary_arena_hard.json` | run with Arena-Hard-Auto replies | the session that generated them: its checkpoint, GPU, decoding and reply lengths |
 | `<model>/full_dpo/seed<k>/pair_losses_train.parquet` | training pair | its DPO loss when DPO first met it, with the log-probs and reward margin |
 | `<model>/hardness_2fold/seed<k>/pair_losses_heldout.parquet` | training pair | its DPO loss under the 2-fold check's model that did not train on it |
-| `eval/<judge>/<model>_<arm>_seed<k>.jsonl` | call attempt | every attempt logged; a call's last line counts; the account's user id is removed |
+| `eval/<judge>/<model>_<arm>_seed<k>.jsonl` | call attempt | every attempt logged; a call's last line counts; OpenRouter's account user id and OpenAI's organization and project ids are removed |
 
 In both per-pair loss tables, `chosen_tokens` and `rejected_tokens` count the whole answer plus 3 tokens
 (`<|im_end|>`, a newline and EOS), before truncation to 1,024 tokens.
@@ -50,10 +59,9 @@ In both per-pair loss tables, `chosen_tokens` and `rejected_tokens` count the wh
 
 
 def run_files(runs: list[str]) -> list[Path]:
-    """Return each pulled run's replies and, if written, its generation summary."""
+    """Return each pulled run's replies and, if written, its generation summary and its Arena-Hard session's."""
     folders = [audit_dpo.config.RUNS_DIR / run for run in runs]
-    names = ("generations.jsonl", "gen_summary.json")
-    return [folder / name for folder in folders for name in names if (folder / name).exists()]
+    return [folder / name for folder in folders for name in jobs.RUN_FILES if (folder / name).exists()]
 
 
 def loss_files() -> list[Path]:
@@ -67,13 +75,14 @@ def loss_files() -> list[Path]:
 
 
 def eval_files() -> list[Path]:
-    """Return the two judges' logs, runs/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
+    """Return the judges' logs, runs/eval/<judge>/*.jsonl; the scored tables are recomputed from them."""
     return sorted(path for judge in config.JUDGES for path in (config.EVAL / judge).glob("*.jsonl"))
 
 
 def card(runs: list[str]) -> str:
     """Return the dataset card: the judges, the files, and per pulled run the attempts each judge logged."""
-    judges = " and ".join(f"`{name}` ({pin['model']})" for name, pin in config.JUDGES.items())
+    names = [f"`{name}` ({pin['model']})" for name, pin in config.JUDGES.items()]
+    judges = ", ".join(names[:-1]) + " and " + names[-1]
     rows = [
         [run, *(len(jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)) for judge in config.JUDGES)] for run in runs
     ]
@@ -89,6 +98,7 @@ def replaced_judges() -> list[str]:
 
 def main() -> None:
     """Upload the replies, per-pair losses, judge logs and card, and drop replaced judges' logs, in one commit."""
+    jobs.check_extends_pinned(audit_dpo.config.RUNS_DIR)
     runs = list(jobs.pulled(audit_dpo.config.RUNS_DIR))  # stops on a run whose replies lack items
     paths = run_files(runs) + loss_files() + eval_files()
     if not paths:

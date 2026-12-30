@@ -11,7 +11,7 @@ import audit_dpo.analysis.config
 import audit_dpo.config
 import audit_dpo.eval.config
 import audit_dpo.log
-from audit_dpo.analysis import comparison, readings
+from audit_dpo.analysis import comparison, direction, readings
 from audit_dpo.eval import score
 from audit_dpo.figures import eval_table, style
 
@@ -26,6 +26,11 @@ POST_HOC = " (post-hoc)"  # after the name of a method in audit_dpo.config.ADDED
 def method_name(arm: str) -> str:
     """Return a method's display name, marked as post-hoc if it was added after the first results."""
     return audit_dpo.config.ARM_NAMES[arm] + (POST_HOC if arm in audit_dpo.config.ADDED_BACK else "")
+
+
+def pair_name(arm: str, baseline: str) -> str:
+    """Return a comparison's display name: the method minus its baseline."""
+    return f"{method_name(arm)} − {method_name(baseline)}"
 
 
 def signed(value: float, decimals: int) -> str:
@@ -74,7 +79,7 @@ def difference_table(rows: pd.DataFrame, model: str, seed: str, question: str) -
     if found.empty:
         return pd.DataFrame()  # the block stops: it names no results
     cells = [
-        [f"{method_name(arm)} − {method_name(baseline)}", *difference_cells(found, (arm, baseline))]
+        [pair_name(arm, baseline), *difference_cells(found, (arm, baseline))]
         for arm, baseline in audit_dpo.analysis.config.COMPARISONS[question]
     ]
     title = f"Difference ({audit_dpo.config.MODEL_NAMES[model][1]}, {audit_dpo.eval.config.JUDGE_NAMES[judge][1]})"
@@ -95,10 +100,39 @@ def reading_table(rows: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
     return pd.DataFrame({"Method": names, "The rule's measure": measures, "Reading, from step 6's tables": read})
 
 
+def estimate(row: pd.Series, short: str) -> str:
+    """Return one benchmark's difference, signed, to 2 decimals with its 95% interval, or '—' if it was not compared."""
+    if np.isnan(row[short]):
+        return "—"
+    low, high = (eval_table.rounded(row[f"{short}_ci95_{end}"], 2) for end in ("low", "high"))
+    return f"{signed(row[short], 2)} [{low}, {high}]"
+
+
+def direction_cells(row: pd.Series, judge: str, arm: str, baseline: str) -> list[str]:
+    """Return one judge and pair's cells: the pair, the judge, each benchmark's difference and their signs compared."""
+    estimates = [estimate(row, short) for short in direction.STATISTICS]
+    signs = ["—" if row[name] == "not run" else row[name] for name in direction.SIGNS]
+    return [pair_name(arm, baseline), audit_dpo.eval.config.JUDGE_NAMES[judge][1], *estimates, *signs]
+
+
+def direction_table(rows: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
+    """Return one size and seed's differences by judge, the main one first, and pair, with their signs compared."""
+    found = eval_table.judged(run_rows(rows, model, seed)).set_index(["judge", "arm", "baseline"])
+    if found.empty:
+        return pd.DataFrame()  # the block stops: it names no results
+    judges = style.ordered(found.index.get_level_values("judge"), audit_dpo.eval.config.JUDGE_NAMES)
+    keys = [(judge, *pair) for judge in judges for pair in audit_dpo.analysis.config.DIRECTION_PAIRS]
+    cells = [direction_cells(found.loc[key], *key) for key in keys if key in found.index]
+    columns = [f"Difference ({audit_dpo.config.MODEL_NAMES[model][1]})", "Judge", "AlpacaEval LC", "MT-Bench"]
+    columns += ["Arena-Hard", "LC and MT-Bench", "Arena-Hard and LC", "Arena-Hard and MT-Bench"]
+    return pd.DataFrame(cells, columns=columns)
+
+
 TABLES = {  # each block's table: the results file it reads and how it draws it
     "benchmarks": (score.OUT, benchmark_table),
     "differences": (comparison.OUT, difference_table),
     "readings": (readings.OUT, reading_table),
+    "direction": (direction.OUT, direction_table),
 }
 BLOCK = re.compile(
     rf"^{re.escape(START)}({'|'.join(TABLES)})((?: \w+=[\w.-]+)*) -->$.*?^{re.escape(END)}$", re.MULTILINE | re.DOTALL

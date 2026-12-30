@@ -1,5 +1,6 @@
 """Batched benchmark generation (AlpacaEval 2.0, Arena-Hard-Auto, MT-Bench) from the trained checkpoints."""
 
+import collections
 import gc
 import json
 import logging
@@ -13,7 +14,7 @@ import config
 import numpy as np
 import publish_dpo
 import torch
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 logger = logging.getLogger(__name__)
@@ -120,9 +121,9 @@ def conversation(item: dict[str, object], turn: int, first_reply: str) -> list[d
 def read_progress(path: Path | None) -> dict[tuple[str, str, int], dict[str, object]]:
     """Return the replies a stopped run saved, by benchmark, prompt id and turn; a line a crash tore is skipped."""
     saved: dict[tuple[str, str, int], dict[str, object]] = {}
-    for line in (
-        path.read_text(encoding="utf-8", errors="replace").splitlines() if path is not None and path.exists() else []
-    ):
+    text = path.read_text(encoding="utf-8", errors="replace") if path is not None and path.exists() else ""
+    # Not str.splitlines: json.dumps leaves U+2028, U+2029 and U+0085 in a reply raw, and splitlines splits on them.
+    for line in text.split("\n"):
         try:
             reply = json.loads(line)
         except json.JSONDecodeError:
@@ -226,12 +227,43 @@ def _weights(name: str, revision: str | None) -> str:
     return snapshot_download(name, revision=revision, token=token)
 
 
+def published_lines(arm: str, seed: int) -> bytes:
+    """Return a run's published generations.jsonl as it is; stop unless it holds exactly the other benchmarks' items."""
+    replies = common.load_dataset_pointer()["replies"]
+    name = f"{config.MODEL_SLUG}/{arm}/seed{seed}/generations.jsonl"
+    data = Path(hf_hub_download(replies["repo"], name, repo_type="dataset", revision=replies["revision"])).read_bytes()
+    # Split on "\n" only, as read_progress; a last line without its newline is not counted, so it stops here too.
+    found = dict(collections.Counter(json.loads(line)["benchmark"] for line in data.decode("utf-8").split("\n")[:-1]))
+    expected = {bench: n for bench, n in benchmarks.EXPECTED.items() if bench not in config.GEN_BENCHMARKS}
+    if found != expected:
+        where = f"{replies['repo']}@{replies['revision']} {name}"
+        raise SystemExit(f"generate: {where} has {found} lines by benchmark, not {expected}; nothing generated")
+    return data
+
+
+def _source_info(arm: str, seed: int, folder: Path, name: str, revision: str | None) -> dict[str, object]:
+    """Return what a summary records first: the run, the checkpoint that answered, its decoding and the device."""
+    decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
+    decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
+    decoding["batch_size"] = config.GEN_BATCH_SIZE  # with the seed, it fixes each batch's sampling and padding
+    recorded, recorded_revision = _recorded_source(folder, name, revision)
+    info = {"arm": arm, "seed": seed, "model": recorded, "revision": recorded_revision, "decoding": decoding}
+    info["benchmarks"] = list(config.GEN_BENCHMARKS)
+    info["device"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    if config.EXTENDS_PUBLISHED:
+        info["extends"] = common.load_dataset_pointer()["replies"]
+    return info
+
+
 def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
-    """Generate benchmark replies for one finished checkpoint and write generations.jsonl and gen_summary.json."""
+    """Generate one checkpoint's replies to GEN_BENCHMARKS; write generations.jsonl, its summary and its marker."""
     folder = common.run_dir(arm, seed)
-    marker = folder / "generations_done.json"
+    # Extending a published run, its marker and summary are its own, so the published run's gen_summary.json stays.
+    suffix = "_" + "_".join(config.GEN_BENCHMARKS) if config.EXTENDS_PUBLISHED else ""
+    marker = folder / f"generations_done{suffix}.json"
     if marker.exists():
         return
+    published = published_lines(arm, seed) if config.EXTENDS_PUBLISHED else b""  # a wrong file stops before the weights
     name, revision = _model_source(arm, seed)
     t0 = time.monotonic()
     common.set_deterministic(seed)
@@ -250,19 +282,12 @@ def run_for_arm(arm: str, seed: int, items: list[dict[str, object]]) -> None:
     logger.info("generate %s seed%s: generating %s benchmark prompts", arm, seed, len(items))
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=common.use_bf16()):
         rows = generate_for_items(model, tokenizer, items, progress, seed)
-    with (folder / "generations.jsonl").open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    new = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8")
+    (folder / "generations.jsonl").write_bytes(published + new)  # bytes: the published lines stay as they are on any OS
     summary = summarize_generations(rows)
     elapsed_s = round(time.monotonic() - t0, 1)
-    decoding = {"temperature": config.GEN_TEMPERATURE, "mt_bench_temperatures": config.MT_BENCH_TEMPERATURES}
-    decoding |= {"max_new_tokens": config.GEN_MAX_NEW_TOKENS, "top_p": config.GEN_TOP_P, "top_k": config.GEN_TOP_K}
-    decoding["batch_size"] = config.GEN_BATCH_SIZE  # with the seed, it fixes each batch's sampling and padding
-    recorded, recorded_revision = _recorded_source(folder, name, revision)
-    source_info = {"arm": arm, "seed": seed, "model": recorded, "revision": recorded_revision, "decoding": decoding}
-    source_info["benchmarks"] = list(config.GEN_BENCHMARKS)
-    source_info["device"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
-    common.write_json(folder / "gen_summary.json", {**source_info, "elapsed_s": elapsed_s, **summary})
+    source_info = _source_info(arm, seed, folder, name, revision)
+    common.write_json(folder / f"gen_summary{suffix}.json", {**source_info, "elapsed_s": elapsed_s, **summary})
     common.write_json(marker, {"arm": arm, "seed": seed, "n_prompts": len(rows), "elapsed_s": elapsed_s})
     logger.info("generate %s seed%s: done in %.1fs", arm, seed, elapsed_s)
     del model

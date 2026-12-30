@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Literal
 
@@ -95,12 +95,18 @@ class ScoredAttempt(Attempt):
     completion_tokens: int | float | None = None
 
 
-def client(key_file: str) -> httpx.Client:
-    """Return an HTTP client that sends the OpenRouter key, read only from key_file, in a header."""
+def read_key(key_file: str, service: str) -> str:
+    """Return a service's API key, read only from key_file; stop if the file is missing or empty."""
     path = Path(key_file)
     key = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
     if not key:
-        raise SystemExit(f"openrouter: put the OpenRouter key in {path}")
+        raise SystemExit(f"put the {service} key in {path}")
+    return key
+
+
+def client(key_file: str) -> httpx.Client:
+    """Return an HTTP client that sends the OpenRouter key, read only from key_file, in a header."""
+    key = read_key(key_file, "OpenRouter")
     return httpx.Client(headers={"Authorization": f"Bearer {key}", "X-OpenRouter-Metadata": "enabled"}, timeout=300)
 
 
@@ -189,19 +195,24 @@ def pause(seconds: int, stopped: threading.Event | None) -> None:
         time.sleep(0.1)
 
 
+def retried(send: Callable[[], ScoredAttempt], stopped: threading.Event | None = None) -> Iterator[ScoredAttempt]:
+    """Yield each attempt send makes; an error is tried again after 2, 8 and 32 s, unless stopped, then left."""
+    for wait_s in (0, 2, 8, 32):
+        pause(wait_s, stopped)
+        if stopped is not None and stopped.is_set():  # another call stopped the run: no more tries
+            return
+        logged = send()
+        yield logged
+        if logged.status != "error":
+            return
+
+
 def attempts(
     http: httpx.Client, judge: Judge, messages: list[dict[str, str]], stopped: threading.Event | None = None
 ) -> Iterator[ScoredAttempt]:
     """Yield each attempt at one call; an error is tried again after 2, 8 and 32 s, unless stopped, then left."""
     body = request_body(judge, messages)
-    for wait_s in (0, 2, 8, 32):
-        pause(wait_s, stopped)
-        if stopped is not None and stopped.is_set():  # another call stopped the run: no more tries
-            return
-        logged = attempt(http, judge, body)
-        yield logged
-        if logged.status != "error":
-            return
+    return retried(lambda: attempt(http, judge, body), stopped)
 
 
 def end_torn_line(path: Path) -> None:
@@ -230,7 +241,8 @@ def parsed(line: str) -> dict[str, JsonValue] | None:
 
 def read_lines(path: Path) -> list[dict[str, JsonValue]]:
     """Return a log's lines, oldest first; a line torn by a crash is skipped, so its job is sent again."""
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []  # a torn last line
+    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""  # a torn last line
+    lines = text.split("\n")  # not splitlines(), which splits at a U+2028 inside a string
     return [line for line in map(parsed, lines) if line is not None]
 
 

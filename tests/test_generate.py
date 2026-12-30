@@ -1,5 +1,6 @@
 """Unit tests for the GPU bundle's generate.py: stripping, model sources and arm selection (no torch or network)."""
 
+import contextlib
 import json
 import sys
 import types
@@ -7,15 +8,21 @@ import types
 import pytest
 from training_loader import load_training_module
 
+REPLIES = {"repo": "auditdpo/eval", "revision": "e" * 40}  # dataset.json's published replies
+ODD = "a\u2028b\u2029c\x85d"  # json.dumps leaves these raw, and str.splitlines splits on them
 
-def _load_generate(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-0.6b"])
+
+def _load_generate(tmp_path, monkeypatch, model="qwen3-0.6b", **common_stubs):
+    monkeypatch.setattr(sys, "argv", ["generate.py", model])
     tcfg = load_training_module("config")
     monkeypatch.setitem(sys.modules, "config", tcfg)
     monkeypatch.setitem(sys.modules, "benchmarks", load_training_module("benchmarks"))
-    common = types.SimpleNamespace(run_dir=lambda arm, seed, out_dir=None: tmp_path / arm / f"seed{seed}")
-    monkeypatch.setitem(sys.modules, "common", common)
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(inference_mode=lambda: lambda f: f))
+    run_dir = lambda arm, seed, out_dir=None: tmp_path / arm / f"seed{seed}"  # noqa: E731
+    monkeypatch.setitem(sys.modules, "common", types.SimpleNamespace(run_dir=run_dir, **common_stubs))
+    cuda = types.SimpleNamespace(is_available=lambda: False)
+    autocast = lambda *args, **kwargs: contextlib.nullcontext()  # noqa: E731
+    torch = types.SimpleNamespace(inference_mode=lambda: lambda f: f, cuda=cuda, autocast=autocast, bfloat16=None)
+    monkeypatch.setitem(sys.modules, "torch", torch)
     transformers = types.SimpleNamespace(PreTrainedModel=object, PreTrainedTokenizerBase=object)
     monkeypatch.setitem(sys.modules, "transformers", transformers)
     monkeypatch.setitem(sys.modules, "publish_dpo", load_training_module("publish_dpo"))
@@ -200,3 +207,137 @@ def test_a_benchmark_left_out_is_skipped_and_the_others_keep_their_batch_numbers
     monkeypatch.setattr(tcfg, "GEN_BENCHMARKS", ("alpaca_eval", "arena_hard", "mt_bench"))
     gen.generate_for_items(None, None, items, None, 42)
     assert {k: seeds[k] for k in without} == without  # adding Arena-Hard back leaves every other batch's seed
+
+
+def test_a_saved_reply_holding_a_line_separator_is_kept_on_resume(tmp_path, monkeypatch):
+    _, gen = _load_generate(tmp_path, monkeypatch)
+    progress = tmp_path / "replies.partial.jsonl"
+    line = {"benchmark": "arena_hard", "prompt_id": "h0", "turn": 0, "text": ODD, "tokens": 3}
+    progress.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert len(progress.read_text(encoding="utf-8").splitlines()) == 4  # what splitlines would have cut it into
+    assert gen.read_progress(progress) == {("arena_hard", "h0", 0): {"text": ODD, "tokens": 3}}
+
+
+def _items():
+    """Return items as benchmarks.load_benchmark_prompts gives them, with each benchmark's full count."""
+    categories = ["writing", "roleplay", "reasoning", "math", "coding", "extraction", "stem", "humanities"]
+    items = [
+        {"benchmark": "alpaca_eval", "prompt_id": f"alpaca_{i:04d}", "category": "c", "turns": [f"A{i}"]}
+        for i in range(805)
+    ]
+    items += [{"benchmark": "arena_hard", "prompt_id": f"h{i}", "category": "c", "turns": ["H"]} for i in range(500)]
+    return items + [
+        {"benchmark": "mt_bench", "prompt_id": f"mt_{81 + i}", "category": categories[i // 10], "turns": ["P", "F"]}
+        for i in range(80)
+    ]
+
+
+def _published(items):
+    """Return a published generations.jsonl: one line per AlpacaEval and MT-Bench item, each reply holding ODD."""
+    rows = [item | {"responses": [ODD] * len(item["turns"])} for item in items if item["benchmark"] != "arena_hard"]
+    return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8")
+
+
+def _runnable(tmp_path, monkeypatch, model, published):
+    """Load generate.py with stand-ins that serve ``published`` and record downloads, weights loaded and batches."""
+    seen = {"downloads": [], "weights": [], "batches": []}
+
+    def download(repo, filename, **kwargs):
+        seen["downloads"].append((repo, filename, kwargs))
+        (tmp_path / "published.jsonl").write_bytes(published)
+        return str(tmp_path / "published.jsonl")
+
+    def weights(name, revision):
+        seen["weights"].append((name, revision))
+        return "/weights"
+
+    def fake_batch(model, tok, convs, setting, seed):
+        seen["batches"].append((len(convs), setting, seed))
+        return [{"text": "r", "tokens": 1, "finish": "stop", "prompt_tokens": 1, "special_tokens": 0}] * len(convs)
+
+    stubs = {
+        "load_dataset_pointer": lambda: {"repo": "auditdpo/train", "revision": "r1", "replies": REPLIES},
+        "set_deterministic": lambda seed: None,
+        "load_tokenizer": lambda path: types.SimpleNamespace(),
+        "load_model": lambda path, fp32_weights: types.SimpleNamespace(config=types.SimpleNamespace(), eval=lambda: 0),
+        "use_bf16": lambda: False,
+        "write_json": lambda path, payload: path.write_text(json.dumps(payload), encoding="utf-8"),
+    }
+    tcfg, gen = _load_generate(tmp_path, monkeypatch, model, **stubs)
+    monkeypatch.setattr(gen, "hf_hub_download", download)
+    monkeypatch.setattr(gen, "_weights", weights)
+    monkeypatch.setattr(gen, "generate_batch", fake_batch)
+    return tcfg, gen, seen
+
+
+def test_an_arena_hard_run_keeps_the_published_lines_byte_for_byte_and_generates_only_its_batches(
+    tmp_path, monkeypatch
+):
+    items = _items()
+    published = _published(items)
+    tcfg, gen, seen = _runnable(tmp_path, monkeypatch, "qwen3-1.7b-arena-hard", published)
+    gen.run_for_arm("full_dpo", 42, items)
+    name = "qwen3-1.7b/full_dpo/seed42/generations.jsonl"
+    assert seen["downloads"] == [("auditdpo/eval", name, {"repo_type": "dataset", "revision": "e" * 40})]  # no token
+    revision = tcfg.MODELS["qwen3-1.7b"].dpo_model_revisions["full_dpo"]
+    assert seen["weights"] == [("auditdpo/qwen3-1.7b-full-dpo", revision)]
+    # Arena-Hard's 32 batches only, greedy with 4,096 new tokens, numbered 51-82 after AlpacaEval's 51, as in one run
+    assert [seed for *_, seed in seen["batches"]] == list(range(42051, 42083))
+    assert {setting for _, setting, _ in seen["batches"]} == {(0.0, 4096)}
+    assert sum(n for n, *_ in seen["batches"]) == 500
+    data = (tmp_path / "full_dpo" / "seed42" / "generations.jsonl").read_bytes()
+    added = data.removeprefix(published).decode("utf-8").split("\n")
+    assert data.startswith(published) and added[-1] == ""
+    assert [json.loads(line)["benchmark"] for line in added[:-1]] == ["arena_hard"] * 500
+
+
+def test_an_arena_hard_run_writes_its_own_summary_and_marker_naming_the_published_replies(tmp_path, monkeypatch):
+    items = _items()
+    _, gen, seen = _runnable(tmp_path, monkeypatch, "qwen3-1.7b-arena-hard", _published(items))
+    gen.run_for_arm("audit_dpo", 42, items)
+    folder = tmp_path / "audit_dpo" / "seed42"
+    names = ["gen_summary_arena_hard.json", "generations.jsonl", "generations_done_arena_hard.json"]
+    assert sorted(p.name for p in folder.iterdir()) == [*names, "replies.partial.jsonl"]
+    summary = json.loads((folder / "gen_summary_arena_hard.json").read_text(encoding="utf-8"))
+    assert summary["benchmarks"] == ["arena_hard"] and summary["extends"] == REPLIES
+    assert summary["arena_hard"]["n"] == 500 and not {"alpaca_eval", "mt_bench"} & set(summary)  # the new rows only
+    assert json.loads((folder / "generations_done_arena_hard.json").read_text(encoding="utf-8"))["n_prompts"] == 500
+    gen.run_for_arm("audit_dpo", 42, items)  # a finished run is skipped before anything is downloaded
+    assert len(seen["downloads"]) == len(seen["weights"]) == 1
+
+
+def test_a_published_file_with_a_missing_extra_or_arena_hard_line_stops_before_the_weights_load(tmp_path, monkeypatch):
+    items = _items()
+    lines = _published(items).decode("utf-8").split("\n")[:-1]
+    arena = json.dumps(items[805] | {"responses": ["r"]})
+    wrong = {
+        "'alpaca_eval': 804": lines[1:],
+        "'alpaca_eval': 806": [lines[0], *lines],
+        "'arena_hard': 1": [*lines, arena],
+    }
+    cases = {found: "".join(line + "\n" for line in kept).encode("utf-8") for found, kept in wrong.items()}
+    cases["'mt_bench': 79"] = _published(items)[:-1]  # its last line has no newline, so the new rows would join it
+    for found, published in cases.items():
+        _, gen, seen = _runnable(tmp_path, monkeypatch, "qwen3-1.7b-arena-hard", published)
+        with pytest.raises(SystemExit, match=rf"auditdpo/eval@e{{40}} qwen3-1.7b/full_dpo/seed42/\S+ has .*{found}"):
+            gen.run_for_arm("full_dpo", 42, items)
+        assert seen["weights"] == [] and not (tmp_path / "full_dpo").exists()
+
+
+def test_the_base_configuration_still_writes_gen_summary_json_and_downloads_no_replies(tmp_path, monkeypatch):
+    items = [
+        {"benchmark": "alpaca_eval", "prompt_id": "alpaca_0000", "category": "c", "turns": ["A"]},
+        {"benchmark": "arena_hard", "prompt_id": "h0", "category": "c", "turns": ["H"]},
+        {"benchmark": "mt_bench", "prompt_id": "mt_81", "category": "writing", "turns": ["P", "F"]},
+    ]
+    _, gen, seen = _runnable(tmp_path, monkeypatch, "qwen3-1.7b", b"")
+    gen.run_for_arm("full_dpo", 42, items)
+    folder = tmp_path / "full_dpo" / "seed42"
+    names = ["gen_summary.json", "generations.jsonl", "generations_done.json", "replies.partial.jsonl"]
+    assert sorted(p.name for p in folder.iterdir()) == names and seen["downloads"] == []
+    lines = (folder / "generations.jsonl").read_text(encoding="utf-8").split("\n")
+    assert [json.loads(line)["prompt_id"] for line in lines[:-1]] == ["alpaca_0000", "mt_81"] and lines[-1] == ""
+    summary = json.loads((folder / "gen_summary.json").read_text(encoding="utf-8"))
+    fields = ["arm", "seed", "model", "revision", "decoding", "benchmarks", "device", "elapsed_s"]
+    assert list(summary) == [*fields, "alpaca_eval", "mt_bench"]  # as before: no "extends"
+    assert summary["benchmarks"] == ["alpaca_eval", "mt_bench"]

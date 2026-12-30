@@ -39,6 +39,7 @@ def runs(tmp_path, monkeypatch):
     monkeypatch.setattr(audit_dpo.config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
+    audit_dpo.config.REVISIONS[publish.REPO].folder.mkdir(parents=True)  # a pinned eval revision with no run in it
 
     def write(path: str, text: str = "{}\n") -> None:
         (audit_dpo.config.RUNS_DIR / path).parent.mkdir(parents=True, exist_ok=True)
@@ -63,8 +64,10 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
         "qwen3-0.6b/sft/seed42/generations.jsonl": GENERATIONS,
         "qwen3-0.6b/sft/seed42/gen_summary.json": '{"arm": "sft"}\n',
         "qwen3-1.7b/audit_dpo/seed42/generations.jsonl": GENERATIONS,
+        "qwen3-1.7b/audit_dpo/seed42/gen_summary_arena_hard.json": '{"benchmarks": ["arena_hard"]}\n',
         "eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": f"{attempt}\n{attempt}\n",
         "eval/deepseek-v4.1-flash/qwen3-1.7b_audit_dpo_seed42.jsonl": f"{attempt}\n",
+        "eval/gpt-6-luna/qwen3-0.6b_sft_seed42.jsonl": f"{attempt}\n{attempt}\n{attempt}\n",
         "qwen3-1.7b/full_dpo/seed42/pair_losses_train.parquet": "PAR1",
         "qwen3-1.7b/hardness_2fold/seed42/pair_losses_heldout.parquet": "PAR1",
     }
@@ -87,10 +90,11 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
     assert repo == publish.REPO == "eval" and delete == []
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())
-    assert "| qwen3-0.6b/sft/seed42 | 2 | 0 |" in files["README.md"]
-    assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 |" in files["README.md"]
+    assert "| Run | gpt-4o attempts | deepseek-v4.1-flash attempts | gpt-6-luna attempts |" in files["README.md"]
+    assert "| qwen3-0.6b/sft/seed42 | 2 | 0 | 3 |" in files["README.md"]
+    assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 | 0 |" in files["README.md"]
     out = "\n".join(logs())
-    assert "publishing 7 files of 2 pulled runs" in out
+    assert "publishing 9 files of 2 pulled runs" in out
 
 
 def test_a_judge_no_longer_in_the_config_has_its_pinned_logs_deleted(runs, sent):
@@ -104,7 +108,7 @@ def test_a_judge_no_longer_in_the_config_has_its_pinned_logs_deleted(runs, sent)
     assert sent[0][2] == ["eval/deepseek-v3.1/"]
 
 
-def test_the_card_names_both_judges_and_every_kind_of_file(runs):
+def test_the_card_names_every_judge_its_api_and_every_kind_of_file(runs):
     card = publish.card([])
     assert card.startswith("---\nlicense: cc-by-nc-4.0\nconfigs:\n- config_name: replies\n")
     assert 'data_files: "eval/*/*.jsonl"' in card and "CC BY-NC 4.0" in card
@@ -112,6 +116,18 @@ def test_the_card_names_both_judges_and_every_kind_of_file(runs):
         assert f"`{name}` ({pin['model']})" in card and f"{name} attempts" in card
     for word in ("generations.jsonl", "gen_summary.json", "_seed<k>.jsonl", "`chosen_tokens`", "before truncation"):
         assert word in card
+    assert "MT-Bench and, where run, Arena-Hard-Auto v0.1) |" in card and "gen_summary_arena_hard.json` |" in card
+    assert "so are the Arena-Hard-Auto v0.1 questions\n(`lmarena-ai/arena-hard-auto-v0.1`)" in card
+    judges = "(`gpt-4o` (openai/gpt-4o-2024-08-06), `deepseek-v4.1-flash` (deepseek/deepseek-v4.1-flash-1214) and "
+    assert judges + "`gpt-6-luna` (gpt-6-luna))" in card
+    for words in ("OpenAI's own API, on its Flex tier. That is not zero data retention", "up to 30 days"):
+        assert words in card.replace("\n", " ")
+    for words in (
+        "shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names GPT-6 Luna its replacement",
+        "no completion is stored",
+    ):
+        assert words in card.replace("\n", " ")
+    assert "OpenRouter's account user id and OpenAI's organization and project ids are removed" in card
 
 
 def test_judge_logs_alone_are_published(runs, sent):
@@ -123,6 +139,16 @@ def test_judge_logs_alone_are_published(runs, sent):
 def test_nothing_to_publish_stops_before_any_upload(runs, sent):
     runs("data/full_dpo.parquet")
     with pytest.raises(SystemExit, match="no pulled replies or judge logs"):
+        publish.main()
+    assert sent == []
+
+
+def test_a_published_reply_changed_under_runs_stops_before_any_upload(runs, sent):
+    pinned = audit_dpo.config.REVISIONS[publish.REPO].folder / "qwen3-0.6b/sft/seed42/generations.jsonl"
+    pinned.parent.mkdir(parents=True)
+    pinned.write_text(GENERATIONS, encoding="utf-8", newline="\n")
+    runs("qwen3-0.6b/sft/seed42/generations.jsonl", GENERATIONS.replace('"A"', '"B"', 1))
+    with pytest.raises(SystemExit, match="not as published .*qwen3-0.6b/sft/seed42/generations.jsonl"):
         publish.main()
     assert sent == []
 

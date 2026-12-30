@@ -21,11 +21,12 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
 
 - **Ask first** before anything that spends money, leaves the machine or is hard to undo: API runs, GPU jobs, cloud
   resources, installs, deleting files, pushing.
-- **Paid runs** have no budget in code: the OpenRouter key's credit limit is the hard cap, set before the run. Every
-  call attempt is logged: the panel's in `runs/panel/<judge>.jsonl`, the benchmark judges' in
-  `runs/eval/<judge>/<run>.jsonl`. Keys come only from files, never environment variables: OpenRouter from
-  `/etc/secrets/open-router` (the panel and the benchmark judges), Hugging Face from `/etc/secrets/hf` (publishing
-  only); `make data` and `make reproduce` need none. Never read, print or log a key.
+- **Paid runs** have no budget in code: the OpenRouter key's credit limit and the OpenAI organization's prepaid credit
+  (with auto-recharge off) are the hard caps, set before the run. Every call attempt is logged: the panel's in
+  `runs/panel/<judge>.jsonl`, the benchmark judges' in `runs/eval/<judge>/<run>.jsonl`. Keys come only from files, never
+  environment variables: OpenRouter from `/etc/secrets/open-router` (the panel and the benchmark judges on OpenRouter),
+  OpenAI from `/etc/secrets/openai` (the benchmark judges on OpenAI's own API), Hugging Face from `/etc/secrets/hf`
+  (publishing only); `make data` and `make reproduce` need none. Never read, print or log a key.
 - **Git:** commit or push only when a team member asks; never rewrite published history. No attribution trailers
   ("Co-Authored-By", "Generated with").
 - **No training or model-weight downloads on a laptop:** only short CPU checks and API orchestration under `nice`.
@@ -69,20 +70,21 @@ checks, review).
 - Simple and robust: checks only at real boundaries that protect data or money, few branches, few constants (inline a
   value used once and never tuned). Every `main()` reads as a short list of well-named steps. Every file starts with
   one line that says plainly what it does.
-- Code and pins used by more than one step live in `audit_dpo/`'s root; code for one step stays in its folder. Never
-  copy code between steps.
+- Code and pins used by more than one step, and the API clients (`openrouter.py`, `openai_api.py`), live in
+  `audit_dpo/`'s root; code for one step stays in its folder. Never copy code between steps.
 - Shared settings live in `audit_dpo/config.py`, a step's own in its `config.py`; a module needing both imports
   `audit_dpo.config` by full name, and another step's config the same way (`audit_dpo.train.config`).
 - Inputs are fixed by pinned revisions in `audit_dpo.config.INPUTS`, and files of other projects' GitHub repositories or
   Hugging Face Spaces by the commit in their URL in `audit_dpo.config.RAW_INPUTS`, and whole published dataset revisions
   (the benchmark replies, judge calls and per-pair losses) in `audit_dpo.config.REVISIONS`. Published data lives on
   huggingface.co/auditdpo at pinned revisions; `audit_dpo/huggingface.py` downloads and uploads it (stopping on a
-  file that holds the OpenRouter account's user id), and `make data` pulls it.
+  file that holds an API key, the OpenRouter account's user id or an OpenAI organization or project id), and `make
+  data` pulls it.
 - Output goes through `logging`: `logger = logging.getLogger(__name__)` with `%s` arguments, and each script calls
   `audit_dpo.log.setup()` at its entry point. Ruff bans `print`.
 - One-line docstrings; comments only for a non-obvious why. Type hints everywhere, no `typing.Any`
-  (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter replies, logged attempts and HelpSteer3 lines are
-  pydantic models; tables stay in pandas.
+  (`pydantic.JsonValue` for open JSON). Pins, judges, OpenRouter and OpenAI replies, logged attempts and HelpSteer3
+  lines are pydantic models; tables stay in pandas.
 - Judge answers are one table, `panel.parquet`, pinned in `INPUTS["panel"]` (`make data`). `panel/judge.py`
   appends one JSON line per call attempt to `runs/panel/<judge>.jsonl`; `judge.read_answers` reads the
   table and those lines, and `panel/publish.py` publishes both as a new revision to pin, with the panel's per-pair

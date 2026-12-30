@@ -20,7 +20,7 @@ import audit_dpo.huggingface
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.score
-from audit_dpo.analysis import agreement, comparison, composition, readings
+from audit_dpo.analysis import agreement, comparison, composition, direction, readings
 from audit_dpo.eval import jobs
 from audit_dpo.length import difficulty, subsets
 from audit_dpo.panel import audit
@@ -57,10 +57,12 @@ def eval_outputs() -> dict[Path, str | bytes]:
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
     tables, results = audit_dpo.eval.score.score_all(runs, jobs.pulled(runs), gamed)
     scores, differences = audit_dpo.eval.score.results_text(results), comparison.differences_text(tables, gamed)
+    scored, compared = (pd.read_csv(io.StringIO(text)) for text in (scores, differences))
     return {
         audit_dpo.eval.score.OUT: scores,
         comparison.OUT: differences,
-        readings.OUT: readings.table_text(*(pd.read_csv(io.StringIO(text)) for text in (scores, differences))),
+        readings.OUT: readings.table_text(scored, compared),
+        direction.OUT: direction.table_text(compared),
         **agreement.outputs(runs),
         composition.OUT: composition.table_text(),
     }

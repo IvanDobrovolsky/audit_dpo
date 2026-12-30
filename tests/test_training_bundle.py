@@ -1,5 +1,6 @@
 """Unit tests for the GPU code's training metrics, configs, bundle and SFT publisher (no torch or network)."""
 
+import dataclasses
 import json
 import math
 import sys
@@ -263,8 +264,26 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
     assert ("qwen3-1.7b", 8, large.stages) == (tcfg.MODEL_SLUG, tcfg.SFT_BATCH_SIZE, tcfg.STAGES)
     for argv in (["run_all.py"], ["run_all.py", "qwen3-0.6b", "qwen3-1.7b"], ["run_all.py", "qwen3-7b"]):
         monkeypatch.setattr(sys, "argv", argv)
-        with pytest.raises(SystemExit, match="name one model"):
+        with pytest.raises(SystemExit, match="name one configuration"):
             load_training_module("config")
+
+
+def test_the_arena_hard_configuration_is_qwen3_1_7b_s_model_and_pins_generating_only_arena_hard(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b-arena-hard"])
+    tcfg = load_training_module("config")
+    base, arena = tcfg.MODELS["qwen3-1.7b"], tcfg.MODELS["qwen3-1.7b-arena-hard"]
+    runs = ("stages", "arm_stages", "gen_benchmarks", "extends_published")
+    # Every other field is qwen3-1.7b's: the slug, the base model, the SFT and DPO pins and the batch settings.
+    assert dataclasses.replace(arena, **{name: getattr(base, name) for name in runs}) == base
+    assert [getattr(arena, name) for name in runs] == [("generate",), ("generate",), ("arena_hard",), True]
+    assert (tcfg.MODEL_NAME, tcfg.MODEL_SLUG) == ("qwen3-1.7b-arena-hard", "qwen3-1.7b")
+    assert tcfg.STAGES == tcfg.ARM_STAGES == ("generate",) and tcfg.GEN_BENCHMARKS == ("arena_hard",)
+    assert tcfg.EXTENDS_PUBLISHED
+    assert base.arm_stages == ("ref_cache", "dpo", "generate", "publish_dpo")
+    assert (base.gen_benchmarks, base.extends_published) == (("alpaca_eval", "mt_bench"), False)
+    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b", "qwen3-1.7b-arena-hard"])
+    with pytest.raises(SystemExit, match="name one configuration"):
+        load_training_module("config")
 
 
 def _load_publish_dpo(tmp_path, monkeypatch):

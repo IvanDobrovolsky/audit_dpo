@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 import audit_dpo.config
-from audit_dpo import openrouter
+from audit_dpo import openai_api, openrouter
 from audit_dpo.eval import arena_hard, config, jobs
 
 MODELS = ("gpt-4-0613", "gpt-3.5-turbo-0125")
@@ -170,7 +170,7 @@ def test_the_fit_gives_a_tie_half_a_win_and_a_model_that_never_wins_a_rate_of_0(
 ROUTE = {"allow_fallbacks": False, "require_parameters": True, "data_collection": "deny", "zdr": True}
 
 
-@pytest.mark.parametrize("name", list(config.JUDGES))
+@pytest.mark.parametrize("name", [name for name in config.JUDGES if config.API[name] is openrouter])
 def test_each_arena_hard_judge_sends_temperature_0_and_4096_tokens_and_nothing_else(name):
     sent = openrouter.request_body(config.ARENA_HARD_JUDGES[name], [{"role": "user", "content": "u"}])
     pin = config.JUDGES[name]
@@ -182,5 +182,19 @@ def test_each_arena_hard_judge_sends_temperature_0_and_4096_tokens_and_nothing_e
         "provider": {"only": [pin["endpoint"]], **ROUTE, "max_price": pin["max_price"]},
         "plugins": [{"id": "context-compression", "enabled": False}],
         "usage": {"include": True},
+        **pin["options"],
+    }
+
+
+@pytest.mark.parametrize("name", [name for name in config.JUDGES if config.API[name] is openai_api])
+def test_each_arena_hard_judge_on_openai_s_api_sends_temperature_0_and_4096_tokens_and_its_tier(name):
+    sent = openai_api.request_body(config.ARENA_HARD_JUDGES[name], [{"role": "user", "content": "u"}])
+    pin = config.JUDGES[name]
+    assert sent == {
+        "model": pin["model"],
+        "messages": [{"role": "user", "content": "u"}],
+        "max_completion_tokens": 4096,
+        "temperature": 0,
+        "service_tier": pin["service_tier"],
         **pin["options"],
     }

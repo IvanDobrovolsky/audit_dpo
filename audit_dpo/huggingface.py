@@ -47,10 +47,13 @@ def download_raw(http: httpx.Client, pin: config.RawPin) -> Path:
 
 
 def check_no_account_id(files: Mapping[str, bytes]) -> None:
-    """Stop before a public upload if any file still holds the OpenRouter account's user id."""
-    leaked = [path for path, data in files.items() if re.search(rb"user_id\W+user_", data)]  # quoted or escaped
+    """Stop before a public upload if a file holds an API key, the OpenRouter user id or an OpenAI org or project id."""
+    found = (Path(name) for name in (config.OPENROUTER_KEY_FILE, config.OPENAI_KEY_FILE))
+    keys = [key for path in found if path.is_file() and (key := path.read_bytes().strip())]  # compared, never shown
+    ids = rb"user_id\W+user_|\b(?:org-|proj_)[A-Za-z0-9]{20,}"  # OpenRouter's, quoted or escaped, and OpenAI's
+    leaked = [path for path, data in files.items() if re.search(ids, data) or any(key in data for key in keys)]
     if leaked:
-        raise SystemExit(f"publish: an account user id in {leaked}; remove it before publishing")
+        raise SystemExit(f"publish: an API key or account id in {leaked}; remove it before publishing")
 
 
 def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = ()) -> str:

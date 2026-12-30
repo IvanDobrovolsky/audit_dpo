@@ -1,6 +1,12 @@
 """Tests of reproduce.py: every file is compared byte for byte, and a missing, changed or stray file fails the run."""
 
+import io
+
+import pandas as pd
+
 from audit_dpo import config, reproduce
+from audit_dpo.analysis import agreement, comparison, composition, direction, readings
+from audit_dpo.eval import jobs, score
 
 
 def test_compare_flags_missing_changed_and_stray_files_but_not_folders_or_dotfiles(monkeypatch, tmp_path):
@@ -48,6 +54,25 @@ def test_main_logs_each_check_and_passes_only_when_all_match(monkeypatch, tmp_pa
     assert reproduce.main() == 0
     annotations[tmp_path / "annotations" / "rater1.csv"] = False
     assert reproduce.main() == 1 and "[differs] annotations/rater1.csv" in "\n".join(logs())
+
+
+def test_the_direction_table_is_recomputed_from_the_differences_recomputed_in_memory(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    gamed = config.INPUTS["alpaca_eval_gamed"].path
+    gamed.parent.mkdir(parents=True)
+    gamed.write_text("model\n", encoding="utf-8")
+    differences = "model,seed,judge,arm,baseline,statistic,difference,ci95_low,ci95_high,complete\n"
+    differences += "qwen3-1.7b,42,gpt-4o,audit_dpo,full_dpo,ae_lc_win_rate,2.5,1.5,3.5,True\n"
+    monkeypatch.setattr(jobs, "pulled", lambda root: {})
+    monkeypatch.setattr(score, "score_all", lambda root, pulled, gamed: ({}, pd.DataFrame()))
+    monkeypatch.setattr(score, "results_text", lambda results: "arm\nsft\n")
+    monkeypatch.setattr(comparison, "differences_text", lambda tables, gamed: differences)
+    monkeypatch.setattr(readings, "table_text", lambda runs, gaps: "")
+    monkeypatch.setattr(agreement, "outputs", lambda root: {})
+    monkeypatch.setattr(composition, "table_text", lambda: "")
+    found = reproduce.eval_outputs()[direction.OUT]
+    row = "qwen3-1.7b,42,gpt-4o,audit_dpo,full_dpo,2.5,1.5,3.5,,,,,,,not run,not run,not run,True"
+    assert found == direction.table_text(pd.read_csv(io.StringIO(differences))) and found.split("\n")[1] == row
 
 
 def test_a_missing_label_file_is_reported_missing(monkeypatch, tmp_path):

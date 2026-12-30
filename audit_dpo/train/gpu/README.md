@@ -1,6 +1,7 @@
 # GPU training
 
-`MODEL` is `qwen3-0.6b` or `qwen3-1.7b`; each one's settings are in `config.py` (`MODELS`).
+`MODEL` is `qwen3-0.6b`, `qwen3-1.7b` or `qwen3-1.7b-arena-hard` (Arena-Hard-Auto for published 1.7B methods,
+below); each one's settings are in `config.py` (`MODELS`).
 
 ## Host
 
@@ -145,6 +146,23 @@ Then, on the laptop: pin the commit each method's `gen_summary.json` names in th
 `runs/<model>/<method>/seed42/`, from the host's `out/` or the method's repo's `run/` at its "Upload <method>
 benchmark generations" commit; then step 3 of "From the host to the laptop".
 
+## Arena-Hard-Auto for the nine published 1.7B models
+
+```bash
+./run_and_stop_vast.sh qwen3-1.7b-arena-hard
+```
+
+With no method named, it runs SFT and the eight DPO methods in `dataset.json`; to split them across two hosts, name
+each host's methods (`sft full_dpo selective_dpo audit_dpo rand50_dpo` on one, `len50_dpo easylen50_dpo confirmed_dpo
+confirmedflipped_dpo` on the other). Every host has the same GPU type, with at least 48 GB: a batch holds 16 replies
+of up to 4,096 tokens, and the batch size is a decoding setting, so it cannot shrink to fit a smaller GPU. Each model's
+fp32 weights take about 7 GB of disk. `qwen3-1.7b-arena-hard` has `qwen3-1.7b`'s models and pins and runs only
+`generate.py`, so nothing uploads from the host: run it without `AUTO_STOP`, copy the replies off, then stop the
+instance. It needs no `/etc/secrets/hf`: the models and their published replies (`auditdpo/eval` at the revision in
+`dataset.json`) are public. Per method, it writes `generations.jsonl` (the 885 published lines, unchanged, then 500
+Arena-Hard rows) and `gen_summary_arena_hard.json`. Copy those two files of each method into
+`runs/qwen3-1.7b/<method>/seed42/` on the laptop. A rerun skips a method with `generations_done_arena_hard.json`.
+
 ## Resume
 
 Rerun the same command.
@@ -153,7 +171,7 @@ Rerun the same command.
 |---|---|---|
 | `sft.py`, `dpo.py` | `done.json` | the newest `trainer_tmp/checkpoint-*` (at most 2 kept) |
 | `two_fold_hardness.py` | `done.json` | each scored fold's `pair_losses_<fold>.parquet`, then `tmp_<fold>/checkpoint-*` |
-| `generate.py` | `generations_done.json` | `replies.partial.jsonl`, batch by batch |
+| `generate.py` | `generations_done.json` (`generations_done_arena_hard.json` for `qwen3-1.7b-arena-hard`) | `replies.partial.jsonl`, batch by batch |
 | DPO uploads | `published.json` | |
 
 To redo a run, delete its folder; to redo only its replies, delete `generations_done.json` and
@@ -175,7 +193,9 @@ out/
                              manifest.json, done.json
 ```
 
-The replies are `generations.jsonl`, `gen_summary.json`, `generations_done.json` and `replies.partial.jsonl`.
+The replies are `generations.jsonl`, `gen_summary.json`, `generations_done.json` and `replies.partial.jsonl`;
+`qwen3-1.7b-arena-hard` writes `gen_summary_arena_hard.json` and `generations_done_arena_hard.json` in place of the
+second and the third.
 
 ## From the host to the laptop
 

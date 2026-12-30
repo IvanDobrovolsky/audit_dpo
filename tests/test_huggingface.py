@@ -95,10 +95,21 @@ def test_upload_logs_the_commit_to_pin(hub, logs):
 
 def test_a_file_with_the_account_id_stops_before_any_call(hub):
     leaked = json.dumps({"error": json.dumps({"user_id": "user_2abc"})}) + "\n"
-    with pytest.raises(SystemExit, match="account user id"):
+    with pytest.raises(SystemExit, match="account id"):
         huggingface.upload("ds", {"eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": leaked})
     assert hub.calls == [] and hub.tokens == []
     huggingface.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark
+
+
+def test_a_file_with_an_api_key_or_an_openai_org_or_project_id_stops_and_their_removed_marks_pass(
+    monkeypatch, tmp_path
+):
+    (tmp_path / "openai").write_text("test-openai-key-123\n")
+    monkeypatch.setattr(config, "OPENAI_KEY_FILE", str(tmp_path / "openai"))
+    for leaked in (b"auth test-openai-key-123", b"in org-AbCdEf1234567890ghIJkl", b"proj_AbCdEf1234567890ghIJkl"):
+        with pytest.raises(SystemExit, match="API key or account id"):
+            huggingface.check_no_account_id({"log": leaked})
+    huggingface.check_no_account_id({"log": b"org-[removed] proj_[removed] sk-[removed]"})
 
 
 def test_upload_never_prints_or_logs_the_token(hub, capsys, caplog):

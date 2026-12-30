@@ -11,7 +11,9 @@ N_PAIRS = 60679  # UF-binarized pairs with a unique prompt_id that Selective DPO
 
 HF_ORG = "auditdpo"  # the team's Hugging Face organization, which holds the published data
 HF_TOKEN_FILE = "/etc/secrets/hf"  # a write token for HF_ORG, read only when publishing
-OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the benchmark judges; no environment variable
+# The API keys, each read only from its file, never from an environment variable.
+OPENROUTER_KEY_FILE = "/etc/secrets/open-router"  # read by the panel and the benchmark judges on OpenRouter
+OPENAI_KEY_FILE = "/etc/secrets/openai"  # read by the benchmark judges on OpenAI's own API
 
 RESULTS = REPO_ROOT / "results"  # every step's small final outputs, named <step>_<what>
 RUNS_DIR = REPO_ROOT / "runs"  # the GPU runs' outputs pulled from the hosts, the bundle and the judge logs
