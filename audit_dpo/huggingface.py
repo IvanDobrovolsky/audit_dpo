@@ -3,7 +3,7 @@
 import io
 import logging
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -11,7 +11,7 @@ import httpx
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
+from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, snapshot_download
 
 from . import config, log
 
@@ -53,8 +53,8 @@ def check_no_account_id(files: Mapping[str, bytes]) -> None:
         raise SystemExit(f"publish: an account user id in {leaked}; remove it before publishing")
 
 
-def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
-    """Upload ``{path in repo: text or bytes}`` in one commit to the public dataset HF_ORG/repo; return the commit id."""
+def upload(repo: str, files: Mapping[str, str | bytes], delete: Sequence[str] = ()) -> str:
+    """Upload ``{path in repo: text or bytes}`` and delete the folders ``delete`` in one commit; return its id."""
     data = {path: x.encode("utf-8") if isinstance(x, str) else x for path, x in files.items()}
     check_no_account_id(data)
     path = Path(config.HF_TOKEN_FILE)
@@ -63,10 +63,12 @@ def upload(repo: str, files: Mapping[str, str | bytes]) -> str:
         raise SystemExit(f"publish: no Hugging Face write token in {path}; publishing needs one there")
     hub = HfApi(token=token)
     repo_id = f"{config.HF_ORG}/{repo}"
-    added = [CommitOperationAdd(path, x) for path, x in data.items()]
+    changes = [CommitOperationAdd(path, x) for path, x in data.items()]
+    changes += [CommitOperationDelete(folder, is_folder=True) for folder in delete]
+    message = f"Upload {', '.join(files)}" + "".join(f"; delete {folder}" for folder in delete)
     try:
         hub.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
-        commit = hub.create_commit(repo_id, added, commit_message=f"Upload {', '.join(files)}", repo_type="dataset").oid
+        commit = hub.create_commit(repo_id, changes, commit_message=message, repo_type="dataset").oid
     except OSError as error:  # requests' errors, the Hub's HTTP errors included, are OSErrors
         raise SystemExit(f"publish: {repo_id} not updated, nothing was committed: {error}") from None
     logger.info(

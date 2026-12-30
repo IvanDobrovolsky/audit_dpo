@@ -20,6 +20,7 @@ from audit_dpo.analysis import config
 logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "analysis_agreement.json"
+BINS = audit_dpo.config.RESULTS / "analysis_rank_bins.csv"
 
 
 def seed_scores(order: pd.DataFrame) -> pd.DataFrame:
@@ -156,21 +157,43 @@ def our_runs(root: Path, orders: dict[str, pd.DataFrame]) -> dict[str, JsonValue
     return report
 
 
-def report_text(root: Path) -> str:
-    """Return results/analysis_agreement.json's text: Selective DPO's own agreement, then ours against it."""
+def rank_bins(joined: pd.DataFrame) -> pd.DataFrame:
+    """Return per 2% bin of Selective DPO's ranking its pairs and the quartiles of their percentile in our ranking."""
+    percentiles = joined[["learning_order", "dpo_loss"]].rank(pct=True) * 100  # 0 is the easiest, as a low loss is easy
+    pct_lo = (np.floor(percentiles.learning_order.clip(upper=99.999) / 2) * 2).astype(int).rename("pct_lo")
+    ours = percentiles.dpo_loss.groupby(pct_lo)
+    quartiles = {"q25": ours.quantile(0.25), "median": ours.median(), "q75": ours.quantile(0.75)}
+    return pd.DataFrame({"pairs": ours.size(), **quartiles}).reset_index()
+
+
+def bins_text(root: Path, scores: pd.DataFrame) -> str:
+    """Return results/analysis_rank_bins.csv's text: each pulled model's PRIMARY_LOSSES binned along one order."""
+    relative = audit_dpo.train.config.PER_PAIR_LOSSES[config.PRIMARY_LOSSES]
+    paths = {model: root / model / relative for model in audit_dpo.config.TRAINED_MODELS}
+    tables = {m: rank_bins(matched(pd.read_parquet(p), scores, m)) for m, p in paths.items() if p.exists()}
+    rows = pd.concat(tables, names=["model", None]).reset_index(level="model")
+    return rows.to_csv(index=False, lineterminator="\n")  # unrounded, as the figure plots them
+
+
+def outputs(root: Path) -> dict[Path, str]:
+    """Return the agreement report's and the rank bins' texts: Selective DPO's own agreement, then ours against it."""
     orders = load_orders()
     report = {"selective_dpo_own_agreement": own_agreement(orders), "our_runs": our_runs(root, orders)}
-    return json.dumps(report, indent=1, ensure_ascii=False) + "\n"
+    return {
+        OUT: json.dumps(report, indent=1, ensure_ascii=False) + "\n",
+        BINS: bins_text(root, orders[config.PRIMARY_ORDER]),
+    }
 
 
 def main() -> None:
-    """Write results/analysis_agreement.json, unless no per-pair losses are pulled into runs/."""
+    """Write the agreement report and the rank bins to results/, unless no per-pair losses are pulled into runs/."""
     root, losses = audit_dpo.config.RUNS_DIR, audit_dpo.train.config.PER_PAIR_LOSSES.values()
     if not any((root / model / relative).exists() for model in audit_dpo.config.TRAINED_MODELS for relative in losses):
         raise SystemExit("agreement: no per-pair losses pulled into runs/ yet; make reproduce reads the published ones")
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(report_text(audit_dpo.config.RUNS_DIR), encoding="utf-8", newline="\n")
-    logger.info("wrote %s", OUT.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
+    for path, text in outputs(root).items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        logger.info("wrote %s", path.relative_to(audit_dpo.config.REPO_ROOT).as_posix())
 
 
 if __name__ == "__main__":

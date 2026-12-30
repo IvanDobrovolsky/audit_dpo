@@ -32,7 +32,7 @@ flowchart LR
     data[("UltraFeedback pairs,<br/>ranked by difficulty")]
     panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
     length["<b>length</b><br/>Answer length vs Selective DPO's difficulty,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
-    train["<b>train</b><br/>SFT, then DPO on 6 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO"]
+    train["<b>train</b><br/>SFT, then DPO on 8 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO<br/>post-hoc: Confirmed DPO,<br/>Confirmed+Flipped DPO"]
     eval["<b>eval</b><br/>GPT-4o and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
     analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
     data --> panel --> train --> eval --> analysis
@@ -71,7 +71,7 @@ To reproduce every experiment and result individually, including those that requ
 | panel | `make panel-judge` | `runs/panel/<judge>.jsonl` | Claude, Gemini and Llama judge answer (paid) |
 |  | `make panel-audit` | `annotations/` | 100 audit pairs for human annotation |
 |  | `make panel-rater` | `annotations/<rater>.csv` | labelling page in a browser. Prompt, Answer A and answer B|
-|  | `make panel-score` | [`panel_summary.json`](results/panel_summary.json), [`panel_reliability.json`](results/panel_reliability.json), [`panel_audit.json`](results/panel_audit.json) | class shares, agreement, audit |
+|  | `make panel-score` | [`panel_summary.json`](results/panel_summary.json), [`panel_reliability.json`](results/panel_reliability.json), [`panel_audit.json`](results/panel_audit.json), [`panel_difficulty_bins.csv`](results/panel_difficulty_bins.csv) | class shares, agreement, audit, verdicts per difficulty bin |
 |  | `make panel-publish` | [`auditdpo/panel`](https://huggingface.co/datasets/auditdpo/panel) | answers and tables exported to Hugging Face |
 | length | `make length-difficulty` | [`length_difficulty.json`](results/length_difficulty.json) | length vs difficulty split |
 |  | `make length-subsets` | [`length_subsets.json`](results/length_subsets.json) | training subsets for length controlled training |
@@ -83,14 +83,16 @@ To reproduce every experiment and result individually, including those that requ
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
 |  | `make eval-publish` | [`auditdpo/eval`](https://huggingface.co/datasets/auditdpo/eval) | replies and judge calls |
 | analysis | `make analysis-comparison` | [`analysis_comparison.csv`](results/analysis_comparison.csv) | measure method differences |
-|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json) | our difficulty vs Selective DPO's comparison |
+|  | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json), [`analysis_rank_bins.csv`](results/analysis_rank_bins.csv) | our difficulty vs Selective DPO's comparison |
 |  | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
+|  | `make analysis-readings` | [`analysis_readings.csv`](results/analysis_readings.csv) | step 6's readings of Confirmed and Confirmed+Flipped DPO |
 | figures | `make figures` | [`figure_overview.pdf`](results/figure_overview.pdf) | the study from the data to the benchmarks |
 |  |  | [`figure_difficulty_map.pdf`](results/figure_difficulty_map.pdf) | AI judges' verdicts along Selective DPO's difficulty order |
 |  |  | [`figure_length.pdf`](results/figure_length.pdf) | how length shapes Selective DPO's ranking, and the length controls against Selective DPO |
 |  |  | [`figure_audit.pdf`](results/figure_audit.pdf) | the authors' audit: the flips' precision, active PPI and the raters' reliability |
 |  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' difficulty rank of each pair against Selective DPO's |
 |  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
+|  |  | [`docs/overview.md`](docs/overview.md) | its result tables, drawn from the results files |
 
 ## Datasets and models
 
@@ -132,7 +134,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | [auditdpo/panel](https://huggingface.co/datasets/auditdpo/panel) | `f29929f` | MIT; built with Llama |
 | [auditdpo/length](https://huggingface.co/datasets/auditdpo/length) | `a665c79` | MIT |
 | [auditdpo/train](https://huggingface.co/datasets/auditdpo/train) | `bc22e07` | MIT; built with Llama |
-| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `1f37884` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
+| [auditdpo/eval](https://huggingface.co/datasets/auditdpo/eval) | `ba0d250` | CC BY-NC 4.0, as AlpacaEval 2.0's prompts; MT-Bench's are Apache-2.0 |
 
 ### Released models
 
@@ -165,6 +167,7 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B benchmark judges, 13,506 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 17 min | $24.44 |
 |  | 0.6B benchmark judges, 13,502 calls, 14.7M prompt tokens | OpenRouter: GPT-4o, DeepSeek V3.1 | 18 min | $24.67 |
 |  | 1.7B Confirmed DPO and Confirmed+Flipped DPO benchmark judge, 1,930 calls, 2.1M prompt tokens | OpenRouter: GPT-4o | 7 min | $5.94 |
+|  | second benchmark judge for all 16 runs, 15,434 calls, 16.9M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 9 min | $2.28 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |

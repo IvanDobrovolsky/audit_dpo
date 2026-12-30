@@ -10,8 +10,8 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
   subpackage per step, in the order the data flows: `panel/` (the judge panel and the author audit), `length/` (length
   against difficulty and the training subsets), `train/` (the training sets and the bundle; `train/gpu/` is the GPU
   host's code), `eval/` (judging and scoring the benchmark replies), `analysis/` (comparisons of the results) and
-  `figures/` (the paper's figures, one script each, with their shared `style.py`). A step imports only `audit_dpo/`'s
-  root and earlier steps.
+  `figures/` (the paper's figures, one script each, with their shared `style.py`, and `docs_tables.py`, which fills
+  the result tables of `docs/overview.md`). A step imports only `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
 - `tests/`; `docs/overview.md` (the study plan, notes and future work) and `docs/references.bib`.
@@ -93,6 +93,10 @@ checks, review).
   `figures/<what>.py` with no creation date, so they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
   recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
   file in `results/` has no script.
+- Figures, the result tables in `docs/overview.md` (between `<!-- results: ... -->` markers, filled by `make figures`
+  and checked by `make reproduce`) and notebooks that show the study's results read only `results/` files. They take
+  judges, methods and sizes from the data, and their display names from `audit_dpo/config.py` (methods, sizes) and the
+  eval and panel configs (judges).
 - Sample by hash rank (`audit_dpo/sampling.py`; elsewhere only the GPU host's code hashes, for its reference cache
   and 2-fold split). Only the bootstrap and the blinded label-file ids and orders use a random generator, apart from
   AlpacaEval's own seeded rules, ported unchanged in `audit_dpo/eval/alpaca_eval.py`. On GPU, turn on deterministic

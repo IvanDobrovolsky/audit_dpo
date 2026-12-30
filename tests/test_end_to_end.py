@@ -14,7 +14,7 @@ from audit_dpo.panel import audit, config, judge, score
 
 H50_KINDS = ["rev"] * 12 + ["conf"] * 20 + ["pos"] * 10 + ["split"] * 4 + ["mute"] * 4
 KINDS = ["conf"] * 18 + ["rev"] * 2 + ["conf"] * 30 + H50_KINDS  # E20 is ranks 0-19, H50 50-99
-RESULT_FILES = ["panel_summary.json", "panel_reliability.json", "panel_audit.json"]
+RESULT_FILES = ["panel_summary.json", "panel_reliability.json", "panel_audit.json", "panel_difficulty_bins.csv"]
 
 
 @pytest.fixture

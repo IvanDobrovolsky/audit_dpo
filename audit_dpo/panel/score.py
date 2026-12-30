@@ -1,4 +1,4 @@
-"""Score the panel and the author audit: JSON results for results/, and the pair and audit tables for Hugging Face."""
+"""Score the panel and the author audit: JSON and CSV results, and the pair and audit tables for Hugging Face."""
 
 import json
 import logging
@@ -156,6 +156,17 @@ def length_baseline(pairs: pd.DataFrame) -> dict[str, JsonValue]:
             "judge_picks_longer": {j: reliability.share(v == longer, v != X) for j, v in by_judge.items()},
         }
     return out
+
+
+def difficulty_bins(pairs: pd.DataFrame) -> pd.DataFrame:
+    """Return per slice and 2% difficulty bin the pairs with k verdicts against the UF label, and with one missing."""
+    percentile = 100 * (pairs["rank"] + 0.5) / (pairs["rank"].max() + 1)
+    pct_lo = (np.floor(percentile / 2) * 2).astype(int).rename("pct_lo")
+    against = (pairs[VERDICT_COLUMNS] == R).sum(axis=1).where(pairs.n_valid == len(VERDICT_COLUMNS), -1)
+    counts = pd.crosstab([pairs.slice, pct_lo], against)
+    counts = counts.reindex(columns=[*range(len(VERDICT_COLUMNS) + 1), -1], fill_value=0)
+    counts.columns = [*(f"against_{k}" for k in counts.columns[:-1]), "missing"]
+    return counts.reset_index()
 
 
 def job_counts(jobs: pd.DataFrame, items: pd.DataFrame) -> pd.DataFrame:
@@ -335,7 +346,7 @@ def published(table: pd.DataFrame) -> bytes:
 
 
 def outputs() -> tuple[dict[str, str], dict[str, bytes]]:
-    """Return the JSON results for results/ and the Parquet tables for Hugging Face, from the answers and the labels."""
+    """Return the JSON and CSV results for results/ and the Parquet tables for Hugging Face, from answers and labels."""
     draw = labelled_draw()
     items = judge.panel_pairs()
     jobs = complete_job_table(items)
@@ -345,6 +356,7 @@ def outputs() -> tuple[dict[str, str], dict[str, bytes]]:
         "panel_summary.json": json_text(panel_summary(items, jobs, pairs)),
         "panel_reliability.json": json_text(reliability_summary(pairs, table)),
         "panel_audit.json": json_text(audit_summary(table, pairs)),
+        "panel_difficulty_bins.csv": difficulty_bins(pairs).to_csv(index=False, lineterminator="\n"),
     }
     columns = ["item_key", "part", "tie", "f", "pi", "cls", *config.AUTHORS, "majority"]
     return results, {"pairs.parquet": published(pairs), "audit.parquet": published(table[columns])}
@@ -375,7 +387,7 @@ def log_summary(reliability: dict[str, JsonValue], s: dict[str, JsonValue]) -> N
 
 
 def main() -> None:
-    """Once every audit pair has three labels, write the JSON results; publish.py uploads the tables."""
+    """Once every audit pair has three labels, write the JSON and CSV results; publish.py uploads the tables."""
     results, _ = outputs()
     audit_dpo.config.RESULTS.mkdir(exist_ok=True)
     for name, text in results.items():

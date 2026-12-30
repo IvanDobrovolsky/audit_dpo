@@ -11,6 +11,7 @@ from pydantic import JsonValue
 
 import audit_dpo.config
 import audit_dpo.log
+import audit_dpo.panel.config
 from audit_dpo.figures import style
 
 logger = logging.getLogger(__name__)
@@ -49,14 +50,15 @@ def estimates(audit: dict[str, JsonValue]) -> list[Row]:
 
 
 def rater_sets(reliability: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
-    """Return panel (b)'s rater sets: the audit's three, then the three judges on all of H50 and of E20."""
+    """Return panel (b)'s rater sets: the audit's three, then the judges on all of H50 and of E20."""
     audit, judges = reliability["audit"]["all"], reliability["judges"]
+    n = len(judges[H50]["per_judge"])
     return {
         "Authors": audit["authors"],
-        "Authors + 3 judges": audit["authors_and_judges"],  # a judge counts where its two orders agree
-        "Authors + 6 judge runs": audit["authors_and_judge_runs"],  # each judge in each order is a rater
-        f"3 judges, all {H50}": judges[H50]["three_judges"],
-        f"3 judges, all {E20}": judges[E20]["three_judges"],
+        f"Authors + {n} judges": audit["authors_and_judges"],  # a judge counts where its two orders agree
+        f"Authors + {n * len(audit_dpo.panel.config.ORDERS)} judge runs": audit["authors_and_judge_runs"],
+        f"{n} judges, all {H50}": judges[H50]["three_judges"],
+        f"{n} judges, all {E20}": judges[E20]["three_judges"],
     }
 
 

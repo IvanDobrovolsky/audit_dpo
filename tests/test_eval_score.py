@@ -157,18 +157,21 @@ def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pull
     judge.main()
     score.main()
     results = pd.read_csv(score.OUT).set_index("judge")
-    assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v3.1", "complete"]
-    assert 0 < unanswered == results.loc["gpt-4o", "ae_n_missing"] and results.loc["deepseek-v3.1", "ae_n_missing"] == 0
+    assert not results.loc["gpt-4o", "complete"] and results.loc["deepseek-v4.1-flash", "complete"]
+    assert (
+        0 < unanswered == results.loc["gpt-4o", "ae_n_missing"]
+        and results.loc["deepseek-v4.1-flash", "ae_n_missing"] == 0
+    )
     mt = results[["mt_n_rated", "mt_n_unrated", "mt_n_unanswered"]]
     assert mt.loc["gpt-4o"].tolist() == [160 - unrated, 0, unrated] and unrated > 0
-    assert mt.loc["deepseek-v3.1"].tolist() == [160 - unrated, unrated, 0]
+    assert mt.loc["deepseek-v4.1-flash"].tolist() == [160 - unrated, unrated, 0]
     games = [j.messages[1]["content"] for j in jobs.arena_hard_jobs(generations["arena_hard"])]
     poems, slow = sum("poem" in g for g in games), sum(SLOW in g and "poem" not in g for g in games)
     arena = results[["ah_n_verdicts", "ah_n_unanswered", "ah_n_second_attempts"]]
     assert (
         arena.loc["gpt-4o"].tolist() == [1000 - poems, poems, slow] and poems > 0
     )  # the second judge's are answered again
-    assert arena.loc["deepseek-v3.1"].tolist() == [1000, 0, poems + slow]
+    assert arena.loc["deepseek-v4.1-flash"].tolist() == [1000, 0, poems + slow]
 
 
 def test_scoring_stops_with_no_pulled_replies(monkeypatch, tmp_path):

@@ -1,5 +1,6 @@
 """Draw length along Selective DPO's ranking and the length controls against it: results/figure_length.pdf."""
 
+import itertools
 import json
 import logging
 from pathlib import Path
@@ -13,17 +14,18 @@ from matplotlib.patches import Patch
 from pydantic import JsonValue
 
 import audit_dpo.config
+import audit_dpo.eval.config
 import audit_dpo.log
 from audit_dpo.analysis import comparison
-from audit_dpo.figures import style
+from audit_dpo.figures import eval_table, style
 from audit_dpo.length import difficulty
 
 logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "figure_length.pdf"
 MAIN_ORDER = "Qwen2.5-7B"  # Selective DPO's released ranking, from its Qwen2.5-7B reference models: the study's one
-CONTROLS = {"len50_dpo": "Len-50 DPO", "easylen50_dpo": "Easy-Len-50 DPO"}  # each set against Selective DPO
-JUDGES = {"gpt-4o": True, "deepseek-v3.1": False}  # filled marker for GPT-4o, hollow for DeepSeek V3.1
+QUESTION = "Q3"  # the length controls, each against Selective DPO (audit_dpo.analysis.config.COMPARISONS)
+JUDGE_STEP = 0.28  # rows between one comparison's judges
 
 
 def curve(lengths: dict[str, JsonValue], order: str, key: str) -> tuple[np.ndarray, np.ndarray]:
@@ -54,52 +56,50 @@ def draw_ranking(ax: Axes, lengths: dict[str, JsonValue]) -> None:
     ax.set_title("(a) Length shapes the ranking", loc="left", fontweight="bold")
 
 
+def draw_difference(ax: Axes, row: pd.Series, y: float, color: str, judge: str) -> None:
+    """Draw one difference on its 95% interval, the main judge's point filled and every other judge's hollow."""
+    face = color if judge == audit_dpo.eval.config.MAIN_JUDGE else "white"
+    ax.plot([row.ci95_low, row.ci95_high], [y, y], color=color, linewidth=1.5, solid_capstyle="butt")
+    ax.plot(row.difference, y, "o", color=color, markerfacecolor=face, markersize=5, markeredgewidth=1, zorder=3)
+
+
 def draw_gain(ax: Axes, differences: pd.DataFrame) -> None:
-    """Draw each control's LC win rate minus Selective DPO's with its 95% interval, per model size and judge."""
+    """Draw each control's LC win rate minus its baseline's with its 95% interval, per model size and judge."""
     rows = differences.set_index(["model", "arm", "judge"])
+    (baseline,) = differences.baseline.unique()  # one baseline, drawn as the zero line
+    judges = style.ordered(differences.judge, audit_dpo.eval.config.JUDGE_NAMES)
+    models = style.ordered(differences.model, audit_dpo.config.MODEL_NAMES)
+    arms = style.ordered(differences.arm, audit_dpo.config.ARM_NAMES)
+    if missing := set(itertools.product(models, arms, judges)) - set(rows.index):
+        raise SystemExit(f"length: no {QUESTION} LC difference for {sorted(missing)}, so the figure would leave it out")
     ticks, labels, y = [], [], 0.0
-    for model in style.MODELS:
-        if model not in rows.index.get_level_values("model"):
-            continue
-        for arm, name in CONTROLS.items():
-            for j, (judge, filled) in enumerate(JUDGES.items()):
-                row = rows.loc[(model, arm, judge)]
-                color = style.COLORS[arm]
-                yj = y - 0.28 * j
-                ax.plot([row.ci95_low, row.ci95_high], [yj, yj], color=color, linewidth=1.5, solid_capstyle="butt")
-                face = color if filled else "white"
-                ax.plot(
-                    row.difference,
-                    yj,
-                    "o",
-                    color=color,
-                    markerfacecolor=face,
-                    markersize=5,
-                    markeredgewidth=1,
-                    zorder=3,
-                )
-            ticks.append(y - 0.14)
-            labels.append(f"{name}, {style.MODELS[model][0].removeprefix('Qwen3-')}")
+    for model in models:
+        for arm in arms:
+            for j, judge in enumerate(judges):
+                draw_difference(ax, rows.loc[(model, arm, judge)], y - JUDGE_STEP * j, style.COLORS[arm], judge)
+            ticks.append(y - JUDGE_STEP * (len(judges) - 1) / 2)
+            labels.append(f"{audit_dpo.config.ARM_NAMES[arm]}, {audit_dpo.config.MODEL_NAMES[model][1]}")
             y -= 1
         y -= 0.4
+    name = audit_dpo.config.ARM_NAMES[baseline]
     ax.plot([0, 0], [y + 0.6, 0.45], color=style.MUTED, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1.5)
-    ax.text(0, 0.55, "Selective DPO", ha="center", va="bottom", fontsize=6.5, color=style.MUTED)  # over the line's end
+    ax.text(0, 0.55, name, ha="center", va="bottom", fontsize=6.5, color=style.MUTED)  # over the line's end
     ax.set_yticks(ticks, labels)
     ax.set_ylim(y + 0.6, 0.85)
-    ax.set_xlabel("LC win rate minus Selective DPO’s (95% CI)")
+    ax.set_xlabel(f"LC win rate minus {name}’s (95% CI)")
     ax.set_title("(b) The length controls", loc="left", fontweight="bold")
     handles = [
-        Line2D([], [], marker="o", linestyle="", color=style.INK, markersize=4.5, label="GPT-4o"),
         Line2D(
             [],
             [],
             marker="o",
             linestyle="",
             color=style.INK,
-            markerfacecolor="white",
+            markerfacecolor=style.INK if judge == audit_dpo.eval.config.MAIN_JUDGE else "white",
             markersize=4.5,
-            label="DeepSeek V3.1",
-        ),
+            label=audit_dpo.eval.config.JUDGE_NAMES[judge][0],
+        )
+        for judge in judges
     ]
     ax.legend(handles=handles, loc="lower left", fontsize=6.5, handletextpad=0.1)
 
@@ -121,8 +121,8 @@ def figures() -> dict[Path, bytes]:
     """Return the figure as PDF bytes by its path, drawn from the length and comparison results."""
     lengths = json.loads(difficulty.OUT.read_text(encoding="utf-8"))
     table = pd.read_csv(comparison.OUT)
-    differences = table[(table.statistic == "ae_lc_win_rate") & table.arm.isin(CONTROLS)]
-    differences = differences[differences.baseline == "selective_dpo"]
+    differences = eval_table.judged(table[(table.question == QUESTION) & (table.statistic == "ae_lc_win_rate")])
+    differences = eval_table.one_seed(differences)
     return {OUT: style.pdf(lambda: draw(lengths, differences))}
 
 

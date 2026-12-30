@@ -1,10 +1,12 @@
-"""The figures' shared style: the paper's Times-like font, quiet axes, run names and colours, byte-stable PDFs."""
+"""The figures' shared style: a Times-like font, quiet axes, colours, byte-stable PDFs and the keys' order."""
 
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 
 import matplotlib
 from matplotlib.figure import Figure
+
+import audit_dpo.eval.config
 
 WIDTH = 5.5  # inches, the NeurIPS text width, so a figure prints at its own size
 INK, MUTED, RULE = "#222222", "#8C8C8C", "#E6E6E6"  # text and axes, secondary marks, grid and shading
@@ -48,20 +50,12 @@ COLORS = {
     "rand50_dpo": "#CC79A7",
     "len50_dpo": "#E69F00",
     "easylen50_dpo": "#009E73",
+    "confirmed_dpo": "#56B4E9",
+    "confirmedflipped_dpo": "#000000",
 }
-LABELS = {
-    "sft": "SFT",
-    "full_dpo": "Full DPO",
-    "selective_dpo": "Selective DPO",
-    "audit_dpo": "Audit DPO",
-    "rand50_dpo": "Rand-50 DPO",
-    "len50_dpo": "Len-50 DPO",
-    "easylen50_dpo": "Easy-Len-50 DPO",
-}
-JUDGES = {"gpt-4o": "GPT-4o", "deepseek-v3.1": "DeepSeek V3.1"}  # GPT-4o's points are filled, DeepSeek's hollow
-MODELS = {"qwen3-0.6b": ("Qwen3-0.6B", "s"), "qwen3-1.7b": ("Qwen3-1.7B", "o")}  # name and marker, small to large
 REVERSED, CONTESTED, CONFIRMED = "#D55E00", "#D9D9D9", "#0072B2"  # the panel's verdict classes
-BACKING = {"facecolor": "white", "edgecolor": "none", "pad": 0.4}  # behind a value written over a line
+MODEL_COLORS = {"qwen3-0.6b": REVERSED, "qwen3-1.7b": CONFIRMED}
+POST_HOC = "†"  # after the name of a method added after the first results (audit_dpo.config.ADDED_BACK)
 
 
 def figure(height: float, width: float = WIDTH) -> Figure:
@@ -75,3 +69,16 @@ def pdf(draw: Callable[[], Figure]) -> bytes:
         buffer = io.BytesIO()
         draw().savefig(buffer, format="pdf", metadata={"CreationDate": None})
     return buffer.getvalue()
+
+
+def ordered(column: Iterable[str], names: Mapping[str, str | tuple[str, ...]]) -> list[str]:
+    """Return a column's keys in config order, the main judge first; stop on a key with no name or a shared name."""
+    keys = set(column)
+    if unnamed := keys - set(names):
+        raise SystemExit(f"no display name for {sorted(unnamed)}: add one next to its definition")
+    found = sorted((key for key in names if key in keys), key=lambda key: key != audit_dpo.eval.config.MAIN_JUDGE)
+    labels = [names[key] if isinstance(names[key], tuple) else (names[key],) for key in found]
+    for kind in map(list, zip(*labels, strict=True)):  # each kind of name, such as a legend's and a table header's
+        if len(set(kind)) < len(kind):
+            raise SystemExit(f"{found} are named {kind}: give each its own name next to its definition")
+    return found

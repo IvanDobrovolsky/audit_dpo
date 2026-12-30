@@ -91,17 +91,6 @@ def test_each_call_goes_once_to_each_judge_with_its_settings_and_a_rerun_sends_n
     assert len(posts) == 6
 
 
-def test_the_arms_added_after_the_first_results_go_to_gpt_4o_only(judges, monkeypatch):
-    posts, _, plan = judges
-    added = "qwen3-1.7b/confirmedflipped_dpo/seed42"
-    assert jobs.judges("qwen3-1.7b/confirmed_dpo/seed42") == jobs.judges(added) == ("gpt-4o",)
-    assert jobs.judges(RUN) == tuple(config.JUDGES)
-    monkeypatch.setattr(judge, "runs", lambda: {added: plan["calls"]})
-    judge.main()
-    assert len(posts) == 3 and {p["model"] for p in posts} == {config.JUDGES["gpt-4o"]["model"]}
-    assert jobs.read_calls(audit_dpo.config.RUNS_DIR, added, "deepseek-v3.1").empty
-
-
 def test_a_regenerated_reply_is_judged_again(judges):
     posts, _, plan = judges
     judge.main()

@@ -12,6 +12,7 @@ import pyarrow as pa
 import pydantic
 import pytest
 from conftest import REV
+from huggingface_hub import CommitOperationDelete
 
 from audit_dpo import config, huggingface
 
@@ -41,7 +42,11 @@ class FakeHub:
 
     def create_commit(self, repo_id, operations, *, commit_message, repo_type):
         self.calls.append(("commit", repo_id, repo_type, commit_message))
-        self.files |= {op.path_in_repo: op.path_or_fileobj for op in operations}
+        for op in operations:
+            if isinstance(op, CommitOperationDelete):
+                self.files = {path: x for path, x in self.files.items() if not path.startswith(op.path_in_repo)}
+            else:
+                self.files[op.path_in_repo] = op.path_or_fileobj
         return SimpleNamespace(oid=f"commit{len(self.calls)}")
 
 
@@ -74,6 +79,13 @@ def test_upload_commits_every_file_to_the_public_dataset_with_the_token(hub):
     ]
     assert hub.files["README.md"] == b"# Card\n" and hub.files["t.csv"] == "κ\n1\n".encode()
     assert commit == "commit2" and hub.tokens == [TOKEN]
+
+
+def test_upload_deletes_the_named_folders_in_the_same_commit(hub):
+    hub.files |= {"eval/old/a.jsonl": b"x", "eval/gpt-4o/a.jsonl": b"y"}
+    huggingface.upload("eval", {"README.md": "# Card\n"}, ["eval/old/"])
+    assert sorted(hub.files) == ["README.md", "data/t.csv", "eval/gpt-4o/a.jsonl"]
+    assert hub.calls[-1] == ("commit", f"{config.HF_ORG}/eval", "dataset", "Upload README.md; delete eval/old/")
 
 
 def test_upload_logs_the_commit_to_pin(hub, logs):

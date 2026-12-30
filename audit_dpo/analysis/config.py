@@ -8,6 +8,7 @@ SELECTIVE_DPO_ORDERS = {  # base model -> its pin in audit_dpo.config.INPUTS; Qw
     "mistral": "selector_mistral",
 }
 PRIMARY_ORDER = "qwen-2.5-7b"
+PRIMARY_LOSSES = "heldout_2fold"  # the per-pair losses (train/config.py) binned along PRIMARY_ORDER
 BOOTSTRAP_REPLICATES = 2000  # resamples with replacement (pairs, or benchmark prompts), as in the panel
 BOOTSTRAP_SEED = 20261129  # fixed before any DPO result exists
 # The planned arm comparisons on the benchmarks, each an arm minus its baseline (comparison.py): Q2 sets Audit
@@ -18,8 +19,12 @@ COMPARISONS = {
     # Added after the first results (docs/overview.md, step 6): difficult pairs added back to Selective DPO's half.
     "post-hoc": (
         ("confirmed_dpo", "selective_dpo"),
-        ("confirmedflipped_dpo", "confirmed_dpo"),
         ("confirmedflipped_dpo", "audit_dpo"),
         ("confirmedflipped_dpo", "selective_dpo"),
+        ("confirmedflipped_dpo", "confirmed_dpo"),
     ),
 }
+# Step 6's reading (docs/overview.md), fixed before its two runs for one run only: their LC win rates with GPT-4o on
+# Qwen3-1.7B at seed 42, against Audit and Selective DPO's there. No other size or seed is read until a rule is fixed.
+READING_RUN = ("qwen3-1.7b", 42, "gpt-4o")  # model, seed and judge
+READING_THRESHOLDS = {"audit_dpo": 18.651703, "selective_dpo": 20.418765}  # their LC win rates in that run

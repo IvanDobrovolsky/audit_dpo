@@ -81,15 +81,22 @@ def card(runs: list[str]) -> str:
     return CARD.format(judges=judges, table=huggingface.markdown_table(table))
 
 
+def replaced_judges() -> list[str]:
+    """Return the judge-log folders of the pinned revision whose judge is no longer in config.JUDGES."""
+    pinned = audit_dpo.config.REVISIONS[REPO].folder / "eval"
+    return sorted(f"eval/{folder.name}/" for folder in pinned.glob("*/") if folder.name not in config.JUDGES)
+
+
 def main() -> None:
-    """Upload the replies, per-pair losses, judge logs and card in one commit; run it only while no judge writes."""
+    """Upload the replies, per-pair losses, judge logs and card, and drop replaced judges' logs, in one commit."""
     runs = list(jobs.pulled(audit_dpo.config.RUNS_DIR))  # stops on a run whose replies lack items
     paths = run_files(runs) + loss_files() + eval_files()
     if not paths:
         raise SystemExit(f"publish: no pulled replies or judge logs under {audit_dpo.config.RUNS_DIR} to publish")
     files = {path.relative_to(audit_dpo.config.RUNS_DIR).as_posix(): path.read_bytes() for path in paths}
-    logger.info("publishing %s files of %s pulled runs", len(files), len(runs))
-    huggingface.upload(REPO, {"README.md": card(runs), **files})
+    replaced = replaced_judges()
+    logger.info("publishing %s files of %s pulled runs, deleting %s", len(files), len(runs), replaced or "nothing")
+    huggingface.upload(REPO, {"README.md": card(runs), **files}, replaced)
 
 
 if __name__ == "__main__":

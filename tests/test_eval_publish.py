@@ -35,7 +35,8 @@ GENERATIONS = "".join(
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
-    """Point the eval at an empty runs/ in tmp_path; return a function writing a file under it."""
+    """Point the eval at an empty runs/ and pinned data in tmp_path; return a function writing a file under runs/."""
+    monkeypatch.setattr(audit_dpo.config, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(audit_dpo.config, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(config, "EVAL", tmp_path / "runs" / "eval")
 
@@ -48,9 +49,11 @@ def runs(tmp_path, monkeypatch):
 
 @pytest.fixture
 def sent(monkeypatch):
-    """Replace the upload with one that records each commit's repo and files."""
+    """Replace the upload with one that records each commit's repo, files and deleted folders."""
     commits = []
-    monkeypatch.setattr(huggingface, "upload", lambda repo, files: commits.append((repo, files)) or COMMIT)
+    monkeypatch.setattr(
+        huggingface, "upload", lambda repo, files, delete: commits.append((repo, files, delete)) or COMMIT
+    )
     return commits
 
 
@@ -61,7 +64,7 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
         "qwen3-0.6b/sft/seed42/gen_summary.json": '{"arm": "sft"}\n',
         "qwen3-1.7b/audit_dpo/seed42/generations.jsonl": GENERATIONS,
         "eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl": f"{attempt}\n{attempt}\n",
-        "eval/deepseek-v3.1/qwen3-1.7b_audit_dpo_seed42.jsonl": f"{attempt}\n",
+        "eval/deepseek-v4.1-flash/qwen3-1.7b_audit_dpo_seed42.jsonl": f"{attempt}\n",
         "qwen3-1.7b/full_dpo/seed42/pair_losses_train.parquet": "PAR1",
         "qwen3-1.7b/hardness_2fold/seed42/pair_losses_heldout.parquet": "PAR1",
     }
@@ -80,14 +83,25 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
     for path in left_out:
         runs(path, GENERATIONS)
     publish.main()
-    ((repo, files),) = sent
-    assert repo == publish.REPO == "eval"
+    ((repo, files, delete),) = sent
+    assert repo == publish.REPO == "eval" and delete == []
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())
     assert "| qwen3-0.6b/sft/seed42 | 2 | 0 |" in files["README.md"]
     assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 |" in files["README.md"]
     out = "\n".join(logs())
     assert "publishing 7 files of 2 pulled runs" in out
+
+
+def test_a_judge_no_longer_in_the_config_has_its_pinned_logs_deleted(runs, sent):
+    pinned = audit_dpo.config.REVISIONS[publish.REPO].folder / "eval"
+    for folder in ("deepseek-v3.1", "gpt-4o"):
+        (pinned / folder).mkdir(parents=True)
+        (pinned / folder / "qwen3-0.6b_sft_seed42.jsonl").write_text("{}\n")
+    (pinned / "judgments_mt_bench.parquet").write_text("PAR1")
+    runs("eval/gpt-4o/qwen3-0.6b_sft_seed42.jsonl")
+    publish.main()
+    assert sent[0][2] == ["eval/deepseek-v3.1/"]
 
 
 def test_the_card_names_both_judges_and_every_kind_of_file(runs):

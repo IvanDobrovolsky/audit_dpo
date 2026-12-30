@@ -108,14 +108,9 @@ def send(run: str, run_jobs: list[jobs.Job], judge: str, http: httpx.Client, sto
             list(pool.map(ask, batch))
 
 
-def judged_by(judge: str, all_runs: dict[str, list[jobs.Job]]) -> dict[str, list[jobs.Job]]:
-    """Return the runs a judge judges, with their calls."""
-    return {run: run_jobs for run, run_jobs in all_runs.items() if judge in jobs.judges(run)}
-
-
 def judge_runs(judge: str, all_runs: dict[str, list[jobs.Job]], http: httpx.Client, stopped: threading.Event) -> None:
     """Send its runs' calls to one judge, one run after another, then the second attempts they need, until a stop."""
-    for run, run_jobs in judged_by(judge, all_runs).items():
+    for run, run_jobs in all_runs.items():
         if stopped.is_set():
             return
         send(run, run_jobs, judge, http, stopped)
@@ -148,7 +143,7 @@ def status(all_runs: dict[str, list[jobs.Job]]) -> dict[str, int]:
     """Log, per judge and run, the calls done, rejected and still to send, and the cost; return the totals."""
     totals = {"ok": 0, "rejected": 0, "to_send": 0}
     for judge in config.JUDGES:
-        for run, run_jobs in judged_by(judge, all_runs).items():
+        for run, run_jobs in all_runs.items():
             calls = jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)
             last = jobs.last_attempts(calls)
             sent = run_jobs + jobs.follow_ups(run_jobs, judge, last)

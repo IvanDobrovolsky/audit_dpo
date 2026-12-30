@@ -195,6 +195,25 @@ def test_judge_agreement_by_hand():
     assert a["six_runs"] == summary(reliability.count_matrix(v[score.VERDICT_COLUMNS].to_numpy(), score.PREFERENCES))
 
 
+def test_the_difficulty_bins_count_the_verdicts_against_the_label_and_keep_a_pair_with_one_missing_apart():
+    v = verdicts(
+        claude=[("C", "C"), ("R", "R"), ("C", "R"), ("X", "C"), ("R", "R")],
+        gemini=[("C", "C")] * 4 + [("R", "R")],
+        llama=[("C", "C")] * 4 + [("R", "C")],
+    )
+    pairs = v.assign(n_valid=(v != "X").sum(axis=1), slice=H50, rank=[0, 10, 20, 30, 49])
+    bins = score.difficulty_bins(pairs)
+    assert list(bins.columns) == ["slice", "pct_lo", *(f"against_{k}" for k in range(7)), "missing"]
+    bins = bins.set_index("pct_lo")
+    assert bins.index.tolist() == [0, 20, 40, 60, 98] and bins.missing.tolist() == [0, 0, 0, 1, 0]  # one pair a bin
+    whole = bins[bins.missing == 0].drop(columns=["slice", "missing"])
+    against = [int(column.removeprefix("against_")) for column in whole.idxmax(axis=1)]
+    assert [k - 3 for k in against] == [-3, -1, -2, 2]  # judges against minus judges for, a split judge 0
+    agreeing = verdicts(**dict.fromkeys(config.JUDGES, [("C", "C")] * 4))
+    same = agreeing.assign(n_valid=6, slice=E20, rank=[96, 97, 98, 99])
+    assert score.difficulty_bins(same).set_index("pct_lo").against_0.to_dict() == {96: 2, 98: 2}  # 96.5, 97.5 in 96
+
+
 def test_length_baseline_by_hand():
     same = [("R", "R"), ("C", "C"), ("R", "X"), ("C", "C")]
     p = verdicts(**dict.fromkeys(config.JUDGES, same)).assign(

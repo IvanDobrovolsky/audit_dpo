@@ -1,5 +1,6 @@
 """Recompute every results file and published table from the pinned inputs, and compare each with its file."""
 
+import io
 import logging
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ import audit_dpo.config
 import audit_dpo.eval.score
 import audit_dpo.figures.audit
 import audit_dpo.figures.difficulty_map
+import audit_dpo.figures.docs_tables
 import audit_dpo.figures.eval_table
 import audit_dpo.figures.length
 import audit_dpo.figures.overview
@@ -18,7 +20,7 @@ import audit_dpo.huggingface
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.score
-from audit_dpo.analysis import agreement, comparison, composition
+from audit_dpo.analysis import agreement, comparison, composition, readings
 from audit_dpo.eval import jobs
 from audit_dpo.length import difficulty, subsets
 from audit_dpo.panel import audit
@@ -54,16 +56,18 @@ def eval_outputs() -> dict[Path, str | bytes]:
     runs = audit_dpo.config.REVISIONS["eval"].folder
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
     tables, results = audit_dpo.eval.score.score_all(runs, jobs.pulled(runs), gamed)
+    scores, differences = audit_dpo.eval.score.results_text(results), comparison.differences_text(tables, gamed)
     return {
-        audit_dpo.eval.score.OUT: audit_dpo.eval.score.results_text(results),
-        comparison.OUT: comparison.differences_text(tables, gamed),
-        agreement.OUT: agreement.report_text(runs),
+        audit_dpo.eval.score.OUT: scores,
+        comparison.OUT: differences,
+        readings.OUT: readings.table_text(*(pd.read_csv(io.StringIO(text)) for text in (scores, differences))),
+        **agreement.outputs(runs),
         composition.OUT: composition.table_text(),
     }
 
 
 def figure_outputs() -> dict[Path, str | bytes]:
-    """Return every figure, drawn from the pinned inputs and the results files."""
+    """Return every figure and the result tables of docs/overview.md, drawn from the results files."""
     scripts = (
         audit_dpo.figures.overview,
         audit_dpo.figures.difficulty_map,
@@ -72,7 +76,8 @@ def figure_outputs() -> dict[Path, str | bytes]:
         audit_dpo.figures.eval_table,
         audit_dpo.figures.rank_agreement,
     )
-    return {path: data for script in scripts for path, data in script.figures().items()}
+    figures = {path: data for script in scripts for path, data in script.figures().items()}
+    return figures | audit_dpo.figures.docs_tables.outputs()
 
 
 def compare(files: dict[Path, str | bytes]) -> dict[Path, bool | None]:
@@ -85,7 +90,7 @@ def compare(files: dict[Path, str | bytes]) -> dict[Path, bool | None]:
 
 
 def main() -> int:
-    """Log [same], [differs] or [missing] for the audit files, the results and the published tables; 0 if all match."""
+    """Log [same], [differs] or [missing] for the audit files, results, published tables and docs; 0 if all match."""
     audit_dpo.huggingface.main()  # downloads only the pinned inputs data/ lacks
     checks = audit.checks() | compare(
         panel_outputs() | length_outputs() | train_outputs() | eval_outputs() | figure_outputs()

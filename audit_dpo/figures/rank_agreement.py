@@ -1,47 +1,34 @@
-"""Draw our models' difficulty rank against Selective DPO's, pair by pair: results/figure_rank_agreement.pdf."""
+"""Draw our models' difficulty rank against Selective DPO's, bin by bin: results/figure_rank_agreement.pdf."""
 
 import json
 import logging
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
+import audit_dpo.analysis.config
 import audit_dpo.config
 import audit_dpo.log
-import audit_dpo.train.config
 from audit_dpo.analysis import agreement
 from audit_dpo.figures import style
 
 logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "figure_rank_agreement.pdf"
-COLORS = {"qwen3-0.6b": style.REVERSED, "qwen3-1.7b": style.CONFIRMED}
-BIN = 2  # percentiles per bin of Selective DPO's ranking
 
 
-def ranks(folder: Path) -> pd.DataFrame:
-    """Return each pair's difficulty percentile under Selective DPO's ranking and under each of our models' held-out loss."""
-    table = pd.read_csv(audit_dpo.config.INPUTS["selector"].path, usecols=["prompt_id", "learning_order"])
-    for model in COLORS:
-        path = folder / model / audit_dpo.train.config.PER_PAIR_LOSSES["heldout_2fold"]
-        losses = pd.read_parquet(path, columns=["prompt_id", "dpo_loss"]).rename(columns={"dpo_loss": model})
-        table = table.merge(losses, on="prompt_id")
-    return table.drop(columns="prompt_id").rank(pct=True) * 100  # 0 = easiest, as low loss is easy
-
-
-def draw(table: pd.DataFrame, rho: dict[str, tuple[float, float]]) -> Figure:
+def draw(bins: pd.DataFrame, rho: dict[str, tuple[float, float]]) -> Figure:
     """Return, per 2% bin of Selective DPO's ranking, the median and middle half of our models' rank of those pairs."""
     fig = style.figure(2.7, 2.9)
     ax = fig.subplots()
-    bins = np.floor(table.learning_order.clip(upper=99.999) / BIN) * BIN + BIN / 2
-    for model, color in COLORS.items():
-        groups = table[model].groupby(bins)
-        x = groups.median().index
-        ax.fill_between(x, groups.quantile(0.25), groups.quantile(0.75), color=color, alpha=0.15, linewidth=0)
-        label = f"{style.MODELS[model][0]}: ρ = {rho[model][0]:.2f}, same H50 {100 * rho[model][1]:.0f}%"
-        ax.plot(x, groups.median(), color=color, linewidth=1.4, label=label)
+    for model in style.ordered(bins.model, audit_dpo.config.MODEL_NAMES):
+        part, color = bins[bins.model == model], style.MODEL_COLORS[model]
+        x = part.pct_lo + 1  # each bin's centre
+        ax.fill_between(x, part.q25, part.q75, color=color, alpha=0.15, linewidth=0)
+        name = audit_dpo.config.MODEL_NAMES[model][0]
+        label = f"{name}: ρ = {rho[model][0]:.2f}, same H50 {100 * rho[model][1]:.0f}%"
+        ax.plot(x, part["median"], color=color, linewidth=1.4, label=label)
     for line in (ax.axvline, ax.axhline):  # the H50 cut on each ranking
         line(50, color=style.MUTED, linewidth=0.5, linestyle=(0, (1, 2)), zorder=0.8)
     ax.plot(
@@ -62,12 +49,13 @@ def draw(table: pd.DataFrame, rho: dict[str, tuple[float, float]]) -> Figure:
 
 
 def figures() -> dict[Path, bytes]:
-    """Return the figure as PDF bytes by its path, from the pinned losses and the agreement results."""
-    table = ranks(audit_dpo.config.REVISIONS["eval"].folder)
+    """Return the figure as PDF bytes by its path, from the rank bins and the agreement results."""
+    bins = pd.read_csv(agreement.BINS)
     runs = json.loads(agreement.OUT.read_text(encoding="utf-8"))["our_runs"]
-    scores = {model: runs[f"{model} heldout_2fold"]["qwen-2.5-7b"]["vs_learning_order"] for model in COLORS}
+    losses, order = audit_dpo.analysis.config.PRIMARY_LOSSES, audit_dpo.analysis.config.PRIMARY_ORDER
+    scores = {model: runs[f"{model} {losses}"][order]["vs_learning_order"] for model in set(bins.model)}
     rho = {model: (score["spearman"], score["overlap"]) for model, score in scores.items()}  # overlap: shared H50
-    return {OUT: style.pdf(lambda: draw(table, rho))}
+    return {OUT: style.pdf(lambda: draw(bins, rho))}
 
 
 def main() -> None:

@@ -159,7 +159,8 @@ All three authors label all of them, so Fleiss' κ can be computed.
 
 ## 4. Scoring
 
-`panel/score.py` stops with one line while any label is empty, and then writes `results/panel_*.json`.
+`panel/score.py` stops with one line while any label is empty, and then writes `results/panel_*.json` and
+`results/panel_difficulty_bins.csv`.
 
 **Verdicts.** Each pair has 6 verdicts (3 judges × 2 orders), each coded by the UF answer it prefers, so the slot drops
 out. A missing verdict is an answer other than A or B, or a rejected request.
@@ -300,9 +301,9 @@ Six methods share the trainer, the hyperparameters, the seed and the evaluation;
 ### Added after the first results: Confirmed DPO and Confirmed+Flipped DPO
 
 Two methods add difficult pairs back to Selective DPO's easy half, one panel class at a time. They were added after the
-12 DPO runs were evaluated, answer none of Q1–Q3 and are post-hoc pilots: one size, one seed, one judge. Confirmed DPO
-asks a question a course TA raised after reading the paper: whether the difficult pairs all three judges back still
-hurt training.
+12 DPO runs were evaluated, answer none of Q1–Q3 and are post-hoc pilots: one size, one seed, one judge (from
+2026-12-29 also a second judge, which decides nothing: step 7, Judges). Confirmed DPO asks a question a course TA
+raised after reading the paper: whether the difficult pairs all three judges back still hurt training.
 
 | Method | Training data | Pairs | Optimizer steps |
 |---|---|---|---|
@@ -335,27 +336,28 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   Confirmed+Flipped DPO's 43,804 pairs are each the same pair as in Audit DPO's set, and Confirmed DPO's as in Full
   DPO's [verified: `train/bundle.py` from the pinned inputs, `results/analysis_composition.csv`].
 - **Training:** Qwen3-1.7B only, chosen after the results for its larger LC gap between Audit and Selective DPO: −1.77
-  points with GPT-4o (95% interval [−3.82, 0.29]) and −1.45 with DeepSeek ([−2.94, 0.14]), against −0.31 for 0.6B
-  with GPT-4o [verified: `results/analysis_comparison.csv`]. A size picked for its observed gap tends to overstate that
-  gap: if part of it is chance, Audit DPO's run sits low and Selective DPO's high, which favours both "the Confirmed
-  pairs hurt" and a gain of Confirmed+Flipped DPO on Audit DPO, and works against it beating Selective DPO. It is also
-  the size where dropping the difficult half helped most: Full DPO trails Selective DPO by 4.15 LC points on 1.7B and
-  by 1.42 on 0.6B with GPT-4o [verified: `results/eval_benchmarks.csv`], which also favours finding that the Confirmed
-  pairs hurt. Seed 42, step 6's recipe, SFT checkpoint (`416063e`) and the 12 top-level packages
-  `requirements.txt` pins (each run's manifest lists every installed one), on one H100 PCIe like the compared DPO runs;
-  `train/gpu/ref_cache.py` stops on another GPU type. Their replies are generated on that host too, while the compared
-  1.7B replies were generated on an H100 NVL [verified: `README.md`'s compute table]. The reference log-probs are Full
-  DPO's, read from its published per-pair losses (`auditdpo/qwen3-1.7b-full-dpo` at `3c906ed`) by `ref_cache.py`,
-  which stops unless that run trained from the same SFT checkpoint and its losses cover every pair of both sets; each
-  run's manifest names that source in `ref_cache`. A new host adds run-to-run nondeterminism, which no rerun has
-  measured (step 6).
+  points with GPT-4o (95% interval [−3.82, 0.29]) and −1.45 with DeepSeek V3.1 ([−2.94, 0.14]), against −0.31 for 0.6B
+  with GPT-4o [verified: `results/analysis_comparison.csv`, DeepSeek V3.1's at commit `653081a`]. A size picked for its
+  observed gap tends to overstate that gap: if part of it is chance, Audit DPO's run sits low and Selective DPO's high,
+  which favours both "the Confirmed pairs hurt" and a gain of Confirmed+Flipped DPO on Audit DPO, and works against it
+  beating Selective DPO. It is also the size where dropping the difficult half helped most: Full DPO trails Selective
+  DPO by 4.15 LC points on 1.7B and by 1.42 on 0.6B with GPT-4o [verified: `results/eval_benchmarks.csv`], which also
+  favours finding that the Confirmed pairs hurt. Seed 42, step 6's recipe, SFT checkpoint (`416063e`) and the 12
+  top-level packages `requirements.txt` pins (each run's manifest lists every installed one), on one H100 PCIe like the
+  compared DPO runs; `train/gpu/ref_cache.py` stops on another GPU type. Their replies are generated on that host too,
+  while the compared 1.7B replies were generated on an H100 NVL [verified: `README.md`'s compute table]. The reference
+  log-probs are Full DPO's, read from its published per-pair losses (`auditdpo/qwen3-1.7b-full-dpo` at `3c906ed`) by
+  `ref_cache.py`, which stops unless that run trained from the same SFT checkpoint and its losses cover every pair of
+  both sets; each run's manifest names that source in `ref_cache`. A new host adds run-to-run nondeterminism, which no
+  rerun has measured (step 6).
 - **Evaluation:** step 7's AlpacaEval 2.0 and MT-Bench, judged by GPT-4o only, on the pinned Azure endpoint, which
   still serves logprobs [verified 2026-12-27: OpenRouter's endpoint list for `openai/gpt-4o-2024-08-06`]. AlpacaEval
   needs the judge's logprobs, and no OpenRouter endpoint serves DeepSeek V3.1 with them now; the pinned CoreWeave
   endpoint is no longer listed [verified 2026-12-27: OpenRouter's endpoint list for `deepseek/deepseek-chat-v3.1` gives
   DeepInfra (fp4) and SiliconFlow (fp8), neither with `logprobs`]. MT-Bench needs no logprobs, but another provider's
   quantization would not compare with the other runs' DeepSeek scores, so DeepSeek judges neither benchmark; its cells
-  are reported as missing. The runs' refused prompts are checked against step 7's and reported.
+  are reported as missing. The runs' refused prompts are checked against step 7's and reported. Changed 2026-12-29,
+  after these results: DeepSeek V4.1 Flash judges both runs too (step 7, Judges).
 - **Judging session:** the 1.7B runs were judged on 2026-11-30, 15:35–15:52 UTC, Audit and Selective DPO between
   15:38 and 15:52 [verified: the pinned GPT-4o logs]; these two runs are judged after their training, in one session.
   GPT-4o does not repeat itself exactly: of 102 AlpacaEval requests sent byte-identical in two or more runs, 13 got
@@ -395,7 +397,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   Audit, Selective, Confirmed and Confirmed+Flipped DPO alike, on Qwen3-1.7B with GPT-4o, their number and seeds fixed
   before they run. Without that gain, this study runs nothing more for them; Future work gives the full design. The raw
   win rate and MT-Bench are reported and decide nothing. The published LC stays the result, and both runs are reported
-  whatever they are, beside any later seeds.
+  whatever they are, beside any later seeds. Changed 2026-12-29, after these results: the next runs are those of Next
+  steps.
 
 ## 7. Evaluation
 
@@ -406,6 +409,15 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   (`deepseek/deepseek-chat-v3.1`, CoreWeave endpoint, non-thinking mode) is a second judge from outside OpenAI, the
   panel's families and Qwen. Both run through OpenRouter on one pinned zero-data-retention endpoint each, with no
   fallbacks, and the panel's key, whose credit limit is the cap.
+  - **Second judge replaced after the results (decided 2026-12-29, before it judged):** DeepSeek V4.1 Flash
+    (`deepseek/deepseek-v4.1-flash-1214`, CoreWeave fp8 endpoint, zero data retention, reasoning off) judges all 16
+    runs, the 14 above and step 6's two, on both benchmarks with the same protocols. No OpenRouter endpoint serves
+    DeepSeek V3.1 with the logprobs AlpacaEval reads since the first runs, so V3.1 could not judge step 6's runs. Its
+    scores replace DeepSeek V3.1's in every table and figure; they decide nothing, and every reading stays GPT-4o's.
+    DeepSeek V3.1's calls and scores of the 14 runs, judged on 2026-11-30 and 2026-12-01 UTC, stay at
+    `auditdpo/eval@1f37884` and in `results/` at commit `653081a`. DeepSeek V4.1 Flash judged the 16 runs on 2026-12-29,
+    21:59–22:08 UTC: 15,434 calls, none refused or unusable, 6 MT-Bench judgments without a rating [verified: its logs,
+    `results/eval_benchmarks.csv`].
 - **Protocols,** ported from each benchmark's own code at a pinned commit:
   - AlpacaEval 2.0's `weighted_alpaca_eval_gpt4_turbo` at `cd543a1`: its prompt, answer-order rule and one-token
     preference against the `gpt4_1106_preview` answers, and the raw and `length_controlled_v1` win rates with its own
@@ -450,9 +462,10 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   characters) and Easy-Len-50 DPO (136,615 characters) [verified: the pinned generations]. Both judges scored all 8 as
   losses. AlpacaEval's LC divides each length gap by the run's own standard deviation, so the two long 1.7B replies
   widen it. Collapsing each whitespace run in the 8 replies to one space moves 1.7B Easy-Len-50 DPO minus Selective DPO
-  from 0.07 to 0.72 (GPT-4o) and from 0.44 to 0.73 (DeepSeek), inside the 95% intervals and with no sign change; every
-  other compared LC difference moves by 0.05 or less [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no
-  script in the repo]. The published LC stays the result.
+  from 0.07 to 0.72 (GPT-4o), with no sign change, and from 0.22 to −0.20 (DeepSeek), a sign change; both stay inside
+  their 95% intervals ([−1.58, 2.16] and [−1.32, 1.36]), and every other compared LC difference moves by 0.05 or less
+  [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no script in the repo]. The published LC stays the
+  result.
 - **Primary metrics:** the raw and length-controlled win rates, the mean and standard deviation of reply length, and
   MT-Bench's turn-1, turn-2 and average scores. **Secondary metrics:** validation-loss curves, KL(π_θ ‖ π_ref) across
   sequence length, and the panel's agreement rates; the first two are not analysed (see the differences and limits).
@@ -490,56 +503,74 @@ with 90% and 95% intervals are in `results/analysis_comparison.csv`.
 
 **Qwen3-1.7B:**
 
+<!-- results: benchmarks model=qwen3-1.7b seed=42 -->
+
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
 |---|---|---|---|---|
-| SFT | 6.7 | 7.6 | 5.64 | 5.29 |
-| Full DPO | 16.3 | 13.1 | 6.69 | 6.36 |
-| Selective DPO | 20.4 | 16.5 | 6.93 | 6.57 |
-| Audit DPO | 18.7 | 15.0 | 6.83 | 6.44 |
-| Rand-50 DPO | 13.6 | 11.5 | 6.34 | 6.06 |
-| Len-50 DPO | 15.7 | 12.5 | 6.33 | 6.04 |
-| Easy-Len-50 DPO | 20.5 | 16.9 | 6.90 | 6.52 |
-| Confirmed DPO (post-hoc) | 21.9 | — | 6.96 | — |
-| Confirmed+Flipped DPO (post-hoc) | 19.1 | — | 6.75 | — |
+| SFT | 6.7 | 5.6 | 5.64 | 4.62 |
+| Full DPO | 16.3 | 5.8 | 6.69 | 5.21 |
+| Selective DPO | 20.4 | 6.8 | 6.93 | 5.39 |
+| Audit DPO | 18.7 | 6.5 | 6.83 | 5.29 |
+| Rand-50 DPO | 13.6 | 5.1 | 6.34 | 5.06 |
+| Len-50 DPO | 15.7 | 5.4 | 6.33 | 4.97 |
+| Easy-Len-50 DPO | 20.5 | 7.0 | 6.90 | 5.56 |
+| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 6.96 | 5.30 |
+| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.75 | 5.23 |
 
-Confirmed DPO and Confirmed+Flipped DPO (step 6) are judged by GPT-4o only; "—" is a missing cell. Their LC
-differences, from the `post-hoc` rows of `results/analysis_comparison.csv`:
+<!-- end results -->
+
+The LC differences of Confirmed DPO and Confirmed+Flipped DPO (step 6) with GPT-4o, from the `post-hoc` rows of
+`results/analysis_comparison.csv`:
+
+<!-- results: differences model=qwen3-1.7b seed=42 question=post-hoc -->
 
 | Difference (1.7B, GPT-4o) | LC points | 90% interval | 95% interval |
 |---|---|---|---|
-| Confirmed DPO − Selective DPO | +1.50 | [−0.29, 3.24] | [−0.62, 3.60] |
-| Confirmed+Flipped DPO − Audit DPO | +0.49 | [−1.30, 2.20] | [−1.61, 2.57] |
-| Confirmed+Flipped DPO − Selective DPO | −1.28 | [−3.09, 0.44] | [−3.34, 0.80] |
-| Confirmed+Flipped DPO − Confirmed DPO | −2.78 | [−4.25, −1.38] | [−4.59, −1.12] |
+| Confirmed DPO (post-hoc) − Selective DPO | +1.50 | [−0.29, 3.24] | [−0.62, 3.60] |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | +0.49 | [−1.30, 2.20] | [−1.61, 2.57] |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | −1.28 | [−3.09, 0.44] | [−3.34, 0.80] |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | −2.78 | [−4.25, −1.38] | [−4.59, −1.12] |
+
+<!-- end results -->
+
+<!-- results: readings model=qwen3-1.7b seed=42 -->
 
 | Method | The rule's measure | Reading, from step 6's tables |
 |---|---|---|
-| Confirmed DPO | LC minus Selective DPO's: +1.504709 | no sign that the Confirmed pairs hurt |
-| Confirmed+Flipped DPO | LC: 19.142975 | gains on Audit DPO, trails Selective DPO |
+| Confirmed DPO (post-hoc) | LC minus Selective DPO's: +1.504709 | no sign that the Confirmed pairs hurt |
+| Confirmed+Flipped DPO (post-hoc) | LC: 19.142975 | gains on Audit DPO, trails Selective DPO |
+
+<!-- end results -->
 
 Confirmed+Flipped DPO's LC is above Audit DPO's 18.651703, the condition for step 6's next runs (more seeds only).
-Both runs were judged on 2026-12-29, 09:47–09:54 UTC, and GPT-4o refused the same two AlpacaEval prompts in each
+Decided after these results (2026-12-29): the next runs are those of Next steps, in their order.
+Both runs were judged by GPT-4o on 2026-12-29, 09:47–09:54 UTC, and it refused the same two AlpacaEval prompts in each
 (`alpaca_0096`, `alpaca_0698`) as in every 1.7B run of step 7 [verified: the pinned GPT-4o logs].
 
 Three AlpacaEval replies hit the 2,048-token cap and are empty or over 80% whitespace: Confirmed DPO's `alpaca_0366`
 (empty) and `alpaca_0390` (13,682 characters, 96.3% whitespace), and Confirmed+Flipped DPO's `alpaca_0366` (10,405
-characters, 98.4% whitespace); GPT-4o scored all three as losses [verified: the pinned generations and GPT-4o logs].
+characters, 98.4% whitespace); both judges scored all three as losses [verified: the pinned generations and judge logs].
 Collapsing each whitespace run in them to one space, as in step 7, moves Confirmed DPO minus Selective DPO from 1.50 to
-1.59 and Confirmed+Flipped DPO's LC from 19.14 to 19.20; the other differences move by 0.06 or less, and no reading
-changes [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no script in the repo]. One MT-Bench reply of
-Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in decoding [verified: the pinned generations].
+1.59 and Confirmed+Flipped DPO's LC from 19.14 to 19.20 with GPT-4o; its other differences move by 0.06 or less,
+DeepSeek's by 0.01 or less, and no reading changes [post-hoc; verified: recomputed with `alpaca_eval.lc_win_rate`, no
+script in the repo]. One MT-Bench reply of Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in
+decoding [verified: the pinned generations].
 
 **Qwen3-0.6B:**
 
+<!-- results: benchmarks model=qwen3-0.6b seed=42 -->
+
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |
 |---|---|---|---|---|
-| SFT | 2.7 | 3.8 | 4.79 | 4.14 |
-| Full DPO | 7.6 | 6.7 | 5.13 | 4.63 |
-| Selective DPO | 9.0 | 7.2 | 5.54 | 4.90 |
-| Audit DPO | 8.7 | 7.4 | 5.21 | 4.51 |
-| Rand-50 DPO | 6.4 | 6.0 | 5.26 | 4.61 |
-| Len-50 DPO | 6.5 | 5.8 | 5.26 | 4.54 |
-| Easy-Len-50 DPO | 9.3 | 7.3 | 5.35 | 4.80 |
+| SFT | 2.7 | 2.9 | 4.79 | 3.86 |
+| Full DPO | 7.6 | 2.9 | 5.13 | 3.76 |
+| Selective DPO | 9.0 | 3.1 | 5.54 | 3.82 |
+| Audit DPO | 8.7 | 2.8 | 5.21 | 3.89 |
+| Rand-50 DPO | 6.4 | 2.5 | 5.26 | 3.87 |
+| Len-50 DPO | 6.5 | 2.8 | 5.26 | 3.69 |
+| Easy-Len-50 DPO | 9.3 | 2.6 | 5.35 | 3.79 |
+
+<!-- end results -->
 
 ## Differences and limits
 
@@ -549,13 +580,15 @@ Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in decoding 
 | max length 1,024 and prompt 512 from Selective DPO's recipe, under TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4, which that recipe ran (its README at `52653aa`), cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
 | AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
 | validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/config.py`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
-| benchmark judges GPT-4o and DeepSeek V3.1, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and both judges get GPT-4's MT-Bench reference answers |
+| benchmark judges GPT-4o and DeepSeek V4.1 Flash, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and both judges get GPT-4's MT-Bench reference answers |
 | Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
 | no decision rule for Q2 and Q3: none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
-| no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 22 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
+| no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 12 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
 | agreement within Part F and within Part A [Review] | added after the panel results were seen |
 | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
-| Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B, judged by GPT-4o only (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
+| the second judge, DeepSeek V3.1 for the 14 runs of step 7 (its calls and scores: `auditdpo/eval@1f37884`, `results/` at commit `653081a`), replaced by DeepSeek V4.1 Flash for all 16 runs. Over step 7's seven runs per size, V3.1 ranked the runs as GPT-4o did at 1.7B (Spearman's ρ 1.00 on LC and on MT-Bench) and nearly so at 0.6B (0.86, 0.75); V4.1 Flash gives 0.89 and 0.96 at 1.7B, and 0.04 and −0.25 at 0.6B, where its LC spans 2.5–3.1 [verified: recomputed from `results/eval_benchmarks.csv`, V3.1's at commit `653081a`] | decided 2026-12-29, after the results and before the new judge ran: no OpenRouter endpoint serves V3.1 with the logprobs AlpacaEval reads, so it could not judge step 6's two runs, and one second judge for every run keeps the tables complete. The new judge's numbers decide nothing |
+| Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
+| the runs after step 6: those of Next steps, in place of its "more seeds only" | decided 2026-12-29, after step 6's results: a third benchmark first checks whether the direction AlpacaEval and MT-Bench give holds, before more seeds and larger runs |
 
 ## Rules for every step
 
@@ -564,8 +597,9 @@ Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in decoding 
   κ; L14 gave Part A and PPI. A design change needs a stated reason and the team's go-ahead.
 - **Fixed before results.** The prompt, the flip rule, the audit draw and every analysis above were fixed before the
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
-  missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies and the two
-  methods of step 6 added after the first results, all marked as such above.
+  missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies, the two
+  methods of step 6 added after the first results, the second judge's replacement and the runs after step 6 (Next
+  steps), all marked as such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -603,17 +637,31 @@ Confirmed+Flipped DPO (`mt_89`, turn 1) had a special token removed in decoding 
   (`alpaca_eval.tie_order`) so it is the same on every platform, and match AlpacaEval's leaderboard; numpy's own argsort
   breaks the tie differently on x86-64 (Linux and Windows), whatever sort kind it is asked for.
 
+## Next steps
+
+Decided 2026-12-29, after step 6's results, in place of its "more seeds only". Each step's rules are fixed before it
+runs.
+
+1. Arena-Hard-Auto on five Qwen3-1.7B models (Full, Selective, Audit, Confirmed and Confirmed+Flipped DPO), judged by
+   both benchmark judges, to check direction: whether the sign of each pair's difference in its win rate against
+   gpt-4-0314 matches AlpacaEval's and MT-Bench's. The pairs: Audit − Full, Audit − Selective, Confirmed − Selective,
+   Confirmed+Flipped − Selective, Confirmed+Flipped − Confirmed and Confirmed+Flipped − Audit DPO. With GPT-4o,
+   AlpacaEval's LC and MT-Bench give the same sign for the first five and opposite signs for the last [verified:
+   `results/analysis_comparison.csv`]. Its generation, judging and scoring code is in the repository and tested.
+2. The remaining runs at seed 42: Confirmed DPO and Confirmed+Flipped DPO on Qwen3-0.6B, and Arena-Hard-Auto for the
+   other models of both sizes.
+3. More seeds (each method ran once per size, seed 42), hyperparameter tuning (every method uses Selective DPO's
+   recipe for Qwen2.5-7B: β 0.01, learning rate 8e-7, batch 128, with no search for Qwen3) and maybe a larger Qwen3
+   model.
+
+In parallel: verifiable rewards in math, a course TA's suggestion.
+
 ## Future work
 
-- More random seeds: each method ran once per size (seed 42).
-- Hyperparameter tuning: every method uses Selective DPO's recipe for Qwen2.5-7B (β 0.01, learning rate 8e-7,
-  batch 128), with no search for Qwen3.
-- Arena-Hard-Auto: its generation, judging and scoring code is in the repository and tested, but not run.
-- Larger models, beyond Qwen3 0.6B and 1.7B.
 - Placebo flips: random or length-matched flips of as many labels as Audit DPO flips, to test whether its gain
   comes from which labels it flips.
 - Confirmed DPO and Confirmed+Flipped DPO in full, needed whatever their pilots show: both sizes, three seeds of them
-  and of Audit and Selective DPO, a second judge whose endpoint serves logprobs, and controls. For Confirmed DPO: its
+  and of Audit and Selective DPO, and controls. For Confirmed DPO: its
   set cut by hash rank to Selective DPO's 30,340 pairs, for the same number of steps, and Selective DPO's set with 9,251
   difficult pairs that are not Confirmed, as many from each quarter of H50 as the Confirmed ones, with UF's labels. For
   Confirmed+Flipped DPO: Audit DPO's set without a hash-rank random 16,875 of its 26,126 difficult pairs that are not

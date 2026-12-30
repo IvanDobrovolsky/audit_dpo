@@ -203,7 +203,7 @@ def score_all(
     tables, results = {name: [] for name in jobs.COUNTS}, []
     rows = {"alpaca_eval": alpaca_eval_rows, "mt_bench": mt_bench_rows, "arena_hard": arena_hard_rows}
     for run, generations in pulled.items():
-        for judge in jobs.judges(run):
+        for judge in config.JUDGES:
             calls, head = jobs.read_calls(root, run, judge), run_columns(run, judge)
             last = jobs.last_attempts(calls)
             found = {name: rows[name](generations, judge, last) for name in jobs.COUNTS if generations[name]}

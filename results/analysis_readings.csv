@@ -1,0 +1,3 @@
+model,seed,judge,method,baseline,value,reading
+qwen3-1.7b,42,gpt-4o,confirmed_dpo,selective_dpo,1.504709,no sign that the Confirmed pairs hurt
+qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,,19.142975,"gains on Audit DPO, trails Selective DPO"

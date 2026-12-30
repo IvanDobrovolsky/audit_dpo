@@ -70,6 +70,7 @@ JUDGES = {
         options={"logprobs": True, "top_logprobs": 20},
     ),
 }
+JUDGE_NAMES = {"claude": "Claude Haiku 5.5", "gemini": "Gemini 3.1 Flash-Lite", "llama": "Llama 3.3 70B"}  # in figures
 
 WORKERS = 16  # calls in flight per judge
 

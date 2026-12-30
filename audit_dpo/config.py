@@ -34,6 +34,19 @@ TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
 MODEL_ARMS = {model: ARMS for model in TRAINED_MODELS} | {"qwen3-1.7b": (*ARMS, *ADDED_BACK)}  # the arms each model has
 SEEDS = (42,)  # as train/gpu/config.py
+# Display names, in the order figures and tables list them; the methods in ADDED_BACK are shown marked as post-hoc.
+ARM_NAMES = {
+    "sft": "SFT",
+    "full_dpo": "Full DPO",
+    "selective_dpo": "Selective DPO",
+    "audit_dpo": "Audit DPO",
+    "rand50_dpo": "Rand-50 DPO",
+    "len50_dpo": "Len-50 DPO",
+    "easylen50_dpo": "Easy-Len-50 DPO",
+    "confirmed_dpo": "Confirmed DPO",
+    "confirmedflipped_dpo": "Confirmed+Flipped DPO",
+}
+MODEL_NAMES = {"qwen3-0.6b": ("Qwen3-0.6B", "0.6B"), "qwen3-1.7b": ("Qwen3-1.7B", "1.7B")}  # name and size
 
 
 class Pin(BaseModel):
@@ -210,5 +223,5 @@ RAW_INPUTS: dict[str, RawPin] = {
 # Whole dataset revisions `make data` downloads: the benchmark replies, judge calls and per-pair losses
 # (eval/publish.py), which reproduce reads.
 REVISIONS: dict[str, Revision] = {
-    "eval": Revision(repo="auditdpo/eval", revision="1f37884e2a38f3d416a62fb9730d5e1cf869a54a"),
+    "eval": Revision(repo="auditdpo/eval", revision="ba0d250bcf6ec9f2dbe4836a5e34975eada2e64b"),
 }

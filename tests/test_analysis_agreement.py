@@ -1,5 +1,8 @@
 """Tests for the agreement statistics between our per-pair DPO losses and Selective DPO's scores (synthetic data)."""
 
+import io
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -108,6 +111,37 @@ def test_our_runs_reads_each_pulled_file_and_adds_step_bins_for_the_online_loss(
     assert online["spearman_within_step_bins"] == pytest.approx(1.0)
     assert "spearman_within_step_bins" not in report["m heldout_2fold"][config.PRIMARY_ORDER]
     assert "vs_learning_order_95ci" not in report["m heldout_2fold"]["gemma"]
+
+
+def write_primary_losses(root, model, losses):
+    """Write a model's per-pair losses where the rank bins read them, under root."""
+    path = root / model / audit_dpo.train.config.PER_PAIR_LOSSES[config.PRIMARY_LOSSES]
+    path.parent.mkdir(parents=True)
+    losses.to_parquet(path, index=False)
+
+
+def test_the_rank_bins_follow_selective_dpo_s_ranking_in_2_percent_bins(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit_dpo.config, "TRAINED_MODELS", ("m", "not_pulled"))
+    scores = _scores(200, np.random.default_rng(4))
+    write_primary_losses(tmp_path, "m", pd.DataFrame({"prompt_id": scores.index, "dpo_loss": scores.learning_order}))
+    bins = pd.read_csv(io.StringIO(agreement.bins_text(tmp_path, scores)))
+    assert set(bins.model) == {"m"} and bins.pct_lo.tolist() == list(range(0, 100, 2)) and bins.pairs.sum() == 200
+    assert ((bins.q25 <= bins["median"]) & (bins["median"] <= bins.q75)).all()
+    assert ((bins.pct_lo <= bins["median"]) & (bins["median"] <= bins.pct_lo + 2)).all()  # the same ranking: y = x
+
+
+def test_the_outputs_are_the_report_and_the_rank_bins_from_the_same_orders(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "BOOTSTRAP_REPLICATES", 20)
+    monkeypatch.setattr(audit_dpo.config, "TRAINED_MODELS", ("m",))
+    rng = np.random.default_rng(5)
+    orders = {config.PRIMARY_ORDER: _scores(100, rng), "gemma": _scores(100, rng)}
+    monkeypatch.setattr(agreement, "load_orders", lambda: orders)
+    scores = orders[config.PRIMARY_ORDER]
+    write_primary_losses(tmp_path, "m", pd.DataFrame({"prompt_id": scores.index, "dpo_loss": -scores.learning_order}))
+    texts = agreement.outputs(tmp_path)
+    assert list(texts) == [agreement.OUT, agreement.BINS]
+    assert set(json.loads(texts[agreement.OUT])["our_runs"]) == {f"m {config.PRIMARY_LOSSES}"}
+    assert texts[agreement.BINS] == agreement.bins_text(tmp_path, scores)
 
 
 def test_main_stops_before_writing_when_no_per_pair_losses_are_pulled(tmp_path, monkeypatch):

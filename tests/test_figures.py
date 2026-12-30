@@ -1,71 +1,161 @@
-"""Tests of the figures: one verdict per judge from its two orders, the difficulty shares, and byte-stable PDFs."""
+"""Tests of the figures: names for every key in config order, complete runs, the counts and gaps, byte-stable PDFs."""
 
+import json
+
+import numpy as np
 import pandas as pd
 import pytest
 
 import audit_dpo.config
-from audit_dpo.figures import audit, difficulty_map, eval_table, length, rank_agreement, votes
+import audit_dpo.eval.config
+import audit_dpo.panel.config
+from audit_dpo.analysis import agreement, comparison, composition
+from audit_dpo.eval import score
+from audit_dpo.figures import audit, difficulty_map, eval_table, length, overview, rank_agreement, style
 
 
-def pairs_with(**columns: list[str]) -> pd.DataFrame:
-    """Return pairs with the six vote columns, every judge C in both orders unless given."""
-    n = len(next(iter(columns.values())))
-    names = [f"v_{judge}_{order}" for judge in ("claude", "gemini", "llama") for order in ("o1", "o2")]
-    return pd.DataFrame({name: columns.get(name, ["C"] * n) for name in names})
+def test_every_key_has_a_display_name_next_to_its_definition():
+    assert list(audit_dpo.config.ARM_NAMES) == ["sft", *audit_dpo.config.TRAINING_SETS]
+    assert list(audit_dpo.config.MODEL_NAMES) == list(audit_dpo.config.TRAINED_MODELS)
+    assert set(audit_dpo.eval.config.JUDGES) <= set(audit_dpo.eval.config.JUDGE_NAMES)
+    assert audit_dpo.eval.config.MAIN_JUDGE in audit_dpo.eval.config.JUDGES
+    assert list(audit_dpo.panel.config.JUDGE_NAMES) == list(audit_dpo.panel.config.JUDGES)
+    assert set(audit_dpo.config.ARM_NAMES) <= set(style.COLORS)
+    assert set(audit_dpo.config.MODEL_NAMES) <= set(style.MODEL_COLORS)
+    for keys, names in (
+        (audit_dpo.eval.config.JUDGES, audit_dpo.eval.config.JUDGE_NAMES),  # the judges run, each with its own names
+        (audit_dpo.panel.config.JUDGES, audit_dpo.panel.config.JUDGE_NAMES),
+        (audit_dpo.config.ARM_NAMES, audit_dpo.config.ARM_NAMES),
+        (audit_dpo.config.MODEL_NAMES, audit_dpo.config.MODEL_NAMES),
+    ):
+        assert style.ordered(keys, names)
 
 
-def test_a_judge_s_two_orders_become_one_verdict_and_a_split_counts_half():
-    pairs = pairs_with(
-        v_claude_o1=["C", "R", "C", "X", "R"],
-        v_claude_o2=["C", "R", "R", "C", "R"],
-        v_gemini_o1=["C", "C", "C", "C", "R"],
-        v_gemini_o2=["C", "C", "C", "C", "R"],
-        v_llama_o1=["C", "C", "C", "C", "R"],
-        v_llama_o2=["C", "C", "C", "C", "C"],
-    )
-    verdicts = votes.judge_verdicts(pairs)
-    assert verdicts.claude.tolist() == ["C", "R", "S", "X", "R"]
-    assert votes.net(verdicts).tolist() == [-3, -1, -2, -2, 2]  # a split or a missing order counts 0
-    assert votes.classes(votes.net(verdicts)).tolist() == [
-        "Confirmed",
-        "Lean confirm",
-        "Lean confirm",
-        "Lean confirm",
-        "Lean reverse",
+def test_keys_come_in_their_names_order_the_main_judge_first_and_an_unnamed_key_stops():
+    names = {"b": "B", audit_dpo.eval.config.MAIN_JUDGE: "Main", "a": "A"}
+    assert style.ordered(["a", "b", "a", audit_dpo.eval.config.MAIN_JUDGE], names) == [
+        audit_dpo.eval.config.MAIN_JUDGE,
+        "b",
+        "a",
     ]
+    with pytest.raises(SystemExit, match=r"no display name for \['c'\]"):
+        style.ordered(["a", "c"], names)
 
 
-def test_the_difficulty_shares_leave_out_pairs_with_a_missing_vote_and_sum_to_one_per_bin():
-    pairs = pairs_with(v_claude_o1=["R", "R", "C", "X"], v_claude_o2=["R", "C", "C", "C"])
-    pairs = pairs.assign(slice=["H50"] * 4, rank=[96, 97, 98, 99])
-    shares = difficulty_map.shares(pairs)["H50"]  # percentiles 96.5 and 97.5 share the 96% bin, 98.5 is in 98%
-    assert shares.loc[96].tolist() == pytest.approx([0, 1, 0, 0, 0])  # nets -1 and -2 both lean to the label
-    assert shares.loc[98].tolist() == pytest.approx([1, 0, 0, 0, 0]) and len(shares) == 2
+def test_two_keys_with_the_same_short_or_full_name_stop_as_their_headers_or_legend_entries_would_repeat():
+    names = {audit_dpo.eval.config.MAIN_JUDGE: ("Main", "M"), "x": ("X one", "X"), "y": ("X two", "X")}
+    assert style.ordered(["y", audit_dpo.eval.config.MAIN_JUDGE], names) == [audit_dpo.eval.config.MAIN_JUDGE, "y"]
+    with pytest.raises(SystemExit, match=r"\['x', 'y'\] are named \['X', 'X'\]"):
+        style.ordered(["x", "y"], names)
+    with pytest.raises(SystemExit, match=r"are named \['A', 'A'\]"):
+        style.ordered(["a", "b"], {"a": "A", "b": "A"})
 
 
-def is_paper_pdf(data: bytes) -> bool:
-    """Return whether the bytes are a PDF with no creation date, no Type 3 font and no raster image.
-
-    Conference checks reject Type 3 fonts; a raster image's bytes differ between systems, so reproduce would fail.
-    """
-    return data.startswith(b"%PDF") and not any(
-        mark in data for mark in (b"/CreationDate", b"/Type3", b"/Subtype /Image")
-    )
+def benchmark_rows(**columns: list) -> pd.DataFrame:
+    """Return benchmark rows of one size, seed 42 and judged in full unless the columns say otherwise."""
+    return pd.DataFrame({"model": "qwen3-1.7b", "seed": 42, "judge": "gpt-4o", "complete": True} | columns)
 
 
-def test_each_run_s_gap_is_its_score_minus_full_dpo_s_for_the_same_judge():
+def test_rows_of_a_run_not_judged_in_full_stop_naming_it_and_complete_rows_pass_unchanged():
+    rows = benchmark_rows(arm=["full_dpo", "audit_dpo"], complete=[True, True])
+    assert eval_table.judged(rows) is rows
+    rows = benchmark_rows(arm=["full_dpo", "audit_dpo", "audit_dpo"], complete=[True, False, False])
+    with pytest.raises(SystemExit, match=r"not judged in full, so not shown: \[\{'model': 'qwen3-1.7b', 'seed': 42"):
+        eval_table.judged(rows)
+
+
+def test_the_figures_stop_on_a_size_with_more_than_one_seed():
+    rows = benchmark_rows(arm=["full_dpo", "audit_dpo"])
+    assert eval_table.one_seed(rows) is rows
+    with pytest.raises(SystemExit, match=r"one seed per size, but the results hold \{'qwen3-1.7b': 2\} seeds"):
+        eval_table.one_seed(pd.concat([rows, rows.assign(seed=43)]))
+
+
+def test_every_key_in_the_results_files_has_a_display_name():
+    runs, differences = pd.read_csv(score.OUT), pd.read_csv(comparison.OUT)
+    for table in (runs, differences):
+        style.ordered(table.judge, audit_dpo.eval.config.JUDGE_NAMES)
+        style.ordered(table.model, audit_dpo.config.MODEL_NAMES)
+        style.ordered(table.arm, audit_dpo.config.ARM_NAMES)
+    style.ordered(differences.baseline, audit_dpo.config.ARM_NAMES)
+    style.ordered(pd.read_csv(composition.OUT).method, audit_dpo.config.ARM_NAMES)
+    style.ordered(pd.read_csv(agreement.BINS).model, audit_dpo.config.MODEL_NAMES)
+    summary = json.loads((audit_dpo.config.RESULTS / "panel_summary.json").read_text(encoding="utf-8"))
+    style.ordered([row["judge"] for row in summary["job_counts"]], audit_dpo.panel.config.JUDGE_NAMES)
+
+
+def test_the_difficulty_shares_leave_out_pairs_with_a_missing_verdict_and_sum_to_one_per_bin():
+    counts = {f"against_{k}": [0] * 2 for k in range(7)} | {"missing": [5, 0]}
+    counts |= {"against_1": [1, 0], "against_2": [3, 0], "against_6": [0, 2]}
+    bins = pd.DataFrame({"slice": ["H50"] * 2, "pct_lo": [96, 98], **counts})
+    shares = difficulty_map.shares(bins)["H50"]
+    assert shares.loc[96].tolist() == pytest.approx([0, 1, 0, 0, 0])  # one and two verdicts against both lean to it
+    assert shares.loc[98].tolist() == pytest.approx([0, 0, 0, 0, 1]) and len(shares) == 2
+
+
+def test_each_run_s_gap_is_its_score_minus_full_dpo_s_for_the_same_judge_and_a_missing_run_is_empty():
     runs = pd.DataFrame(
         {
-            "arm": ["full_dpo", "audit_dpo"] * 2,
-            "judge": ["gpt-4o"] * 2 + ["deepseek-v3.1"] * 2,
-            "ae_lc_win_rate": [10.0, 12.5, 8.0, 7.0],
-            "mt_average": [6.0, 6.5, 5.0, 5.25],
+            "arm": ["audit_dpo", "full_dpo", "full_dpo"],
+            "judge": ["gpt-4o", "gpt-4o", "deepseek-v4.1-flash"],
+            "ae_lc_win_rate": [12.5, 10.0, 8.0],
+            "mt_average": [6.5, 6.0, 5.0],
         }
     )
-    values, gap = eval_table.gaps(runs)
+    values, gap = eval_table.gaps(runs, ["gpt-4o", "deepseek-v4.1-flash"])
+    assert values.index.tolist() == ["full_dpo", "audit_dpo"]  # only this size's runs, in the paper's order
     assert gap.loc["audit_dpo", ("ae_lc_win_rate", "gpt-4o")] == 2.5
-    assert gap.loc["audit_dpo", ("mt_average", "deepseek-v3.1")] == 0.25
-    assert values.index.tolist()[:3] == ["sft", "full_dpo", "selective_dpo"]  # the runs in the paper's order
+    assert np.isnan(values.loc["audit_dpo", ("mt_average", "deepseek-v4.1-flash")])  # drawn as a dash
+
+
+def test_the_planned_methods_set_each_colour_scale_and_the_bold_and_a_post_hoc_run_takes_neither():
+    runs = benchmark_rows(
+        arm=["full_dpo", "selective_dpo", "confirmed_dpo"], ae_lc_win_rate=[10.0, 12.0, 20.0], mt_average=[6, 5, 6.0]
+    )
+    values, gap = eval_table.gaps(runs, ["gpt-4o"])
+    ax = style.figure(2).subplots()
+    eval_table.draw_cells(ax, values, gap, 0, eval_table.row_tops(list(values.index)))
+    bold = [text.get_text() for text in ax.texts if text.get_fontweight() == "bold"]
+    assert bold == ["12.0", "6.00"]  # Selective DPO's LC and Full DPO's MT-Bench, not Confirmed DPO's higher or tie
+    colours = [patch.get_facecolor() for patch in ax.patches]
+    end = tuple(eval_table.GAPS(1.0))
+    assert colours[1] == colours[2] == end  # the 2-point gap ends the scale; the post-hoc 10 points do not widen it
+
+
+def test_the_post_hoc_runs_sit_apart_below_the_planned_ones():
+    arms = ["sft", "full_dpo", *audit_dpo.config.ADDED_BACK]
+    tops = eval_table.row_tops(arms)
+    assert tops["full_dpo"] - tops["sft"] == 1 and min(tops[arm] for arm in audit_dpo.config.ADDED_BACK) == 2.3
+
+
+def test_a_missing_length_control_stops_rather_than_leave_out_its_point():
+    rows = [
+        {"model": "qwen3-1.7b", "arm": arm, "judge": judge, "baseline": "selective_dpo"}
+        | {"difference": 1.0, "ci95_low": -1.0, "ci95_high": 3.0}
+        for arm in ("len50_dpo", "easylen50_dpo")
+        for judge in ("gpt-4o", "deepseek-v4.1-flash")
+    ]
+    length.draw_gain(style.figure(2).subplots(), pd.DataFrame(rows))
+    with pytest.raises(SystemExit, match=r"no Q3 LC difference for \[\('qwen3-1.7b', 'easylen50_dpo', 'deepseek-v4"):
+        length.draw_gain(style.figure(2).subplots(), pd.DataFrame(rows[:-1]))
+
+
+def test_the_overview_reads_its_counts_from_the_results_in_config_order():
+    counts = overview.read_counts()
+    assert counts.pairs == audit_dpo.config.N_PAIRS and counts.panel == list(audit_dpo.panel.config.JUDGES)
+    assert list(counts.sets.index) == list(audit_dpo.config.TRAINING_SETS)
+    assert list(counts.sets.index[counts.sets.flipped > 0]) == list(audit_dpo.config.SWAPPING)  # the flips' arrows
+    assert counts.arms == {model: list(audit_dpo.config.MODEL_ARMS[model]) for model in audit_dpo.config.TRAINED_MODELS}
+    judges = set(pd.read_csv(score.OUT).judge)
+    assert counts.judges[0] == audit_dpo.eval.config.MAIN_JUDGE and set(counts.judges) == judges
+    assert overview.set_lines(counts.sets) == ["flipped: 4,213", "30,340–60,679 pairs", "† post-hoc"]
+
+
+def test_the_lines_under_the_training_sets_give_each_flip_count_the_size_range_and_a_post_hoc_mark_if_needed():
+    sets = pd.DataFrame({"pairs": [30340, 60679, 43804], "flipped": [0, 4213, 100]}, index=["a", "b", "c"])
+    assert overview.set_lines(sets) == ["flipped: 100, 4,213", "30,340–60,679 pairs"]
+    sets.index = ["full_dpo", "audit_dpo", "confirmedflipped_dpo"]
+    assert overview.set_lines(sets)[-1] == "† post-hoc"
 
 
 def test_the_audit_panel_reads_each_estimate_with_its_interval():
@@ -78,15 +168,18 @@ def test_the_audit_panel_reads_each_estimate_with_its_interval():
     assert rows["Active PPI (l = 1)"] == {"p": 0.4, "lo": 0.3, "hi": 0.5}  # active PPI's theta, under p
 
 
-def test_the_benchmark_figure_is_one_byte_stable_pdf():
-    first = eval_table.figures()
-    assert list(first) == [eval_table.OUT] and all(is_paper_pdf(data) for data in first.values())
-    assert first == eval_table.figures()
+def is_paper_pdf(data: bytes) -> bool:
+    """Return whether the bytes are a PDF with no creation date, no Type 3 font and no raster image.
+
+    Conference checks reject Type 3 fonts; a raster image's bytes differ between systems, so reproduce would fail.
+    """
+    return data.startswith(b"%PDF") and not any(
+        mark in data for mark in (b"/CreationDate", b"/Type3", b"/Subtype /Image")
+    )
 
 
-@pytest.mark.parametrize("module", [difficulty_map, length, audit, rank_agreement])
-def test_the_panel_figures_are_byte_stable_pdfs(module):
-    if not all(audit_dpo.config.INPUTS[name].path.exists() for name in ("panel_pairs", "panel_audit")):
-        pytest.skip("the panel's tables are not downloaded (make data)")
+@pytest.mark.parametrize("module", [overview, difficulty_map, length, audit, eval_table, rank_agreement])
+def test_each_figure_is_one_byte_stable_pdf_drawn_from_the_results_files(module):
     first = module.figures()
-    assert first == module.figures() and all(is_paper_pdf(data) for data in first.values())
+    assert list(first) == [module.OUT] and all(is_paper_pdf(data) for data in first.values())
+    assert first == module.figures()

@@ -11,27 +11,33 @@ from matplotlib.patches import Patch
 
 import audit_dpo.config
 import audit_dpo.log
-from audit_dpo.figures import style, votes
+from audit_dpo.figures import style
 
 logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "figure_difficulty_map.pdf"
+BINS = audit_dpo.config.RESULTS / "panel_difficulty_bins.csv"  # per slice and 2% bin, the pairs by verdicts against
 E20, H50 = audit_dpo.config.E20, audit_dpo.config.H50
 SLICES = {E20: f"{E20} – Easiest 20%", H50: f"{H50} – Most difficult 50%"}
-STACK = list(votes.CLASSES)  # bottom to top: Confirmed first, Reversed last
+# Bottom to top, each class of the pairs every judge answered: how many of its six verdicts go against the UF label,
+# its colour, and its verdicts for–against. Its ends are the panel's Confirmed and Reversed.
+CLASSES = {
+    "Confirmed": ((0,), "#0072B2", "6–0"),
+    "Lean confirm": ((1, 2), "#9CC4E2", "5–1, 4–2"),
+    "Even": ((3,), "#E6E6E6", "3–3"),
+    "Lean reverse": ((4, 5), "#F2B48A", "2–4, 1–5"),
+    "Reversed": ((6,), "#D55E00", "0–6"),
+}
 
 
-def shares(pairs: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def shares(bins: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Return per slice, for each 2% difficulty bin, the share of pairs in each class, of the pairs every judge answered."""
-    verdicts = votes.judge_verdicts(pairs)
-    whole = ~(verdicts == "X").any(axis=1)  # every judge has both orders
-    percentile = 100 * (pairs["rank"] + 0.5) / (pairs["rank"].max() + 1)
-    bins = np.floor(percentile / 2) * 2
-    table = pd.DataFrame({"slice": pairs.slice, "bin": bins, "cls": votes.classes(votes.net(verdicts))})[whole]
-    return {
-        name: pd.crosstab(part.bin, part.cls, normalize="index").reindex(columns=STACK, fill_value=0)
-        for name, part in table.groupby("slice")
-    }
+    counts = pd.DataFrame(
+        {name: bins[[f"against_{k}" for k in ks]].sum(axis=1) for name, (ks, _, _) in CLASSES.items()}
+    )
+    counts.index = pd.MultiIndex.from_frame(bins[["slice", "pct_lo"]])
+    by_bin = counts.div(counts.sum(axis=1), axis=0)
+    return {name: part.droplevel("slice") for name, part in by_bin.groupby("slice")}
 
 
 def draw_areas(ax: Axes, part: pd.DataFrame) -> None:
@@ -39,9 +45,9 @@ def draw_areas(ax: Axes, part: pd.DataFrame) -> None:
     edges = np.append(part.index.to_numpy(), part.index[-1] + 2)
     x = np.repeat(edges, 2)[1:-1]
     bottom = np.zeros(len(x))
-    for name in STACK:
+    for name, (_, color, _) in CLASSES.items():
         height = np.repeat(100 * part[name].to_numpy(), 2)
-        ax.fill_between(x, bottom, bottom + height, color=votes.CLASSES[name][1], linewidth=0)
+        ax.fill_between(x, bottom, bottom + height, color=color, linewidth=0)
         bottom += height
 
 
@@ -80,7 +86,7 @@ def draw(by_slice: dict[str, pd.DataFrame]) -> Figure:
     ax.set_ylim(0, 100)
     ax.set_xlabel("Difficulty percentile (Selective DPO loss)")
     ax.set_ylabel("Share of pairs (%)")
-    handles = [Patch(color=color, label=f"{name} ({split})") for name, (_, color, split) in votes.CLASSES.items()]
+    handles = [Patch(color=color, label=f"{name} ({split})") for name, (_, color, split) in CLASSES.items()]
     fig.legend(
         handles=handles,
         loc="outside lower center",
@@ -94,9 +100,9 @@ def draw(by_slice: dict[str, pd.DataFrame]) -> Figure:
 
 
 def figures() -> dict[Path, bytes]:
-    """Return the figure as PDF bytes by its path, drawn from the pinned per-pair panel table."""
-    pairs = pd.read_parquet(audit_dpo.config.INPUTS["panel_pairs"].path)
-    return {OUT: style.pdf(lambda: draw(shares(pairs)))}
+    """Return the figure as PDF bytes by its path, drawn from the panel's binned verdicts."""
+    bins = pd.read_csv(BINS)
+    return {OUT: style.pdf(lambda: draw(shares(bins)))}
 
 
 def main() -> None:

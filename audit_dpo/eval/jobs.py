@@ -213,11 +213,6 @@ def expected_runs() -> dict[str, tuple[str, str, int]]:
     }
 
 
-def judges(run: str) -> tuple[str, ...]:
-    """Return the judges of a run, model/arm/seed: both, or those config.ARM_JUDGES gives its arm."""
-    return config.ARM_JUDGES.get(run.split("/")[1], tuple(config.JUDGES))
-
-
 def pulled(root: Path) -> dict[str, dict[str, list[Generation]]]:
     """Return the replies of every run under a runs folder, by model/arm/seed."""
     paths = {run: generations_path(root, *parts) for run, parts in expected_runs().items()}
