@@ -239,7 +239,13 @@ def draw_eval(ax: Axes, counts: Counts) -> None:
         ax.text(x + w / 2, y + h * 0.64, name, ha="center", va="center", fontsize=BODY)
         ax.text(x + w / 2, y + h * 0.3, unit, ha="center", va="center", fontsize=SMALL, color=style.MUTED)
     names = [audit_dpo.eval.config.JUDGE_NAMES[judge][1] for judge in counts.judges]  # short, to fit under the stage
-    label(ax, "eval", ["judges:", *(f"{name}," for name in names[:-1]), names[-1]])
+    label(ax, "eval", judge_lines(names))
+
+
+def judge_lines(names: list[str]) -> list[str]:
+    """Return the lines under the benchmarks: the main judge after "judges:", the others two a line, to fit the band."""
+    lines = [f"judges: {names[0]}", *(", ".join(names[i : i + 2]) for i in range(1, len(names), 2))]
+    return [f"{line}," for line in lines[:-1]] + lines[-1:]
 
 
 def draw_flow(ax: Axes, counts: Counts) -> None:

@@ -20,7 +20,7 @@ with app.setup:
     from audit_dpo import reproduce
     from audit_dpo.analysis import composition
     from audit_dpo.eval import state
-    from audit_dpo.figures import docs_tables, style
+    from audit_dpo.figures import docs_tables, eval_table, style
     from audit_dpo.panel import audit
 
     RESULTS, ROOT, JUDGES = audit_dpo.config.RESULTS, audit_dpo.config.REPO_ROOT, audit_dpo.eval.config.JUDGE_NAMES
@@ -70,7 +70,9 @@ def files(name: str) -> marimo.Html:
     """Return a results/ file folded under its name and what it is: a JSON file as a tree, a CSV file as a table."""
     if name.endswith(".json"):
         return marimo.accordion({described(name): marimo.json(without_raters(load(name)))})
-    return marimo.accordion({described(name): marimo.ui.table(pd.read_csv(RESULTS / name), selection=None)})
+    table = pd.read_csv(RESULTS / name)
+    shown = eval_table.in_use(table) if "judge" in table else table  # a retired judge's scores are not shown
+    return marimo.accordion({described(name): marimo.ui.table(shown, selection=None)})
 
 
 @app.function

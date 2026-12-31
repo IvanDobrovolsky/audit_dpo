@@ -65,7 +65,7 @@ ARENA_HARD_JUDGES = {
 }
 BENCHMARK_JUDGES = {"alpaca_eval": ALPACA_EVAL_JUDGES, "mt_bench": MT_BENCH_JUDGES, "arena_hard": ARENA_HARD_JUDGES}
 
-MAIN_JUDGE = "gpt-4o"  # gives the main numbers: the figures list it first and draw it filled, every other judge hollow
+MAIN_JUDGE = "gpt-6-luna"  # gives the main numbers: the figures list it first and draw it filled, the others hollow
 JUDGE_NAMES = {  # each judge's name for legends and its short name for table headers
     "gpt-4o": ("GPT-4o", "GPT-4o"),
     "deepseek-v4.1-flash": ("DeepSeek V4.1 Flash", "DeepSeek"),

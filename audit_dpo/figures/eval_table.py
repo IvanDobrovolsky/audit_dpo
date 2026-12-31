@@ -42,8 +42,14 @@ def rounded(value: float, decimals: int) -> str:
     return str(digits).replace("-", "−")
 
 
+def in_use(rows: pd.DataFrame) -> pd.DataFrame:
+    """Return the rows of the judges in use: a retired judge's scores stay in results/ but are shown nowhere."""
+    return rows[~rows.judge.isin(audit_dpo.eval.config.RETIRED)]
+
+
 def judged(rows: pd.DataFrame) -> pd.DataFrame:
-    """Return benchmark rows if each run was judged in full; stop, naming the others, as their scores are partial."""
+    """Return the rows to show, a retired judge's left out, if each run was judged in full; stop, naming the others."""
+    rows = in_use(rows)
     if not rows.complete.all():
         keys = pd.Index(["model", "seed", "judge", "arm", "baseline"]).intersection(rows.columns)  # name each run
         runs = rows.loc[~rows.complete, keys].drop_duplicates().to_dict("records")
@@ -102,7 +108,7 @@ def draw_cells(ax: Axes, values: pd.DataFrame, gap: pd.DataFrame, left: float, t
 
 
 def draw_header(ax: Axes, left: float, model: str, judges: list[str], bottom: float) -> None:
-    """Write one size's name, its benchmarks and judges over its columns, and separate its benchmarks down to bottom."""
+    """Write one size's name, its benchmarks and judges over its columns, and separate its benchmarks' cells."""
     n = len(judges)
     name = audit_dpo.config.MODEL_NAMES[model][0]
     ax.text(left + n * len(BENCHMARKS) / 2, 2.85, name, ha="center", va="center", fontweight="bold")
@@ -113,8 +119,8 @@ def draw_header(ax: Axes, left: float, model: str, judges: list[str], bottom: fl
         for j, judge in enumerate(judges):
             short = audit_dpo.eval.config.JUDGE_NAMES[judge][1]
             ax.text(left + n * b + j + 0.5, 0.5, short, ha="center", va="center", fontsize=6.5)
-        if b:
-            ax.plot([left + n * b, left + n * b], [2.4, bottom], color=style.INK, linewidth=0.6)
+        if b:  # under the judges' names only: a long name may run past its column
+            ax.plot([left + n * b, left + n * b], [0.02, bottom], color=style.INK, linewidth=0.6)
 
 
 def label_rows(ax: Axes, tops: dict[str, float], bottom: float) -> None:

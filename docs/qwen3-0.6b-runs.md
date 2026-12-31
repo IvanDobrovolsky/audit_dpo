@@ -66,8 +66,10 @@ Each item is the next command `make eval-state` gives, in its order.
 
 - [x] Next steps 1's reading, decided 2026-12-30 before any Arena-Hard-Auto judgment: the five pairs as named, each
   pair's Arena-Hard-Auto sign against GPT-6 Luna's LC sign (`docs/overview.md`, Next steps 1).
-- [ ] The main judge: `MAIN_JUDGE` in `audit_dpo/eval/config.py` is GPT-4o, whose snapshot OpenAI shuts down on
-  2027-01-14 (`docs/overview.md`, step 7).
+- [x] The main judge: GPT-6 Luna (`MAIN_JUDGE` in `audit_dpo/eval/config.py`), decided 2026-12-30 once it had judged
+  every run; OpenAI shuts GPT-4o's snapshot down on 2027-01-14 (`docs/overview.md`, step 7). GPT-4o is deprecated
+  since 2026-12-30: no table or figure shows it, and its calls stay on `auditdpo/eval`.
+- [ ] Update step 6's reading (`READING_RUN` in `audit_dpo/analysis/config.py`), which uses the deprecated GPT-4o's LC
 - [ ] A reading rule for the 0.6B Confirmed runs, fixed before their results, or they are reported as estimates only
   (Next steps 2).
 - [ ] Whether the paper reports the check of GPT-4o's answer order (`docs/overview.md`, Rules for every step).

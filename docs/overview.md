@@ -736,8 +736,11 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     the same protocols, except AlpacaEval's token cap (below). OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14
     and names `gpt-6-luna` its replacement [verified: OpenAI's deprecations page and its models endpoint,
     2026-12-29]; the pinned route, Azure through OpenRouter, has its own date, which was not found. GPT-4o is retired: `eval/judge.py` sends it no call, and
-    its logged calls stay published and are still scored. Step 6's reading stays GPT-4o's, and the tables and figures
-    keep GPT-4o as the main judge until GPT-6 Luna has judged every run. GPT-6 Luna runs on OpenAI's own API, not
+    its logged calls stay published and are still scored. Step 6's reading stays GPT-4o's until it is updated. The
+    tables and figures kept GPT-4o as the main judge until GPT-6 Luna had judged every run, as it has since 2026-12-30
+    [verified: `results/eval_benchmarks.csv`]. Since then GPT-4o is deprecated (decided 2026-12-30, after the results):
+    no table, figure or report view shows its scores, which stay in `results/eval_benchmarks.csv`, and its calls stay on
+    `auditdpo/eval`, marked deprecated on its card. GPT-6 Luna runs on OpenAI's own API, not
     through OpenRouter, on the Flex tier with reasoning off and `store` false (no completion is stored), with OpenAI's
     key, whose organization's prepaid credit, with auto-recharge off, is the cap. Flex costs half of Standard: per
     million tokens, $0.05 input, $0.005 cached input, $0.0625 input written to the prompt cache for 30 minutes, and
@@ -847,7 +850,7 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
 
 AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, MT-Bench's average score (1–10) and
 Arena-Hard-Auto's win rate against GPT-4-0314's answers (Next steps 1), per judge (— where it has not judged the run;
-GPT-4o, retired, judges no new run and has no Arena-Hard-Auto column), seed 42, from
+GPT-4o, deprecated, is left out: step 7, Judges), seed 42, from
 `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences with 90% and 95% intervals are in
 `results/analysis_comparison.csv`.
 
@@ -858,33 +861,36 @@ GPT-4o, retired, judges no new run and has no Arena-Hard-Auto column), seed 42, 
 
 <!-- results: benchmarks model=qwen3-1.7b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Luna |
-|---|---|---|---|---|---|---|---|---|
-| SFT | 6.7 | 5.6 | 14.4 | 5.64 | 4.62 | 5.12 | 2.8 | 5.8 |
-| Full DPO | 16.3 | 5.8 | 6.7 | 6.69 | 5.21 | 5.38 | 7.7 | 11.9 |
-| Selective DPO | 20.4 | 6.8 | 5.5 | 6.93 | 5.39 | 5.66 | 9.3 | 12.4 |
-| Audit DPO | 18.7 | 6.5 | 7.0 | 6.83 | 5.29 | 5.46 | 8.0 | 11.4 |
-| Rand-50 DPO | 13.6 | 5.1 | 5.4 | 6.34 | 5.06 | 5.44 | 6.6 | 9.8 |
-| Len-50 DPO | 15.7 | 5.4 | 4.7 | 6.33 | 4.97 | 5.27 | 5.4 | 8.7 |
-| Easy-Len-50 DPO | 20.5 | 7.0 | 6.0 | 6.90 | 5.56 | 5.73 | 8.0 | 11.4 |
-| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 7.3 | 6.96 | 5.30 | 5.61 | 7.5 | 11.1 |
-| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.0 | 6.75 | 5.23 | 5.53 | 8.3 | 11.3 |
+| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | MT-Bench, Luna | MT-Bench, DeepSeek | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek |
+|---|---|---|---|---|---|---|
+| SFT | 14.4 | 5.6 | 5.12 | 4.62 | 5.8 | 2.8 |
+| Full DPO | 6.7 | 5.8 | 5.38 | 5.21 | 11.9 | 7.7 |
+| Selective DPO | 5.5 | 6.8 | 5.66 | 5.39 | 12.4 | 9.3 |
+| Audit DPO | 7.0 | 6.5 | 5.46 | 5.29 | 11.4 | 8.0 |
+| Rand-50 DPO | 5.4 | 5.1 | 5.44 | 5.06 | 9.8 | 6.6 |
+| Len-50 DPO | 4.7 | 5.4 | 5.27 | 4.97 | 8.7 | 5.4 |
+| Easy-Len-50 DPO | 6.0 | 7.0 | 5.73 | 5.56 | 11.4 | 8.0 |
+| Confirmed DPO (post-hoc) | 7.3 | 6.9 | 5.61 | 5.30 | 11.1 | 7.5 |
+| Confirmed+Flipped DPO (post-hoc) | 6.0 | 6.6 | 5.53 | 5.23 | 11.3 | 8.3 |
 
 <!-- end results -->
 
-The LC differences of Confirmed DPO and Confirmed+Flipped DPO (step 6) with GPT-4o, from the `post-hoc` rows of
+The LC differences of Confirmed DPO and Confirmed+Flipped DPO (step 6) with GPT-6 Luna, from the `post-hoc` rows of
 `results/analysis_comparison.csv`:
 
 <!-- results: differences model=qwen3-1.7b seed=42 question=post-hoc -->
 
-| Difference (1.7B, GPT-4o) | LC points | 90% interval | 95% interval |
+| Difference (1.7B, Luna) | LC points | 90% interval | 95% interval |
 |---|---|---|---|
-| Confirmed DPO (post-hoc) − Selective DPO | +1.50 | [−0.29, 3.24] | [−0.62, 3.60] |
-| Confirmed+Flipped DPO (post-hoc) − Audit DPO | +0.49 | [−1.30, 2.20] | [−1.61, 2.57] |
-| Confirmed+Flipped DPO (post-hoc) − Selective DPO | −1.28 | [−3.09, 0.44] | [−3.34, 0.80] |
-| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | −2.78 | [−4.25, −1.38] | [−4.59, −1.12] |
+| Confirmed DPO (post-hoc) − Selective DPO | +1.83 | [0.51, 3.17] | [0.31, 3.43] |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | −1.06 | [−2.38, 0.26] | [−2.64, 0.46] |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | +0.48 | [−0.82, 1.82] | [−1.04, 2.07] |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | −1.35 | [−2.50, −0.13] | [−2.77, 0.07] |
 
 <!-- end results -->
+
+Step 6's reading uses GPT-4o's LC, the main judge when its rule was set (`READING_RUN` in
+`audit_dpo/analysis/config.py`). GPT-4o is now deprecated, so this reading needs to be updated:
 
 <!-- results: readings model=qwen3-1.7b seed=42 -->
 
@@ -917,24 +923,18 @@ not run):
 
 | Difference (1.7B) | Judge | AlpacaEval LC | MT-Bench | Arena-Hard | LC and MT-Bench | Arena-Hard and LC | Arena-Hard and MT-Bench |
 |---|---|---|---|---|---|---|---|
-| Audit DPO − Full DPO | GPT-4o | +2.38 [0.49, 4.26] | +0.13 [−0.17, 0.43] | — | same | — | — |
-| Audit DPO − Selective DPO | GPT-4o | −1.77 [−3.82, 0.29] | −0.10 [−0.36, 0.16] | — | same | — | — |
-| Confirmed DPO (post-hoc) − Selective DPO | GPT-4o | +1.50 [−0.62, 3.60] | +0.03 [−0.24, 0.31] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Selective DPO | GPT-4o | −1.28 [−3.34, 0.80] | −0.18 [−0.43, 0.06] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | GPT-4o | −2.78 [−4.59, −1.12] | −0.21 [−0.46, 0.03] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Audit DPO | GPT-4o | +0.49 [−1.61, 2.57] | −0.08 [−0.35, 0.21] | — | opposite | — | — |
-| Audit DPO − Full DPO | DeepSeek | +0.65 [−0.61, 2.05] | +0.09 [−0.21, 0.38] | +0.33 [−1.10, 1.75] | same | same | same |
-| Audit DPO − Selective DPO | DeepSeek | −0.28 [−1.74, 1.24] | −0.09 [−0.36, 0.19] | −1.29 [−3.03, 0.53] | same | same | same |
-| Confirmed DPO (post-hoc) − Selective DPO | DeepSeek | +0.19 [−1.42, 1.76] | −0.09 [−0.42, 0.24] | −1.80 [−3.58, −0.21] | opposite | opposite | same |
-| Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | −1.03 [−2.90, 0.73] | same | same | same |
-| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | +0.78 [−0.82, 2.34] | same | opposite | opposite |
-| Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | +0.27 [−1.44, 1.94] | opposite | same | opposite |
 | Audit DPO − Full DPO | Luna | +0.33 [−1.21, 1.83] | +0.08 [−0.22, 0.39] | −0.47 [−2.39, 1.44] | same | opposite | opposite |
 | Audit DPO − Selective DPO | Luna | +1.53 [0.04, 3.05] | −0.19 [−0.43, 0.04] | −1.03 [−3.13, 1.04] | opposite | opposite | same |
 | Confirmed DPO (post-hoc) − Selective DPO | Luna | +1.83 [0.31, 3.43] | −0.04 [−0.29, 0.20] | −1.30 [−3.29, 0.59] | opposite | opposite | same |
 | Confirmed+Flipped DPO (post-hoc) − Selective DPO | Luna | +0.48 [−1.04, 2.07] | −0.13 [−0.37, 0.14] | −1.14 [−3.15, 0.80] | opposite | opposite | same |
 | Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | Luna | −1.35 [−2.77, 0.07] | −0.08 [−0.35, 0.19] | +0.16 [−1.58, 1.90] | same | opposite | opposite |
 | Confirmed+Flipped DPO (post-hoc) − Audit DPO | Luna | −1.06 [−2.64, 0.46] | +0.07 [−0.19, 0.33] | −0.12 [−1.89, 1.67] | opposite | same | opposite |
+| Audit DPO − Full DPO | DeepSeek | +0.65 [−0.61, 2.05] | +0.09 [−0.21, 0.38] | +0.33 [−1.10, 1.75] | same | same | same |
+| Audit DPO − Selective DPO | DeepSeek | −0.28 [−1.74, 1.24] | −0.09 [−0.36, 0.19] | −1.29 [−3.03, 0.53] | same | same | same |
+| Confirmed DPO (post-hoc) − Selective DPO | DeepSeek | +0.19 [−1.42, 1.76] | −0.09 [−0.42, 0.24] | −1.80 [−3.58, −0.21] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | −1.03 [−2.90, 0.73] | same | same | same |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | +0.78 [−0.82, 2.34] | same | opposite | opposite |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | +0.27 [−1.44, 1.94] | opposite | same | opposite |
 
 <!-- end results -->
 
@@ -942,17 +942,17 @@ not run):
 
 <!-- results: benchmarks model=qwen3-0.6b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Luna |
-|---|---|---|---|---|---|---|---|---|
-| SFT | 2.7 | 2.9 | 5.8 | 4.79 | 3.86 | 4.41 | — | — |
-| Full DPO | 7.6 | 2.9 | 3.4 | 5.13 | 3.76 | 4.23 | — | — |
-| Selective DPO | 9.0 | 3.1 | 2.2 | 5.54 | 3.82 | 4.31 | — | — |
-| Audit DPO | 8.7 | 2.8 | 2.8 | 5.21 | 3.89 | 4.38 | — | — |
-| Rand-50 DPO | 6.4 | 2.5 | 1.9 | 5.26 | 3.87 | 4.36 | — | — |
-| Len-50 DPO | 6.5 | 2.8 | 1.9 | 5.26 | 3.69 | 4.18 | — | — |
-| Easy-Len-50 DPO | 9.3 | 2.6 | 2.0 | 5.35 | 3.79 | 4.26 | — | — |
-| Confirmed DPO (post-hoc) | — | 2.8 | 2.4 | — | 3.81 | 4.31 | — | — |
-| Confirmed+Flipped DPO (post-hoc) | — | 3.2 | 2.5 | — | 3.89 | 4.33 | — | — |
+| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | MT-Bench, Luna | MT-Bench, DeepSeek | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek |
+|---|---|---|---|---|---|---|
+| SFT | 5.8 | 2.9 | 4.41 | 3.86 | — | — |
+| Full DPO | 3.4 | 2.9 | 4.23 | 3.76 | — | — |
+| Selective DPO | 2.2 | 3.1 | 4.31 | 3.82 | — | — |
+| Audit DPO | 2.8 | 2.8 | 4.38 | 3.89 | — | — |
+| Rand-50 DPO | 1.9 | 2.5 | 4.36 | 3.87 | — | — |
+| Len-50 DPO | 1.9 | 2.8 | 4.18 | 3.69 | — | — |
+| Easy-Len-50 DPO | 2.0 | 2.6 | 4.26 | 3.79 | — | — |
+| Confirmed DPO (post-hoc) | 2.4 | 2.8 | 4.31 | 3.81 | — | — |
+| Confirmed+Flipped DPO (post-hoc) | 2.5 | 3.2 | 4.33 | 3.89 | — | — |
 
 <!-- end results -->
 
@@ -984,6 +984,7 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
 | the second judge, DeepSeek V3.1 for the 14 runs of step 7 (its calls and scores: `auditdpo/eval@1f37884`, `results/` at commit `653081a`), replaced by DeepSeek V4.1 Flash for all 16 runs (18 with Next steps 2's). Over step 7's seven runs per size, V3.1 ranked the runs as GPT-4o did at 1.7B (Spearman's ρ 1.00 on LC and on MT-Bench) and nearly so at 0.6B (0.86, 0.75); V4.1 Flash gives 0.89 and 0.96 at 1.7B, and 0.04 and −0.25 at 0.6B, where its LC spans 2.5–3.1 [verified: recomputed from `results/eval_benchmarks.csv`, V3.1's at commit `653081a`] | decided 2026-12-29, after the results and before the new judge ran: no OpenRouter endpoint serves V3.1 with the logprobs AlpacaEval reads, so it could not judge step 6's two runs, and one second judge for every run keeps the tables complete. The new judge's numbers decide nothing |
 | Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
 | GPT-6 Luna in place of GPT-4o as the main benchmark judge, for every run (step 7, Judges); step 6's reading stays GPT-4o's | decided 2026-12-29, after the results and before it judged: the team wants one judge that stays available for the runs of the coming months, at the lowest price; OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names `gpt-6-luna` its replacement [verified: OpenAI's deprecations page] |
+| GPT-4o's scores left out of every table, figure and report view; they stay in `results/eval_benchmarks.csv`, and its calls on `auditdpo/eval`, marked deprecated; step 6's reading stays GPT-4o's until it is updated | decided 2026-12-30, after the results: GPT-4o judges no new run (step 7, Judges) |
 | the runs after step 6: those of Next steps, in place of its "more seeds only" | decided 2026-12-29, after step 6's results: a third benchmark first checks whether the direction AlpacaEval and MT-Bench give holds, before more seeds and larger runs |
 
 ## Rules for every step

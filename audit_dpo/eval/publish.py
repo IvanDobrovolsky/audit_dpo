@@ -35,7 +35,8 @@ abuse-monitoring logs for up to 30 days, though no completion is stored (`store`
 from each call's tokens and OpenAI's Flex prices.
 The other judges are called through OpenRouter on one pinned zero-data-retention endpoint each, and their `cost_usd` is
 OpenRouter's. OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names GPT-6 Luna its replacement, so GPT-4o
-judges no new calls; its logged calls stay published and are still scored.
+is deprecated: it judges no new calls, and its logged calls stay published and are still scored, but the project's
+tables and figures leave them out.
 
 Licence: CC BY-NC 4.0, as the AlpacaEval 2.0 prompts it repeats (`tatsu-lab/alpaca_eval`, CC BY-NC 4.0); the
 MT-Bench prompts are Apache-2.0 (`lm-sys/FastChat`), and so are the Arena-Hard-Auto v0.1 questions
@@ -75,7 +76,9 @@ def eval_files() -> list[Path]:
 
 def card(runs: list[str]) -> str:
     """Return the dataset card: the judges, the files, and per pulled run the attempts each judge logged."""
-    names = [f"`{name}` ({pin['model']})" for name, pin in config.JUDGES.items()]
+    names = [
+        f"`{name}` ({pin['model']}{', deprecated' * (name in config.RETIRED)})" for name, pin in config.JUDGES.items()
+    ]
     judges = ", ".join(names[:-1]) + " and " + names[-1]
     rows = [
         [run, *(len(jobs.read_calls(audit_dpo.config.RUNS_DIR, run, judge)) for judge in config.JUDGES)] for run in runs

@@ -10,6 +10,8 @@ from audit_dpo import reproduce
 from audit_dpo.figures import docs_tables, eval_table
 
 DS = "deepseek-v4.1-flash"
+MAIN = audit_dpo.eval.config.MAIN_JUDGE
+RETIRED = audit_dpo.eval.config.RETIRED[0]
 CIS = ["ci90_low", "ci90_high", "ci95_low", "ci95_high"]
 DOC = """# Notes
 
@@ -38,7 +40,7 @@ def direction_rows() -> pd.DataFrame:
     """Return a small direction table: DeepSeek's row first, a pair out of order, Arena-Hard in one row, two seeds."""
     table = pd.DataFrame(
         {
-            "judge": [DS, "gpt-4o", "gpt-4o"],
+            "judge": [DS, MAIN, MAIN],
             "arm": ["audit_dpo", "confirmedflipped_dpo", "audit_dpo"],
             "baseline": ["full_dpo", "audit_dpo", "full_dpo"],
             "lc": [0.651264, 0.491272, 2.382627],
@@ -55,14 +57,16 @@ def direction_rows() -> pd.DataFrame:
             "ah_as_mt": ["not run", "same", "not run"],
         }
     ).assign(model="qwen3-1.7b", seed=42, complete=True)
-    return pd.concat([table, table.assign(seed=43, lc=9.0)])
+    retired = table.iloc[[2]].assign(judge=RETIRED, lc=5.0)  # shown nowhere
+    return pd.concat([table, retired, table.assign(seed=43, lc=9.0)])
 
 
 def results() -> dict[str, pd.DataFrame]:
-    """Return small results tables: two judges, the second first, a post-hoc run only GPT-4o judged, and two seeds."""
-    scores = [("audit_dpo", "gpt-4o", 18.651703, 6.825), ("full_dpo", DS, 13.032382, 6.35625)]
-    scores += [("full_dpo", "gpt-4o", 16.269076, 6.925), ("confirmed_dpo", "gpt-4o", 21.923474, 6.95625)]
-    scores += [("audit_dpo", DS, 15.0, 6.44375)]
+    """Return small results tables: two judges, the second first, a retired one, a post-hoc run only the main one judged,
+    and two seeds."""
+    scores = [("audit_dpo", MAIN, 18.651703, 6.825), ("full_dpo", DS, 13.032382, 6.35625)]
+    scores += [("full_dpo", MAIN, 16.269076, 6.925), ("confirmed_dpo", MAIN, 21.923474, 6.95625)]
+    scores += [("audit_dpo", DS, 15.0, 6.44375), ("full_dpo", RETIRED, 30.0, 7.5)]  # the retired judge's: shown nowhere
     runs = pd.DataFrame(scores, columns=["arm", "judge", "ae_lc_win_rate", "mt_average"])
     runs["ah_win_rate"] = runs.arm.map({"full_dpo": 7.7, "audit_dpo": 8.01}).where(runs.judge == DS)  # DeepSeek only
     runs = runs.assign(model="qwen3-1.7b", seed=42, complete=True)
@@ -70,7 +74,7 @@ def results() -> dict[str, pd.DataFrame]:
     lc = [("confirmedflipped_dpo", "confirmed_dpo", -2.7805, -4.2501, -1.375865, -4.585207, -1.121695)]
     lc += [("confirmed_dpo", "selective_dpo", 1.504709, -0.286207, 3.236507, -0.624542, 3.598537)]
     differences = pd.DataFrame(lc, columns=["arm", "baseline", "difference", *CIS]).assign(statistic="ae_lc_win_rate")
-    differences = pd.concat([differences.assign(judge=DS, difference=9.0), differences.assign(judge="gpt-4o")])
+    differences = pd.concat([differences.assign(judge=DS, difference=9.0), differences.assign(judge=MAIN)])
     differences = pd.concat([differences, differences.assign(statistic="mt_average", difference=0.5)])
     differences = differences.assign(model="qwen3-1.7b", seed=42, question="post-hoc", complete=True)
     differences = pd.concat([differences, differences.assign(seed=43, difference=7.0)])
@@ -94,22 +98,22 @@ def test_a_benchmark_table_has_a_row_per_run_of_its_size_and_seed_and_a_column_p
     table = docs_tables.benchmark_table(results()["benchmarks"], "qwen3-1.7b", "42")
     assert list(table.columns) == [
         "Method",
-        "AlpacaEval LC, GPT-4o",
+        "AlpacaEval LC, Luna",
         "AlpacaEval LC, DeepSeek",
-        "MT-Bench, GPT-4o",
+        "MT-Bench, Luna",
         "MT-Bench, DeepSeek",
-        "Arena-Hard-Auto, DeepSeek",  # GPT-4o scored no Arena-Hard-Auto at any size: no column
+        "Arena-Hard-Auto, DeepSeek",  # Luna scored no Arena-Hard-Auto here, and the retired GPT-4o has no column
     ]
     assert table.to_numpy().tolist() == [
         ["Full DPO", "16.3", "13.0", "6.93", "6.36", "7.7"],
         ["Audit DPO", "18.7", "15.0", "6.83", "6.44", "8.0"],
-        ["Confirmed DPO (post-hoc)", "21.9", "—", "6.96", "—", "—"],  # judged by GPT-4o only
+        ["Confirmed DPO (post-hoc)", "21.9", "—", "6.96", "—", "—"],  # judged by Luna only
     ]
 
 
 def test_a_difference_table_lists_each_comparison_by_the_main_judge_in_order_a_missing_one_with_dashes():
     table = docs_tables.difference_table(results()["differences"], "qwen3-1.7b", "42", "post-hoc")
-    assert list(table.columns) == ["Difference (1.7B, GPT-4o)", "LC points", "90% interval", "95% interval"]
+    assert list(table.columns) == ["Difference (1.7B, Luna)", "LC points", "90% interval", "95% interval"]
     assert table.to_numpy().tolist() == [
         ["Confirmed DPO (post-hoc) − Selective DPO", "+1.50", "[−0.29, 3.24]", "[−0.62, 3.60]"],
         ["Confirmed+Flipped DPO (post-hoc) − Audit DPO", "—", "—", "—"],
@@ -134,8 +138,8 @@ def test_a_direction_table_lists_the_main_judge_first_its_pairs_in_order_and_a_d
         "Arena-Hard and MT-Bench",
     ]
     assert table.to_numpy().tolist() == [
-        ["Audit DPO − Full DPO", "GPT-4o", "+2.38 [0.49, 4.26]", "+0.13 [−0.17, 0.43]", "—", "same", "—", "—"],
-        ["Confirmed+Flipped DPO (post-hoc) − Audit DPO", "GPT-4o", "+0.49 [−1.61, 2.57]", "−0.08 [−0.35, 0.21]"]
+        ["Audit DPO − Full DPO", "Luna", "+2.38 [0.49, 4.26]", "+0.13 [−0.17, 0.43]", "—", "same", "—", "—"],
+        ["Confirmed+Flipped DPO (post-hoc) − Audit DPO", "Luna", "+0.49 [−1.61, 2.57]", "−0.08 [−0.35, 0.21]"]
         + ["−1.50 [−3.25, 0.50]", "opposite", "opposite", "same"],
         ["Audit DPO − Full DPO", "DeepSeek", "+0.65 [−0.61, 2.05]", "+0.09 [−0.21, 0.38]", "—", "same", "—", "—"],
     ]
@@ -153,7 +157,7 @@ def test_only_the_text_between_the_markers_changes_and_a_second_pass_changes_not
     blocks = [block[0].split("\n") for block in docs_tables.BLOCK.finditer(found)]
     assert blocks[0][2:4] == ["| Method | The rule's measure | Reading, from step 6's tables |", "|---|---|---|"]
     assert blocks[1][2:4] == [
-        "| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek "
+        "| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | MT-Bench, Luna | MT-Bench, DeepSeek "
         "| Arena-Hard-Auto, DeepSeek |",
         "|---|---|---|---|---|---|",
     ]
@@ -187,7 +191,7 @@ def test_two_judges_with_one_short_name_stop_rather_than_share_a_column(monkeypa
     monkeypatch.setitem(audit_dpo.eval.config.JUDGE_NAMES, "deepseek-v5", ("DeepSeek V5", "DeepSeek"))
     tables = results()
     tables["benchmarks"] = pd.concat([tables["benchmarks"], tables["benchmarks"].assign(judge="deepseek-v5")])
-    with pytest.raises(SystemExit, match=r"are named \['GPT-4o', 'DeepSeek', 'DeepSeek'\]"):
+    with pytest.raises(SystemExit, match=r"are named \['Luna', 'DeepSeek', 'DeepSeek'\]"):
         docs_tables.filled(DOC, tables)
 
 

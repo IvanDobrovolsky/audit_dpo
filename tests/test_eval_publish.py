@@ -134,17 +134,21 @@ def test_the_card_names_every_judge_its_api_and_every_kind_of_file(runs):
     assert card.startswith("---\nlicense: cc-by-nc-4.0\nconfigs:\n- config_name: replies\n")
     assert 'data_files: "eval/*/*.jsonl"' in card and "CC BY-NC 4.0" in card
     for name, pin in config.JUDGES.items():
-        assert f"`{name}` ({pin['model']})" in card and f"{name} attempts" in card
+        assert f"`{name}` ({pin['model']}" in card and f"{name} attempts" in card
     for word in ("generations.jsonl", "gen_summary.json", "_seed<k>.jsonl", "`chosen_tokens`", "before truncation"):
         assert word in card
     assert "MT-Bench and, where run, Arena-Hard-Auto v0.1) |" in card and "gen_summary_arena_hard.json` |" in card
     assert "so are the Arena-Hard-Auto v0.1 questions\n(`lmarena-ai/arena-hard-auto-v0.1`)" in card
-    judges = "(`gpt-4o` (openai/gpt-4o-2024-08-06), `deepseek-v4.1-flash` (deepseek/deepseek-v4.1-flash-1214) and "
+    judges = (
+        "(`gpt-4o` (openai/gpt-4o-2024-08-06, deprecated), `deepseek-v4.1-flash` (deepseek/deepseek-v4.1-flash-1214) "
+    )
+    judges += "and "
     assert judges + "`gpt-6-luna` (gpt-6-luna))" in card
     for words in ("OpenAI's own API, on its Flex tier. That is not zero data retention", "up to 30 days"):
         assert words in card.replace("\n", " ")
     for words in (
-        "shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names GPT-6 Luna its replacement",
+        "shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names GPT-6 Luna its replacement, so GPT-4o is deprecated",
+        "still scored, but the project's tables and figures leave them out",
         "no completion is stored",
     ):
         assert words in card.replace("\n", " ")

@@ -1,10 +1,14 @@
 """Tests of the figures: names for every key in config order, complete runs, the counts and gaps, byte-stable PDFs."""
 
+import itertools
 import json
 
+import matplotlib
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.text import Text
 
 import audit_dpo.config
 import audit_dpo.eval.config
@@ -53,12 +57,14 @@ def test_two_keys_with_the_same_short_or_full_name_stop_as_their_headers_or_lege
 
 def benchmark_rows(**columns: list) -> pd.DataFrame:
     """Return benchmark rows of one size, seed 42 and judged in full unless the columns say otherwise."""
-    return pd.DataFrame({"model": "qwen3-1.7b", "seed": 42, "judge": "gpt-4o", "complete": True} | columns)
+    return pd.DataFrame({"model": "qwen3-1.7b", "seed": 42, "judge": "gpt-6-luna", "complete": True} | columns)
 
 
-def test_rows_of_a_run_not_judged_in_full_stop_naming_it_and_complete_rows_pass_unchanged():
+def test_rows_of_a_run_not_judged_in_full_stop_naming_it_complete_rows_pass_and_a_retired_judge_s_are_left_out():
     rows = benchmark_rows(arm=["full_dpo", "audit_dpo"], complete=[True, True])
-    assert eval_table.judged(rows) is rows
+    assert eval_table.judged(rows).equals(rows)
+    retired = benchmark_rows(arm=["full_dpo"], judge=list(audit_dpo.eval.config.RETIRED), complete=False)
+    assert eval_table.judged(pd.concat([rows, retired])).equals(rows)  # not shown, so its partial scores stop nothing
     rows = benchmark_rows(arm=["full_dpo", "audit_dpo", "audit_dpo"], complete=[True, False, False])
     with pytest.raises(SystemExit, match=r"not judged in full, so not shown: \[\{'model': 'qwen3-1.7b', 'seed': 42"):
         eval_table.judged(rows)
@@ -112,7 +118,7 @@ def test_the_planned_methods_set_each_colour_scale_and_the_bold_and_a_post_hoc_r
     runs = benchmark_rows(
         arm=["full_dpo", "selective_dpo", "confirmed_dpo"], ae_lc_win_rate=[10.0, 12.0, 20.0], mt_average=[6, 5, 6.0]
     )
-    values, gap = eval_table.gaps(runs, ["gpt-4o"])
+    values, gap = eval_table.gaps(runs, ["gpt-6-luna"])
     ax = style.figure(2).subplots()
     eval_table.draw_cells(ax, values, gap, 0, eval_table.row_tops(list(values.index)))
     bold = [text.get_text() for text in ax.texts if text.get_fontweight() == "bold"]
@@ -153,7 +159,7 @@ def test_the_overview_reads_its_counts_from_the_results_in_config_order():
     # in config order, the runs judged in full: one judged later is absent until then
     judged = {m: set(runs.arm[runs.model == m]) for m in audit_dpo.config.TRAINED_MODELS}
     assert counts.arms == {m: [a for a in audit_dpo.config.MODEL_ARMS[m] if a in judged[m]] for m in judged}
-    judges = set(pd.read_csv(score.OUT).judge)
+    judges = set(pd.read_csv(score.OUT).judge) - set(audit_dpo.eval.config.RETIRED)  # a retired judge is not shown
     assert counts.judges[0] == audit_dpo.eval.config.MAIN_JUDGE and set(counts.judges) == judges
     assert overview.set_lines(counts.sets) == ["flipped: 4,213", "30,340–60,679 pairs", "† post-hoc"]
 
@@ -163,6 +169,36 @@ def test_the_lines_under_the_training_sets_give_each_flip_count_the_size_range_a
     assert overview.set_lines(sets) == ["flipped: 100, 4,213", "30,340–60,679 pairs"]
     sets.index = ["full_dpo", "audit_dpo", "confirmedflipped_dpo"]
     assert overview.set_lines(sets)[-1] == "† post-hoc"
+
+
+def test_the_lines_under_the_benchmarks_give_the_main_judge_then_the_others_two_a_line():
+    assert overview.judge_lines(["Luna"]) == ["judges: Luna"]
+    assert overview.judge_lines(["Luna", "DeepSeek"]) == ["judges: Luna,", "DeepSeek"]
+    assert overview.judge_lines(["Luna", "DeepSeek", "Hy4"]) == ["judges: Luna,", "DeepSeek, Hy4"]
+
+
+def placed(draw):
+    """Return each text a figure draws with its box, laid out as in its PDF, and those whose box leaves the page."""
+    with matplotlib.rc_context(style.STYLE):
+        fig = draw()
+        renderer = FigureCanvasAgg(fig).get_renderer()
+        fig.draw(renderer)  # places a constrained figure's axes
+        texts = [
+            (t.get_text(), t.get_window_extent(renderer)) for t in fig.findobj(Text) if t.get_visible() and t.get_text()
+        ]
+    return texts, [text for text, box in texts if not (fig.bbox.contains(*box.p0) and fig.bbox.contains(*box.p1))]
+
+
+def test_every_text_of_the_overview_lies_inside_its_page():
+    texts, outside = placed(lambda: overview.draw(overview.read_counts()))
+    assert texts and outside == []
+
+
+def test_every_text_of_the_benchmark_tables_lies_inside_its_page_and_none_overlaps_another():
+    results = eval_table.one_seed(eval_table.judged(pd.read_csv(score.OUT)))
+    texts, outside = placed(lambda: eval_table.draw(results))
+    assert texts and outside == []
+    assert [(a, b) for (a, box), (b, other) in itertools.combinations(texts, 2) if box.overlaps(other)] == []
 
 
 def test_the_audit_panel_reads_each_estimate_with_its_interval():

@@ -33,7 +33,7 @@ flowchart LR
     panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
     length["<b>length</b><br/>Answer length vs Selective DPO's difficulty,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
     train["<b>train</b><br/>SFT, then DPO on 8 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO<br/>post-hoc: Confirmed DPO,<br/>Confirmed+Flipped DPO"]
-    eval["<b>eval</b><br/>GPT-4o, GPT-6 Luna and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
+    eval["<b>eval</b><br/>GPT-6 Luna and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
     analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
     data --> panel --> train --> eval --> analysis
     data --> length --> train

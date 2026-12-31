@@ -50,6 +50,7 @@ def run_rows(table: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
 
 def benchmark_table(runs: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
     """Return one size and seed's scores, a row per run, a column per benchmark and judge that scored it at any size."""
+    runs = eval_table.in_use(runs)
     judges = style.ordered(runs.judge, audit_dpo.eval.config.JUDGE_NAMES)
     scored = runs.groupby("judge")[list(HEADERS)].count() > 0
     runs = eval_table.judged(run_rows(runs, model, seed))
