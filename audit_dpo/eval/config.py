@@ -40,8 +40,8 @@ API = {"gpt-4o": openrouter, "deepseek-v4.1-flash": openrouter, "gpt-6-luna": op
 # calls are still scored, but none is sent.
 RETIRED = ("gpt-4o",)
 # The models whose Arena-Hard-Auto replies are judged and scored; the others' are left in runs/. It is judged last:
-# judge.py sends its calls only once every model's runs have their replies and no other call is owed (docs/overview.md,
-# Next steps). A model is added here by the team's decision.
+# judge.py sends a model's calls only once every run of that model has its replies and no other call on them is owed
+# (docs/overview.md, Next steps). A model is added here by the team's decision.
 ARENA_HARD_MODELS: tuple[str, ...] = ()
 # AlpacaEval asks for one token and reads its top 5 logprobs at temperature 1 (weighted_alpaca_eval_gpt4_turbo's
 # configs.yaml); at temperature 0, GPT-6 Luna returns only the chosen token's. It writes three hidden tokens before the

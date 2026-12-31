@@ -12,8 +12,19 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
-from mlflow.entities import Metric, Param, Run, RunTag
+from mlflow.entities import (
+    Dataset,
+    DatasetInput,
+    InputTag,
+    LoggedModelOutput,
+    LoggedModelStatus,
+    Metric,
+    Param,
+    Run,
+    RunTag,
+)
 from mlflow.tracking import MlflowClient
+from mlflow.utils.mlflow_tags import MLFLOW_MODEL_IS_EXTERNAL
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 import audit_dpo.config
@@ -51,9 +62,12 @@ def folder() -> Path:
 
 
 def client() -> MlflowClient:
-    """Return a client of the dashboards' store, made if new."""
+    """Return a client of the dashboards' store, made if new, with MLflow's empty Default experiment hidden."""
     folder().mkdir(parents=True, exist_ok=True)
-    return MlflowClient(tracking_uri=f"sqlite:///{(folder() / 'mlflow.db').as_posix()}")
+    dashboards = MlflowClient(tracking_uri=f"sqlite:///{(folder() / 'mlflow.db').as_posix()}")
+    if dashboards.get_experiment("0").lifecycle_stage == "active":
+        dashboards.delete_experiment("0")
+    return dashboards
 
 
 def published(model: str, arm: str, repo: str, revision: str) -> Source:
@@ -141,12 +155,23 @@ def started(source: Source) -> int:
 
 
 def run_tags(source: Source) -> dict[str, str]:
-    """Return the tags that find a run's dashboard and link it to its published checkpoint."""
+    """Return the tags that find a run's dashboard, and its training script, which the Source column shows."""
+    script = "sft.py" if source.arm == "sft" else "dpo.py"
     tags = {"run": source.key, "model": source.model, "arm": source.arm, "seed": str(source.seed)}
-    if source.revision:
-        url = f"https://huggingface.co/{source.repo}/tree/{source.revision}"
-        tags |= {"repo": source.repo, "revision": source.revision, "mlflow.note.content": f"Checkpoint: {url}"}
-    return tags
+    return tags | {"mlflow.source.name": script, "mlflow.source.type": "JOB"}
+
+
+def link(dashboards: MlflowClient, run: Run, source: Source) -> None:
+    """Link a published run to its checkpoint on the Hub: a note, and an MLflow model, which the Models column shows."""
+    url = f"https://huggingface.co/{source.repo}/tree/{source.revision}"
+    tags = {"repo": source.repo, "revision": source.revision}
+    name = source.repo.split("/")[1].removeprefix(f"{source.model}-")  # MLflow refuses the "." in the model's size
+    external = tags | {"url": url, MLFLOW_MODEL_IS_EXTERNAL: "true"}
+    model = dashboards.create_logged_model(run.info.experiment_id, name, run.info.run_id, external)
+    dashboards.finalize_logged_model(model.model_id, LoggedModelStatus.READY)
+    dashboards.log_outputs(run.info.run_id, [LoggedModelOutput(model.model_id, 0)])
+    tags |= {"mlflow.note.content": f"Checkpoint: {url}"}
+    dashboards.log_batch(run.info.run_id, tags=[RunTag(k, v) for k, v in tags.items()])  # last: its revision marks it
 
 
 def experiment(dashboards: MlflowClient, model: str) -> str:
@@ -168,14 +193,16 @@ def dashboard(dashboards: MlflowClient, source: Source, lines: list[str]) -> Run
     """Return the run's MLflow run, made if new, and made again if it no longer matches the run's commit or log."""
     experiment_id = experiment(dashboards, source.model)
     found = dashboards.search_runs([experiment_id], f"tags.run = '{source.key}'", max_results=1)
-    if found and stale(found[0], source, lines):
-        dashboards.delete_run(found[0].info.run_id)  # retrained, or begun again on another host
+    if found and stale(found[0], source, lines):  # retrained, or begun again on another host
+        for output in found[0].outputs.model_outputs:
+            dashboards.delete_logged_model(output.model_id)
+        dashboards.delete_run(found[0].info.run_id)
         found = []
     if not found:
-        name = audit_dpo.config.ARM_NAMES[source.arm]
-        return dashboards.create_run(experiment_id, started(source), run_tags(source), run_name=name)
-    if source.revision and "revision" not in found[0].data.tags:  # a host copy's run, now published
-        dashboards.log_batch(found[0].info.run_id, tags=[RunTag(k, v) for k, v in run_tags(source).items()])
+        name = f"{audit_dpo.config.MODEL_NAMES[source.model][1]} {audit_dpo.config.ARM_NAMES[source.arm]}"
+        found = [dashboards.create_run(experiment_id, started(source), run_tags(source), run_name=name)]
+    if source.revision and "revision" not in found[0].data.tags:  # new, or a host copy's run now published
+        link(dashboards, found[0], source)
     return found[0]
 
 
@@ -188,12 +215,25 @@ def send(dashboards: MlflowClient, run_id: str, metrics: list[Metric], params: l
         dashboards.log_batch(run_id, params=params[i : i + 100])
 
 
+def training_set(manifest: dict[str, JsonValue]) -> DatasetInput:
+    """Return the Hub dataset a run trained on, which the Dataset column shows: SFT's, or its DPO method's subset."""
+    if manifest["stage"] == "sft":
+        repo, revision, subset = manifest["sft_dataset"], manifest["sft_dataset_revision"], None
+    else:
+        repo, revision, subset = manifest["dataset_repo"], manifest["dataset_revision"], manifest["method"]
+    source = json.dumps({"path": repo, "config_name": subset, "revision": revision})
+    name, digest = str(subset or str(repo).split("/")[1]), str(revision)[:7]
+    dataset = Dataset(name, digest, "hugging_face", source, profile=json.dumps({"num_rows": manifest["n_train"]}))
+    return DatasetInput(dataset, [InputTag("mlflow.data.context", "training")])
+
+
 def finish(dashboards: MlflowClient, run_id: str, source: Source, steps: int) -> None:
-    """Log a finished run's settings, final validation and log files, and end it at its manifest's time."""
+    """Log a finished run's settings, training set, final validation and log files; end it at its manifest's time."""
     manifest, validation = json.loads(source.logs[MANIFEST]), json.loads(source.logs.get(VAL, "{}"))
     end = int(datetime.fromisoformat(manifest["created_utc"]).timestamp() * 1000)
     params = [Param(key, value) for key, value in flat(manifest).items()]
     send(dashboards, run_id, [Metric(f"val/{k}", v, end, steps) for k, v in numbers(validation).items()], params)
+    dashboards.log_inputs(run_id, [training_set(manifest)])
     for name, text in source.logs.items():
         dashboards.log_text(run_id, text, name)
     if validation.get("kl_by_length"):

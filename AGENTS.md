@@ -15,8 +15,10 @@ CS329H project: paper and code due 2026-12-03, then an ICLR 2027 workshop (deadl
   `audit_dpo/`'s root and earlier steps.
 - `annotations/`: the authors' label files and `audit_draw.csv`. `results/`: every step's small final outputs, named
   `<step>_<what>`.
-- `tests/`; `docs/overview.md` (the study plan, notes and future work), `docs/qwen3-0.6b-runs.md` (the keys and the
-  runs left) and `docs/references.bib`.
+- `tests/`; `docs/overview.md` (our report, begun from the CS329H final report, then the study plan, notes and
+  future work, with a `<!-- show: ... -->` line where a result goes), `docs/qwen3-0.6b-runs.md` (the keys and the
+  runs left) and `docs/references.bib`. `notebooks/`: marimo notebooks; `report.py` (`make report`) shows what is
+  out of date, then `docs/overview.md` with every result drawn from `results/`.
 - `data/` (downloaded inputs) and `runs/` (training outputs) are git-ignored.
 
 ## Rules
@@ -50,8 +52,8 @@ Agents must not:
   that point to a problem without rewriting it;
 - fabricate or alter data, results, quotes or citations, or present a number, quote or reference they have not
   checked;
-- change an analysis after seeing results to get a better number; `docs/overview.md` is fixed before results, and any
-  deviation is reported as one;
+- change an analysis after seeing results to get a better number; the study plan in `docs/overview.md` is fixed
+  before results, and any deviation is reported as one;
 - drop or hide failed runs, errors or unfavourable results;
 - present others' ideas or text without attribution;
 - look at panel results before the authors' audit labels are in, or produce labels in the authors' place.
@@ -104,9 +106,10 @@ checks, review).
   recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
   file in `results/` has no script.
 - Figures, the result tables in `docs/overview.md` (between `<!-- results: ... -->` markers, filled by `make figures`
-  and checked by `make reproduce`) and notebooks that show the study's results read only `results/` files. They take
-  judges, methods and sizes from the data, and their display names from `audit_dpo/config.py` (methods, sizes) and the
-  eval and panel configs (judges).
+  and checked by `make reproduce`) and notebooks that show the study's results take them only from `results/` files and
+  never hardcode one (the report also reads each model's state from `runs/` and the pins, and recomputes the results
+  files, as `make reproduce` does, to flag the stale ones). They take judges, methods and sizes from the data, and their
+  display names from `audit_dpo/config.py` (methods, sizes) and the eval and panel configs (judges).
 - Sample by hash rank (`audit_dpo/sampling.py`; elsewhere only the GPU host's code hashes, for its reference cache
   and 2-fold split). Only the bootstrap and the blinded label-file ids and orders use a random generator, apart from
   AlpacaEval's own seeded rules, ported unchanged in `audit_dpo/eval/alpaca_eval.py`. On GPU, turn on deterministic

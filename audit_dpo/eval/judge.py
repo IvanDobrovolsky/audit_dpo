@@ -140,11 +140,12 @@ def counts(run_jobs: list[jobs.Job], judge: str, calls: pd.DataFrame) -> dict[st
     return found | {"to_send": len(states) - found["ok"] - found["rejected"]}
 
 
-def arena_hard_waits(pulled: dict[str, list[jobs.Job]]) -> list[str]:
-    """Return what Arena-Hard-Auto, judged last, waits for: every model's runs not pulled, and the other calls owed."""
+def arena_hard_waits(pulled: dict[str, list[jobs.Job]], model: str) -> list[str]:
+    """Return what a model's Arena-Hard-Auto, judged last, waits for: its runs not pulled, and their other calls owed."""
     root = audit_dpo.config.RUNS_DIR
-    missing = [run for run in jobs.expected_runs() if run not in pulled]
-    others = {run: [job for job in found if job.benchmark != jobs.NOT_RUN] for run, found in pulled.items()}
+    runs = [run for run, (owner, _, _) in jobs.expected_runs().items() if owner == model]
+    missing = [run for run in runs if run not in pulled]
+    others = {run: [job for job in pulled[run] if job.benchmark != jobs.NOT_RUN] for run in runs if run in pulled}
     owed = {
         f"{judge} {run}": counts(found, judge, jobs.read_calls(root, run, judge))["to_send"]
         for judge in sent_judges()
@@ -155,8 +156,11 @@ def arena_hard_waits(pulled: dict[str, list[jobs.Job]]) -> list[str]:
 
 def send_all(all_runs: dict[str, list[jobs.Job]]) -> None:
     """Send the runs' calls to each judge not retired, through its API, all at once; a stop or Ctrl-C ends them all."""
-    arena_hard = any(job.benchmark == jobs.NOT_RUN for found in all_runs.values() for job in found)
-    if arena_hard and (waits := arena_hard_waits(jobs.pulled_runs(audit_dpo.config.RUNS_DIR))):
+    models = sorted(
+        {run.split("/")[0] for run, found in all_runs.items() if jobs.NOT_RUN in {j.benchmark for j in found}}
+    )
+    pulled = jobs.pulled_runs(audit_dpo.config.RUNS_DIR) if models else {}
+    if waits := [wait for model in models for wait in arena_hard_waits(pulled, model)]:
         shown = "; ".join(waits[:6]) + (f"; and {len(waits) - 6} more" if len(waits) > 6 else "")
         raise SystemExit(
             f"judge: Arena-Hard-Auto is judged last, and it waits for: {shown}. Take its models out of "

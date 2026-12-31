@@ -4,7 +4,7 @@ RUFF := .venv/bin/ruff
 .PHONY: data check format reproduce panel-judge panel-audit panel-rater panel-score panel-publish length-difficulty \
 	length-subsets length-publish train-publish train-bundle train-host eval-pull eval-judge eval-score eval-publish eval-state \
 	analysis-agreement analysis-comparison analysis-composition analysis-readings analysis-direction figures pipeline \
-	train-dashboard train-dashboard-ui
+	train-dashboard train-dashboard-ui notebooks report
 
 .venv/bin/python:
 	@echo "make: no .venv here; run uv sync first" && exit 1
@@ -122,3 +122,11 @@ figures: .venv/bin/python
 	$(PY) -m audit_dpo.figures.eval_table
 	$(PY) -m audit_dpo.figures.rank_agreement
 	$(PY) -m audit_dpo.figures.docs_tables
+
+# Opens every notebook in notebooks/ in the browser; make report opens the report alone.
+notebooks: data
+	$(PY) -m marimo edit notebooks
+
+# Opens the report in the browser: what is out of date, then docs/overview.md with every result.
+report: data
+	$(PY) -m marimo edit notebooks/report.py

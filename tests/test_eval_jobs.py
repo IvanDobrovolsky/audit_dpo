@@ -249,6 +249,7 @@ def test_arena_hard_replies_are_left_out_until_their_model_is_judged_on_it(monke
     path = jobs.generations_path(tmp_path, "qwen3-1.7b", "sft", 42)
     path.parent.mkdir(parents=True)
     path.write_text("".join(g.model_dump_json() + "\n" for g in lines), encoding="utf-8")
+    monkeypatch.setattr(config, "ARENA_HARD_MODELS", ())
     found = jobs.pulled(tmp_path)["qwen3-1.7b/sft/seed42"]
     assert {name: len(items) for name, items in found.items()} == counts | {"arena_hard": 0}
     monkeypatch.setattr(config, "ARENA_HARD_MODELS", ("qwen3-1.7b",))

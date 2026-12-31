@@ -51,9 +51,9 @@ Each item is the next command `make eval-state` gives, in its order.
   ```
 
   The laptop waits for the host's run and backs it up; `caffeinate -i` keeps a Mac awake. `make train-dashboard-ui`
-  shows the training curves at http://127.0.0.1:5001, updated after each 5-minute copy. If it stops, run the same
-  command again: it finds the host's run, and sends only the calls not done. Destroy the instance once the pipeline has
-  copied its outputs.
+  shows the training curves at http://127.0.0.1:5001 (pick Model training at the top of MLflow's sidebar), updated
+  after each 5-minute copy. If it stops, run the same command again: it finds the host's run, and sends only the calls
+  not done. Destroy the instance once the pipeline has copied its outputs.
 - [ ] Publish the 0.6B runs: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Then commit
   `audit_dpo/train/gpu/pins.json`, `results/` and `docs/overview.md`, and add the two new models to the README's
   released models.

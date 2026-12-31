@@ -9,6 +9,317 @@ study's limits, its main differences from the methods it builds on and what was 
 under [Differences and limits](#differences-and-limits); smaller differences are noted in their steps. The
 deliverables are the paper and this code, with a contribution statement and three 150-word AI disclosures.
 
+## Report
+
+### Abstract
+
+### 1 Introduction and Background
+
+#### 1.1 Background
+
+#### 1.2 Motivation and Problem Context
+
+We ask the following research questions (Fig. 1):
+
+**Q1:** How many of the dropped preference pairs in Selective DPO are mislabeled, how many are contested, and how many
+are actually hard to learn?
+
+**Q2:** Does fixing mislabeled pairs (Audit DPO, ours) result in a stronger model as compared to dropping them
+(Selective DPO) or keeping them (Full DPO)?
+
+**Q3:** How much of the difficulty ranking and the performance gain in Selective DPO comes from response length bias?
+
+<!-- show: figure_overview.pdf -->
+
+**Figure 1:** Study overview: UltraFeedback's most difficult 50% and easiest 20% are scored by 3 LLM judges from
+different providers → A human audit checks flip precision and estimates reversal rate with Prediction-Powered Inference
+→ 0.6B and 1.7B Qwen3 models are trained on 6 DPO datasets → Evaluation performed on AlpacaEval 2 and MT-Bench.
+
+#### 1.3 Related Work
+
+#### 1.4 Contributions
+
+### 2 Methods
+
+#### 2.1 Problem setup: DPO, Selective DPO and definition of difficulty
+
+Following Selective DPO, we define the preference dataset $\mathcal{D} = \{(x_i, y_{w,i}, y_{l,i})\}_{i=1}^{N}$ from
+UltraFeedback-binarized (`train_prefs`, [cui2024ultrafeedback, tunstall2024zephyr]), containing a prompt $x$, a
+preferred response $y_w$, and a rejected response $y_l$ with a total of $N = 60{,}679$ pairs after pre-processing by
+removing duplicate and identical response rows. Direct Preference Optimization (DPO; [rafailov2023direct]) aligns a
+policy $\pi_\theta$ against a frozen supervised fine-tuning (SFT) reference model $\pi_{\mathrm{ref}}$ with an implicit
+reward $\hat{r}_\theta$, a pairwise margin $m_\theta$, and Bradley–Terry logistic loss $\ell_\theta$:
+
+$$
+\begin{aligned}
+\hat{r}_\theta(x, y) &= \beta \log \frac{\pi_\theta(y \mid x)}{\pi_{\mathrm{ref}}(y \mid x)}, \qquad
+m_\theta(x, y_w, y_l) = \hat{r}_\theta(x, y_w) - \hat{r}_\theta(x, y_l), \\
+\ell_\theta(x, y_w, y_l) &= -\log \sigma\big(m_\theta(x, y_w, y_l)\big), \\
+\nabla_\theta \ell_\theta(x, y_w, y_l) &= -\beta\, \sigma\big(-m_\theta(x, y_w, y_l)\big)
+\Big[\nabla_\theta \log \pi_\theta(y_w \mid x) - \nabla_\theta \log \pi_\theta(y_l \mid x)\Big],
+\end{aligned}
+\tag{1}
+$$
+
+where we choose the hyperparameter $\beta = 0.01$ for KL regularization strength, identical to Selective DPO, with
+sigmoid $\sigma(u) = (1 + e^{-u})^{-1}$. The gradient weight $\sigma(-m_\theta)$ is highest when the policy strongly
+disagrees with the pair's label, so a mislabeled pair receives the largest gradient value and forces the policy in the
+wrong direction [rafailov2023direct] [chowdhury2024provablyrobustdpoaligning]. Selective DPO [gao2025principled] uses
+validation loss as a proxy for a learned step and defines difficulty by taking 3 random half-splits of $\mathcal{D}$
+(one per seed) and averaging each pair's held-out DPO loss $\ell_i^{(s,c)}$ across the 3 seeds and, in their released
+ordering, 4 checkpoints trained on the opposite fold:
+
+$$
+d_i = \frac{1}{12} \sum_{s=1}^{3} \sum_{c=1}^{4} \ell_i^{(s,c)}. \tag{2}
+$$
+
+We borrow Selective DPO's released Qwen2.5-7B scores $d_i$ for our experiments. We also verify how they differ from our
+own Qwen3 losses in Appendix B.2. Let $r_i \in \{1, \dots, N\}$ denote the rank of $d_i$, and subsequently define our
+three slices:
+
+$$
+\mathrm{E50} = \{\, i \in \mathcal{D} : r_i \le \lceil 0.5N \rceil \,\}, \qquad
+\mathrm{H50} = \mathcal{D} \setminus \mathrm{E50}, \qquad
+\mathrm{E20} = \{\, i \in \mathcal{D} : r_i \le \lfloor 0.2N \rfloor \,\}. \tag{3}
+$$
+
+Table 1 lists exact pair counts.
+
+#### 2.2 Judge Panel
+
+We define dataset $\mathcal{D}_{\text{audit}} = \mathrm{H50} \cup \mathrm{E20}$ with 42,474 pairs to compare reversal
+rates in H50 against the E20 slice, and then evaluate $\mathcal{D}_{\text{audit}}$ with a panel of 3 AI judges
+$\mathcal{J} = \{\text{Claude Haiku 5.5}, \text{Gemini 3.1 Flash-Lite}, \text{Llama 3.3 70B}\}$, and 2 answer orders
+$\mathcal{O} = \{(y_w, y_l), (y_l, y_w)\}$ (prompt in Appendix A), giving:
+
+$$
+N_{\text{judgments}} = |\mathcal{D}_{\text{audit}}| \cdot |\mathcal{J}| \cdot |\mathcal{O}| = 254{,}844. \tag{4}
+$$
+
+We deliberately exclude OpenAI because GPT-4 wrote UltraFeedback's labels, and Qwen models to avoid using the same
+family as the Selective DPO Qwen model selector and our trained Qwen3 models (though Llama and Gemini still grade their
+own families among UltraFeedback's generators).
+
+For each pair $i \in \mathcal{D}_{\text{audit}}$ and frame $(j, o) \in \mathcal{J} \times \mathcal{O}$, let
+$v_{i,j,o} \in \{R, C, \emptyset\}$ denote a verdict preferring $y_{l,i}$, or preferring $y_{w,i}$, or Missing
+(non-A/B output or API call refusal). Then define counts of verdicts $n_{R,i} = |\{(j, o) : v_{i,j,o} = R\}|$ and
+$n_{C,i} = |\{(j, o) : v_{i,j,o} = C\}|$. Applying the unambiguous-choice principle [bernheim2009beyond], each of the
+frames acts as a veto:
+
+$$
+\operatorname{class}(i) =
+\begin{cases}
+\text{Reversed} & n_{R,i} = 6, \\
+\text{Confirmed} & n_{C,i} = 6, \\
+\text{Missing} & n_{R,i} + n_{C,i} < 6, \\
+\text{Contested} & \text{otherwise.}
+\end{cases}
+\tag{5}
+$$
+
+In Audit DPO, we flip labels only on H50 Reversed pairs and keep the original labels for the remaining pairs; then a
+blind human review checks these flips in Section 2.3. We treat Missing pairs as Contested (54.4% + 1.2% = 55.6%).
+
+**Table 1:** Training dataset composition and H50 judge-panel breakdown across all DPO methods.
+
+<!-- show: table-one -->
+
+#### 2.3 Author audit, Active PPI and reliability
+
+To run a blind human audit, the three authors each label 100 H50 pairs on our own, in a randomized A/B order. We set
+$Y_i = 1$ when at least two authors prefer $y_{l,i}$, and 0 otherwise. We split these 100 pairs into two 50-pair halves:
+Part 1 is a uniform sample from the 4,213 reversed pairs, and Part 2 is picked from the rest of H50 with
+uncertainty-weighted active sampling (details in Appendix A.2). On Part 1, we count the flips as label errors only if
+the 95% Wilson lower bound on our majority agreement is above 0.5. We also compare our agreement with a simple rule that
+always picks the longer answer.
+
+To estimate $\theta$, the share of $N = |\mathrm{H50}| = 30{,}339$ pairs where the author majority prefers $y_{l,i}$, we
+use Active Prediction-Powered Inference (Active PPI) [zrnic2024active]:
+
+$$
+\hat{\theta}_{\pi,\lambda} = \frac{1}{N} \sum_{i=1}^{N} \Big[\lambda f(X_i) + \big(Y_i - \lambda f(X_i)\big)
+\frac{\xi_i}{\pi(X_i)}\Big], \qquad \xi_i \sim \operatorname{Bernoulli}\big(\pi(X_i)\big), \tag{6}
+$$
+
+where $f(X_i) = f_i$ is the share of valid panel verdicts preferring $y_{l,i}$, $\xi_i = 1$ if pair $i$ is audited,
+$\pi(X_i)$ is its combined inclusion probability over both parts (Appendix A.2), and $\lambda$ weights the judge
+predictions ($\lambda = 1$ for Active PPI, $\lambda = \lambda^*$ for PPI++ [angelopoulos2023ppi++], and $\lambda = 0$
+for the audit-alone estimator), with 95% Wald intervals
+$\hat{\theta}_{\pi,\lambda} \pm 1.96 \sqrt{\widehat{\operatorname{Var}}(\hat{\theta}_{\pi,\lambda})}$.
+
+Finally, we report Krippendorff's nominal $\alpha = 1 - D_o / D_e$ [krippendorff2004content], Fleiss' $\kappa$
+[fleiss1971measuring] and Gwet's AC$_1$ [gwet2008computing], with 2,000-resample pair-bootstrap 95% CIs on the 100
+audit pairs.
+
+#### 2.4 Controlling for Completion Length
+
+To understand how much of Selective DPO's difficulty ranking and gains are due to preferring longer responses, we
+construct three datasets (Table 1): Rand-50, Len-50, and Easy-Len-50. Rand-50 is a random half of the training dataset.
+Len-50 matches the length distribution of the dataset produced by Selective DPO by matching its count in each cell of
+length decile, which answer is longer, and chat/task type, sampling randomly within each cell. Easy-Len-50 sorts
+preference pairs into 10 equal-count buckets $D_1, D_2, \dots, D_{10}$ by total-length decile (sum of character counts
+of $y_w$ and $y_l$), ranks the pairs in each $D_i$ by Selective DPO's existing scores, and then selects the easiest half
+of each $D_i$.
+
+<!-- show: length_subsets.json -->
+
+#### 2.5 Training and Evaluation
+
+We train our ladder of 2 models, Qwen3-0.6B-Base and Qwen3-1.7B-Base [yang2025qwen3], on one shared SFT checkpoint per
+size and then run DPO (Eq. 1) on each of the six training sets in Table 1. In Audit DPO, we swap $(y_{w,i}, y_{l,i})$
+on flipped pairs. See Table 3 (Appendix B) for full training settings. In total, we train 14 models: one SFT checkpoint
+plus six DPO runs per model size.
+
+We then evaluate all 14 models on AlpacaEval 2 [alpaca_eval] and MT-Bench [zheng2023judging], using GPT-4o as the
+primary judge and DeepSeek V3.1 as the secondary judge. We decode with top-$p = 1$ (seeded per batch of 16 prompts) at
+temperature 0.7 and up to 2,048 new tokens on AlpacaEval 2, and FastChat's per-category temperatures (0.7 for
+writing/roleplay, 0.1 for STEM/humanities, greedy otherwise) up to 1,024 new tokens on MT-Bench. On AlpacaEval 2, we
+report length-controlled win rate (LC) [dubois2024lengthcontrolled]:
+
+$$
+\mathrm{LC} = \frac{100}{n} \sum_{i=1}^{n} \hat{p}_i \Big|_{\Delta L_i = 0}, \tag{7}
+$$
+
+where $\hat{p}_i$ is the judge's probability that the reply beats GPT-4 Turbo's from AlpacaEval's length-controlled fit
+with $\Delta L_i = 0$. GPT-4o's content filter refused 2 AlpacaEval prompts per run (3 in 0.6B Rand-50 DPO), which are
+excluded from that run's win rate; DeepSeek refused none. On MT-Bench, we report overall mean scores (1–10).
+
+We focus on four comparisons: Audit vs. Full, Audit vs. Selective, Len-50 vs. Selective, and Easy-Len-50 vs.
+Selective. For each, we take 2,000 bootstrap resamples of the prompts, to get 95% intervals.
+
+#### 2.6 Implementation Details
+
+### 3 Results and Discussion
+
+#### 3.1 Auditing the discarded pairs
+
+An LLM judge panel's audit of pairs in the bottom 20th percentile (E20) and top 50th percentile (H50) in the
+UltraFeedback dataset (difficulty measured by Selective DPO's held-out validation loss) demonstrated a split in
+agreement as difficulty increases (Fig. 2). Overall, 16,514 out of 30,339 preference pairs in H50 were contested, 4,213
+reversed, and 9,251 confirmed (Table 1). On E20, the panel has mostly unanimous agreement, but on H50, the
+confirmations steadily drop from 55% at the 50th percentile to < 5% at the 99th. Most pairs are contested rather than
+mislabeled, except at the top of the loss curve where the reversals are concentrated.
+
+<!-- show: figure_difficulty_map.pdf -->
+
+**Figure 2:** LLM judge audit of UltraFeedback vs. the hardness percentile, with hardness quantified by the Selective
+DPO loss (held-out validation loss). We use Claude Haiku 5.5, Gemini 3.1 Flash-Lite, and Llama 3.3 70B as judges, and
+each pair is evaluated twice with the order swapped to mitigate ordering bias.
+
+<!-- show: panel_difficulty_bins.csv -->
+<!-- show: panel_summary.json -->
+
+To verify that the unanimous panel reversal reflects true label errors, the authors ran a blind human audit ($n = 3$)
+on 100 H50 pairs. Of these, the authors agreed with reversals 76% of the time, well above chance, whereas simply
+picking the longest response agreed only 48% of the time (Fig. 3a). Using these human labelled pairs, we estimated the
+reversal rate across H50 using Prediction Powered Inference (PPI), and found that Active PPI estimates that the author
+majority would have reversed 42.3% of pairs (PPI++ 41.9%, audit alone 38.6%). The inter-rater reliability amongst the
+three authors on H50 is low, with Fleiss $\kappa$, Krippendorff $\alpha$ and Gwet's AC$_1$ all around 0.17-0.20,
+highlighting the subjective nature of rating the most difficult preference pairs (Fig. 3b). Agreement moderately rises
+between the authors and the judges to around 0.35 - 0.50. The LLM judges inter-agreement on E20 appears deceptively
+lower than H50 (0.3 vs 0.5) despite the near-total consensus on E20 due to the prevalence paradox (where $\kappa$ and
+$\alpha$ inflate estimates of chance agreement), but Gwet's AC$_1$ corrects for this and is at 0.9.
+
+<!-- show: figure_audit.pdf -->
+
+**Figure 3:** Human audit of 100 UltraFeedback pairs - 50 reversed pairs and 50 sampled from H50. **(a)** Precision of
+the LLM panel's flips (top) as compared to the authors' rating and the length. Estimates of the rate of the most
+difficult half of data (bottom) that the author majority would flip using Prediction Powered Inference (PPI). **(b)**
+Annotator agreement between authors and LLM judge subsets, measured by chance corrected coefficients.
+
+<!-- show: panel_audit.json -->
+<!-- show: panel_reliability.json -->
+
+#### 3.2 Audit DPO Performance
+
+<!-- show: figure_eval.pdf -->
+
+**Figure 4:** Qwen3 0.6B and 1.7B model evaluation results on AlpacaEval 2 and MT-Bench (with GPT-4o and DeepSeek
+raters) as compared to Full DPO.
+
+We trained a single SFT checkpoint and six DPO models for both Qwen3 0.6B and 1.7B models, and evaluated them on
+AlpacaEval 2 and MT-Bench using GPT-4o and DeepSeek judges (Fig. 4). Notably, at 1.7B, the GPT-4o and DeepSeek raters
+had consistent rankings.
+
+Relabelling the unanimously reversed pairs in Audit DPO helps as compared to Full DPO, most notably on AlpacaEval 2 by
++2.4 (GPT-4o) and +1.9 (DeepSeek) LC win rate on 1.7B. However, Selective DPO almost uniformly outperformed Audit DPO,
+revealing that keeping contested pairs even after auditing may dilute the gradients more than simply dropping the
+hardest half of the dataset.
+
+<!-- show: differences question=Q2 -->
+
+Selective DPO trains six models on half the dataset to find the most difficult half of the data to drop, requiring 3x
+the training FLOPs as Full DPO (6 runs x 0.5 dataset size). This is too expensive at frontier model size scales, not to
+mention it wastes valuable vendor data. On the other hand, standalone Audit DPO could avoid this overhead by replacing
+the six-model pipeline with inference-only judging forward passes, which can be amortized across training runs and
+eliminate this FLOPs increase.
+
+#### 3.3 Effects of Response Length
+
+Finally, our length controlled experiments decouple verbosity bias from truly difficult data in Selective DPO. Fig. 5a
+reveals a U-shaped curve comparing response length and hardness percentile, with a skew for shorter responses falling
+in the upper discarded half. Matching this length distribution with random sampling across length deciles (Len-50)
+performs worse than Selective and Full DPO (Fig 4). However, selecting the easiest 50% within each decile (Easy-Len-50)
+matches Selective DPO (Fig. 4, Fig. 5b). Therefore, difficulty filtering, not length bias, appears to drive Selective
+DPO's gains.
+
+<!-- show: figure_length.pdf -->
+
+**Figure 5:** **(a)** The sum of the answers lengths vs. Selective DPO's hardness percentile. Note the U shaped curve
+with a slight skew for shorter answers falling in H50. **(b)** Len-50 and Easy-Len-50 dataset evaluation results as
+compared to Selective DPO on AlpacaEval 2.
+
+<!-- show: differences question=Q3 -->
+<!-- show: length_difficulty.json -->
+
+#### 3.4 Limitations
+
+### 4 Conclusion and Future Work
+
+### Appendix
+
+#### A Judge panel and Human audit
+
+##### A.1 Judge panel
+
+<!-- show: panel-prompt -->
+
+##### A.2 Human audit sampling
+
+Part 2 is drawn from the remaining H50 pairs using the active sampling rule
+
+$$
+\pi_A(x) \propto \sqrt{\mathbb{E}\big[(Y - f(X))^2 \mid X = x\big]}, \tag{8}
+$$
+
+with sampling weight $0.8 + 0.2\, u_i / \bar{u}$, where $u_i = \sqrt{f_i (1 - f_i)}$, $\bar{u}$ is the mean over H50,
+and $f(X_i) = f_i$ is the share of valid panel verdicts preferring $y_{l,i}$. The combined inclusion probability over
+both parts is
+
+$$
+\pi(X_i) = 1 - (1 - \pi_{F,i})(1 - \pi_{A,i}), \tag{9}
+$$
+
+where $\pi_{F,i} = 50/4{,}213$ for Reversed pairs and 0 otherwise.
+
+#### B Training
+
+##### B.1 Training settings
+
+##### B.2 Difficulty-ranking agreement
+
+In Fig. 6 we compare the 2-fold out-of-fold DPO loss rankings of our Qwen3-0.6B and Qwen3-1.7B models against
+Selective DPO's Qwen2.5-7B ranking. We conclude that our model sizes stay relatively close to the reference ranking with
+$\rho = 0.75$ and agree on 78%–79% of the H50 split.
+
+<!-- show: figure_rank_agreement.pdf -->
+
+**Figure 6:** Two-fold difficulty-ranking agreement from our own training runs against Selective DPO Qwen2.5-7B. The
+curves show medians, and the shaded bands show the interquartile range.
+
+<!-- show: analysis_agreement.json -->
+<!-- show: analysis_rank_bins.csv -->
+
 ## Research questions
 
 - **Q1:** How many of the dropped pairs are mislabeled, how many are contested between different preferences, and how
@@ -462,7 +773,7 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     4,096 tokens, with the `[[A>>B]]` labels, one follow-up turn when no label is given, a strong verdict counted as 3
     battles, and `show_result.py`'s Bradley–Terry win rate with its 100-round bootstrap. Unlike its code, a run is
     fitted and bootstrapped on its own, and a failed call is retried and left for the next run rather than judged as
-    "$ERROR$". The code is kept and tested but not run; batches keep their numbers and
+    `"$ERROR$"`. The code is kept and tested but not run; batches keep their numbers and
     seeds, so adding it later generates only its own batches.
 - **Decoding** follows Selective DPO, which follows SimPO's public configs: AlpacaEval is sampled at temperature 0.7
   with up to 2,048 new tokens, Arena-Hard is greedy with up to 4,096, and MT-Bench uses FastChat's temperature for the
@@ -535,6 +846,9 @@ AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, 
 per judge (— where it has not judged the run; GPT-4o, retired, judges no new run), seed 42, from
 `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences with 90% and 95% intervals are in
 `results/analysis_comparison.csv`.
+
+<!-- show: eval_benchmarks.csv -->
+<!-- show: analysis_comparison.csv -->
 
 **Qwen3-1.7B:**
 

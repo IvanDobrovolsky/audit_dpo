@@ -83,7 +83,7 @@ def arena_hard_step(found: State, waits: list[str]) -> str:
     if not found.arena_hard or found.model in config.ARENA_HARD_MODELS:
         return "nothing left"
     if waits:
-        return f"none for now: its Arena-Hard-Auto replies wait for the {len(waits)} items above"
+        return f"none for now: its Arena-Hard-Auto waits for {len(waits)} items"
     return (
         f"the team's decision: add {found.model} to ARENA_HARD_MODELS in audit_dpo/eval/config.py, "
         f"then make pipeline MODEL={found.model} PAY=True"
@@ -120,21 +120,25 @@ def log_state(found: State) -> None:
     logger.info("%s files not published: %s", model, len(found.unpublished))
 
 
+def overview(models: tuple[str, ...]) -> dict[str, tuple[State, list[str]]]:
+    """Return each model's state, from runs/ and the pins, and what its Arena-Hard-Auto, judged last, waits for."""
+    root = audit_dpo.config.RUNS_DIR
+    jobs.check_extends_pinned(root)
+    pulled = {run: jobs.jobs(items) for run, items in jobs.pulled(root).items()}
+    files = unpublished(list(pulled))
+    return {model: (state(model, pulled, files), judge.arena_hard_waits(pulled, model)) for model in models}
+
+
 def main(models: tuple[str, ...] = ()) -> dict[str, str]:
     """Log the state and next step of the models named (state.py qwen3-0.6b), or of every model; return the steps."""
     if unknown := sorted(set(models) - set(audit_dpo.config.MODEL_ARMS)):
         raise SystemExit(f"state: no model {unknown}; name any of {', '.join(audit_dpo.config.MODEL_ARMS)}")
-    root = audit_dpo.config.RUNS_DIR
-    jobs.check_extends_pinned(root)
-    pulled = {run: jobs.jobs(items) for run, items in jobs.pulled(root).items()}
-    waits, files = judge.arena_hard_waits(pulled), unpublished(list(pulled))
-    logger.info("Arena-Hard-Auto, judged last, waits for: %s", "; ".join(waits) or "nothing")
     if 0 < len(config.ARENA_HARD_MODELS) < len(audit_dpo.config.TRAINED_MODELS):
         logger.warning("Arena-Hard-Auto judges only %s: every model gets the same benchmarks", config.ARENA_HARD_MODELS)
     steps = {}
-    for model in models or audit_dpo.config.TRAINED_MODELS:
-        found = state(model, pulled, files)
+    for model, (found, waits) in overview(models or audit_dpo.config.TRAINED_MODELS).items():
         log_state(found)
+        logger.info("%s Arena-Hard-Auto, judged last, waits for: %s", model, "; ".join(waits) or "nothing")
         steps[model] = next_step(found, waits)
         logger.info("%s next: %s", model, steps[model])
     return steps

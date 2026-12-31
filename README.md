@@ -83,7 +83,7 @@ To reproduce every experiment and result individually, including those that requ
 |  | `python run_all.py <model>` | [`auditdpo/qwen3-*`](https://huggingface.co/auditdpo) | SFT, the DPO methods, 2-fold difficulty and replies on the GPU host |
 |  | `make train-host HOST=root@<ip>:<port> CONFIG=<config>` (`METHODS=` for new methods only) | `runs/<model>/` | runs a configuration on the GPU host, waits, copies its outputs |
 |  | `make train-dashboard` (`MODEL=qwen3-0.6b` for one model) | `runs/mlflow/` | each training run's logged curves, settings and benchmark scores as an MLflow dashboard, from its Hugging Face logs or the GPU host's latest copy |
-|  | `make train-dashboard-ui` | http://127.0.0.1:5001 | the dashboards in a browser |
+|  | `make train-dashboard-ui` | http://127.0.0.1:5001 | the dashboards in a browser: pick Model training at the top of MLflow's sidebar |
 | eval | `make eval-pull` | `runs/` | the published replies and judge calls that `runs/` lacks |
 |  | `make eval-judge` (`MODEL=qwen3-1.7b` for one model) | `runs/eval/<judge>/<run>.jsonl` | every judge call (paid) |
 |  | `make eval-score` | [`eval_benchmarks.csv`](results/eval_benchmarks.csv) | benchmark scores |
@@ -101,6 +101,7 @@ To reproduce every experiment and result individually, including those that requ
 |  |  | [`figure_rank_agreement.pdf`](results/figure_rank_agreement.pdf) | our models' difficulty rank of each pair against Selective DPO's |
 |  |  | [`figure_eval.pdf`](results/figure_eval.pdf) | each run's AlpacaEval 2 LC and MT-Bench scores against Full DPO's, both sizes |
 |  |  | [`docs/overview.md`](docs/overview.md) | its result tables, drawn from the results files |
+| report | `make report` | a page in the browser | [`docs/overview.md`](docs/overview.md) with every result drawn from `results/`, and the files out of date |
 | all | `make pipeline MODEL=qwen3-1.7b` (`PAY=True` to judge, `HOST=` `CONFIG=` `METHODS=` for a GPU host, `PUBLISH=True` to publish) | `.metaflow/` | `make data`, `eval-pull`, `train-host` with `HOST=`, `eval-judge` with `PAY=True`, `eval-score`, the analyses, `figures`, `eval-publish` with `PUBLISH=True`, `train-dashboard` and `eval-state`, as a Metaflow flow (macOS and Linux), each skipping the work done and checking it; not the panel or length steps |
 
 ## Datasets and models
