@@ -171,7 +171,7 @@ def tar(files, mtime=WRITTEN):
     return buffer.getvalue()
 
 
-def test_a_host_copy_gives_its_runs_not_pinned_yet_and_main_adds_them(store, tmp_path, monkeypatch):
+def test_a_host_copy_gives_its_runs_not_pinned_yet_and_main_adds_them(store, tmp_path, monkeypatch, confirmed_unpinned):
     run = "out/qwen3-0.6b/confirmed_dpo/seed42/"
     files = {
         run + "train_log.jsonl": log(2),
@@ -219,7 +219,7 @@ def test_each_pinned_run_s_logs_come_from_its_model_repo_at_its_commit(monkeypat
 
     monkeypatch.setattr(huggingface, "model_file", model_file)
     found = dashboard.pinned("qwen3-0.6b")
-    assert [s.arm for s in found] == ["sft", *audit_dpo.config.METHODS]
+    assert [s.arm for s in found] == list(audit_dpo.config.MODEL_ARMS["qwen3-0.6b"])
     assert found[0].repo == "auditdpo/qwen3-0.6b-sft" and found[6].repo == "auditdpo/qwen3-0.6b-easy-len-50-dpo"
     assert ("auditdpo/qwen3-0.6b-full-dpo", "run/train_log.jsonl", found[1].revision) in asked
     assert len(asked) == 3 * len(found) and all(s.seed == 42 for s in found)

@@ -159,6 +159,8 @@ Each revision is the commit whose weights answered the benchmarks.
 | [auditdpo/qwen3-0.6b-rand-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-rand-50-dpo) | `925cc63` | Apache-2.0 |
 | [auditdpo/qwen3-0.6b-len-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-len-50-dpo) | `7d6af0e` | Apache-2.0 |
 | [auditdpo/qwen3-0.6b-easy-len-50-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-easy-len-50-dpo) | `d8a29c1` | Apache-2.0 |
+| [auditdpo/qwen3-0.6b-confirmed-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-confirmed-dpo) | `4ce6709` | Apache-2.0, built with Llama |
+| [auditdpo/qwen3-0.6b-confirmed-flipped-dpo](https://huggingface.co/auditdpo/qwen3-0.6b-confirmed-flipped-dpo) | `cdd54c4` | Apache-2.0, built with Llama |
 | [auditdpo/qwen3-1.7b-sft](https://huggingface.co/auditdpo/qwen3-1.7b-sft) | `416063e` | Apache-2.0 |
 | [auditdpo/qwen3-1.7b-full-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-full-dpo) | `3c906ed` | Apache-2.0 |
 | [auditdpo/qwen3-1.7b-selective-dpo](https://huggingface.co/auditdpo/qwen3-1.7b-selective-dpo) | `79f8209` | Apache-2.0 |
@@ -181,6 +183,8 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B benchmark judge, 8,683 calls, 9.4M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 10 min | $0.60 |
 |  | 1.7B Arena-Hard-Auto judge, 9,423 calls, 15.3M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 37 min | $1.63 |
 |  | 1.7B Arena-Hard-Auto second judge, 9,020 calls, 14.7M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 34 min | $6.01 |
+|  | 0.6B benchmark judge, 8,681 calls, 9.5M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 12 min | $0.61 |
+|  | 0.6B Confirmed DPO and Confirmed+Flipped DPO second benchmark judge, 1,930 calls, 2.2M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 1 min | $0.30 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |

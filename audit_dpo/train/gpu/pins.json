@@ -1,5 +1,5 @@
 {
- "eval": "00a6fa829b97788001262fdc9fab1b04b9040177",
+ "eval": "8d305e30df1e1121c06f790641ef5724f3e6ff09",
  "checkpoints": {
   "qwen3-0.6b": {
    "full_dpo": "0e2f26bbe969ca12576e87e6b2edba3915be16f4",
@@ -7,7 +7,9 @@
    "audit_dpo": "bb75f55887521f4d44b3faf4ab2f495958911f11",
    "rand50_dpo": "925cc6375fcef1e9a6b41904944b01edbb2d8842",
    "len50_dpo": "7d6af0e7afe490c50945ed5a9009590f505793f3",
-   "easylen50_dpo": "d8a29c116ea90638fc495d2355971acfc628d3dc"
+   "easylen50_dpo": "d8a29c116ea90638fc495d2355971acfc628d3dc",
+   "confirmed_dpo": "4ce67091ff930258e051a0d7ca6455064fd8a88a",
+   "confirmedflipped_dpo": "cdd54c431e013f1e893212250412ee78b3778daa"
   },
   "qwen3-1.7b": {
    "full_dpo": "3c906ed4f159cd95c2411adcfa6b5b97f4fe3bc0",

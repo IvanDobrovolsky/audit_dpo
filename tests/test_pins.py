@@ -20,7 +20,7 @@ def test_the_repo_s_file_is_as_the_pipeline_writes_it_and_the_gpu_host_reads_its
     assert {model: models[model].dpo_model_revisions for model in config.TRAINED_MODELS} == pins.read().checkpoints
 
 
-def test_a_new_checkpoint_is_pinned_after_the_others_and_a_known_one_changes_nothing(pins_copy):
+def test_a_new_checkpoint_is_pinned_after_the_others_and_a_known_one_changes_nothing(pins_copy, confirmed_unpinned):
     before = pins.read()
     known = {"qwen3-0.6b": {"full_dpo": before.checkpoints["qwen3-0.6b"]["full_dpo"]}}
     text = pins_copy.read_bytes()
@@ -33,7 +33,7 @@ def test_a_new_checkpoint_is_pinned_after_the_others_and_a_known_one_changes_not
     assert after.checkpoints["qwen3-1.7b"] == before.checkpoints["qwen3-1.7b"] and after.eval == before.eval
 
 
-def test_a_run_that_answered_with_another_checkpoint_stops_and_pins_nothing(pins_copy):
+def test_a_run_that_answered_with_another_checkpoint_stops_and_pins_nothing(pins_copy, confirmed_unpinned):
     text = pins_copy.read_bytes()
     with pytest.raises(SystemExit, match=r"\['qwen3-1.7b/full_dpo'\] answered with another checkpoint"):
         pins.pin_checkpoints({"qwen3-0.6b": {"confirmed_dpo": NEW}, "qwen3-1.7b": {"full_dpo": NEW}})

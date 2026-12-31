@@ -150,7 +150,7 @@ def test_a_changed_file_or_one_outside_a_model_s_outputs_stops_and_none_is_copie
     assert (runs / REPLIES).read_bytes() == b"published\n" and not (runs / "qwen3-1.7b/sft/seed42/new.json").exists()
 
 
-def test_a_training_host_s_new_runs_are_collected_and_their_checkpoints_pinned(runs, monkeypatch):
+def test_a_training_host_s_new_runs_are_collected_and_their_checkpoints_pinned(runs, monkeypatch, confirmed_unpinned):
     run = "qwen3-0.6b/confirmed_dpo/seed42"
     summary = json.dumps({"arm": "confirmed_dpo", "revision": "f" * 40}).encode()
     outputs = {f"out/{run}/generations.jsonl": b"new\n", f"out/{run}/gen_summary.json": summary}

@@ -9,7 +9,7 @@ import pytest
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.judge
-from audit_dpo import config, ultrafeedback
+from audit_dpo import config, pins, ultrafeedback
 
 REV = "0123456789abcdef0123456789abcdef01234567"  # a commit id for fake pins
 
@@ -39,6 +39,16 @@ def pins_copy(monkeypatch, tmp_path_factory):
     copy.write_bytes(config.PINS_FILE.read_bytes())
     monkeypatch.setattr(config, "PINS_FILE", copy)
     return copy
+
+
+@pytest.fixture
+def confirmed_unpinned(pins_copy, monkeypatch):
+    """Take Qwen3-0.6B's Confirmed runs out of the pins, as before they ran, so a test can pin them as new ones."""
+    pinned = pins.read()
+    kept = {arm: commit for arm, commit in pinned.checkpoints["qwen3-0.6b"].items() if arm not in config.ADDED_BACK}
+    unpinned = config.Pins(eval=pinned.eval, checkpoints=pinned.checkpoints | {"qwen3-0.6b": kept})
+    pins.write(unpinned)
+    monkeypatch.setattr(config, "PINS", unpinned)
 
 
 @pytest.fixture(autouse=True)

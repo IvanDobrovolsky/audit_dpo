@@ -42,8 +42,9 @@ Each item is the next command `make eval-state` gives, in its order.
 
 - [x] Publish the 1.7B Arena-Hard-Auto replies, from the machine that collected them:
   `make pipeline MODEL=qwen3-1.7b PUBLISH=True`. It judges none of them.
-- [ ] Train Qwen3-0.6B's Confirmed DPO and Confirmed+Flipped DPO, and judge every 0.6B run. Rent a host with one
-  NVIDIA A100-SXM4-80GB, the GPU of the other 0.6B runs (the host stops on another). Copy the keys there, then run:
+- [x] Train Qwen3-0.6B's Confirmed DPO and Confirmed+Flipped DPO, and judge every 0.6B run: done on 2026-12-30.
+  Rent a host with one NVIDIA A100-SXM4-80GB, the GPU of the other 0.6B runs (the host stops on another). Copy the
+  keys there, then run:
 
   ```bash
   caffeinate -i make pipeline MODEL=qwen3-0.6b HOST=root@<address>:<port> CONFIG=qwen3-0.6b \
@@ -54,9 +55,9 @@ Each item is the next command `make eval-state` gives, in its order.
   shows the training curves at http://127.0.0.1:5001 (pick Model training at the top of MLflow's sidebar), updated
   after each 5-minute copy. If it stops, run the same command again: it finds the host's run, and sends only the calls
   not done. Destroy the instance once the pipeline has copied its outputs.
-- [ ] Publish the 0.6B runs: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Then commit
-  `audit_dpo/train/gpu/pins.json`, `results/` and `docs/overview.md`, and add the two new models to the README's
-  released models.
+- [x] Publish the 0.6B runs: `make pipeline MODEL=qwen3-0.6b PUBLISH=True` (published on 2026-12-30 as
+  `auditdpo/eval@8d305e3`). Then commit `audit_dpo/train/gpu/pins.json`, `results/` and `docs/overview.md`, and add
+  the two new models to the README's released models.
 - [x] Arena-Hard-Auto for 1.7B: judged on 2026-12-30 by GPT-6 Luna and DeepSeek V4.1 Flash, scored and published
   (`results/eval_benchmarks.csv`, `results/analysis_direction.csv`). A model's Arena-Hard-Auto waits only for that
   model's runs.

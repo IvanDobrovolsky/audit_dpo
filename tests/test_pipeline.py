@@ -41,7 +41,7 @@ def test_methods_without_a_host_or_another_model_s_configuration_stop_the_flow_b
 )
 @pytest.mark.filterwarnings("ignore:The _yaml extension module:DeprecationWarning")  # Metaflow's own import
 def test_a_model_alone_or_with_a_host_running_one_of_its_configurations_passes_the_check(
-    model, host, gpu_config, methods
+    model, host, gpu_config, methods, confirmed_unpinned
 ):
     import audit_dpo.pipeline  # here, past the skip: the flow runs on macOS and Linux only
 
@@ -59,7 +59,7 @@ def test_a_model_alone_or_with_a_host_running_one_of_its_configurations_passes_t
 )
 @pytest.mark.filterwarnings("ignore:The _yaml extension module:DeprecationWarning")
 def test_a_method_not_the_model_s_or_published_or_an_unknown_configuration_stops_before_any_work(
-    gpu_config, methods, why
+    gpu_config, methods, why, confirmed_unpinned
 ):
     import audit_dpo.pipeline
 

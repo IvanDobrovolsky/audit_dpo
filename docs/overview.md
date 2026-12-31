@@ -729,7 +729,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     DeepSeek V3.1's calls and scores of the 14 runs, judged on 2026-11-30 and 2026-12-01 UTC, stay at
     `auditdpo/eval@1f37884` and in `results/` at commit `653081a`. DeepSeek V4.1 Flash judged the 16 runs on 2026-12-29,
     21:59–22:08 UTC: 15,434 calls, none refused or unusable, 6 MT-Bench judgments without a rating [verified: its logs,
-    `results/eval_benchmarks.csv`]. It also judges Next steps 2's two runs.
+    `results/eval_benchmarks.csv`]. It judged Next steps 2's two runs on 2026-12-30, 22:42–22:43 UTC: 1,930 calls,
+    none refused or unusable, every MT-Bench judgment rated [verified: its logs, `results/eval_benchmarks.csv`].
   - **Main judge replaced after the results (decided 2026-12-29, before it judged):** GPT-6 Luna (`gpt-6-luna`)
     judges in GPT-4o's place: all 16 runs on both benchmarks, and the Arena-Hard-Auto replies of Next steps 1, with
     the same protocols, except AlpacaEval's token cap (below). OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14
@@ -747,8 +748,10 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     two 429s and server errors are tried again after 0, 2, 8 and 32 s, then left for the next run. A prompt OpenAI
     flags (HTTP 400, `invalid_prompt`) is left out as a content filter is. GPT-6 Luna judged the nine 1.7B runs on
     2026-12-30, 05:39–05:49 UTC: 8,683 calls, none refused or unusable, every MT-Bench judgment rated; 86 attempts
-    were answered 429 for want of Flex capacity and sent again [verified: its logs, `results/eval_benchmarks.csv`]. The
-    seven 0.6B runs and Next steps 2's two come next. Its limits [verified: a smoke test of OpenAI's API on 2026-12-29;
+    were answered 429 for want of Flex capacity and sent again [verified: its logs, `results/eval_benchmarks.csv`]. It
+    judged the nine 0.6B runs on 2026-12-30, 22:42–22:54 UTC: 8,681 calls, none refused, unusable or answered 429,
+    every MT-Bench judgment rated [verified: its logs, `results/eval_benchmarks.csv`]. Its limits [verified: a smoke
+    test of OpenAI's API on 2026-12-29;
     https://developers.openai.com/api/docs/guides/your-data.md and
     https://developers.openai.com/api/docs/guides/flex-processing.md, read 2026-12-29]:
     - It is not zero data retention: OpenAI keeps abuse-monitoring logs for up to 30 days.
@@ -941,13 +944,15 @@ not run):
 
 | Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Luna |
 |---|---|---|---|---|---|---|---|---|
-| SFT | 2.7 | 2.9 | — | 4.79 | 3.86 | — | — | — |
-| Full DPO | 7.6 | 2.9 | — | 5.13 | 3.76 | — | — | — |
-| Selective DPO | 9.0 | 3.1 | — | 5.54 | 3.82 | — | — | — |
-| Audit DPO | 8.7 | 2.8 | — | 5.21 | 3.89 | — | — | — |
-| Rand-50 DPO | 6.4 | 2.5 | — | 5.26 | 3.87 | — | — | — |
-| Len-50 DPO | 6.5 | 2.8 | — | 5.26 | 3.69 | — | — | — |
-| Easy-Len-50 DPO | 9.3 | 2.6 | — | 5.35 | 3.79 | — | — | — |
+| SFT | 2.7 | 2.9 | 5.8 | 4.79 | 3.86 | 4.41 | — | — |
+| Full DPO | 7.6 | 2.9 | 3.4 | 5.13 | 3.76 | 4.23 | — | — |
+| Selective DPO | 9.0 | 3.1 | 2.2 | 5.54 | 3.82 | 4.31 | — | — |
+| Audit DPO | 8.7 | 2.8 | 2.8 | 5.21 | 3.89 | 4.38 | — | — |
+| Rand-50 DPO | 6.4 | 2.5 | 1.9 | 5.26 | 3.87 | 4.36 | — | — |
+| Len-50 DPO | 6.5 | 2.8 | 1.9 | 5.26 | 3.69 | 4.18 | — | — |
+| Easy-Len-50 DPO | 9.3 | 2.6 | 2.0 | 5.35 | 3.79 | 4.26 | — | — |
+| Confirmed DPO (post-hoc) | — | 2.8 | 2.4 | — | 3.81 | 4.31 | — | — |
+| Confirmed+Flipped DPO (post-hoc) | — | 3.2 | 2.5 | — | 3.89 | 4.33 | — | — |
 
 <!-- end results -->
 
