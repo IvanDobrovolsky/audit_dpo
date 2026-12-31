@@ -64,6 +64,7 @@ def results() -> dict[str, pd.DataFrame]:
     scores += [("full_dpo", "gpt-4o", 16.269076, 6.925), ("confirmed_dpo", "gpt-4o", 21.923474, 6.95625)]
     scores += [("audit_dpo", DS, 15.0, 6.44375)]
     runs = pd.DataFrame(scores, columns=["arm", "judge", "ae_lc_win_rate", "mt_average"])
+    runs["ah_win_rate"] = runs.arm.map({"full_dpo": 7.7, "audit_dpo": 8.01}).where(runs.judge == DS)  # DeepSeek only
     runs = runs.assign(model="qwen3-1.7b", seed=42, complete=True)
     others = [runs.assign(model="qwen3-0.6b", ae_lc_win_rate=1.0), runs.assign(seed=43, ae_lc_win_rate=2.0)]
     lc = [("confirmedflipped_dpo", "confirmed_dpo", -2.7805, -4.2501, -1.375865, -4.585207, -1.121695)]
@@ -97,11 +98,12 @@ def test_a_benchmark_table_has_a_row_per_run_of_its_size_and_seed_and_a_column_p
         "AlpacaEval LC, DeepSeek",
         "MT-Bench, GPT-4o",
         "MT-Bench, DeepSeek",
+        "Arena-Hard-Auto, DeepSeek",  # GPT-4o scored no Arena-Hard-Auto at any size: no column
     ]
     assert table.to_numpy().tolist() == [
-        ["Full DPO", "16.3", "13.0", "6.93", "6.36"],
-        ["Audit DPO", "18.7", "15.0", "6.83", "6.44"],
-        ["Confirmed DPO (post-hoc)", "21.9", "—", "6.96", "—"],  # judged by GPT-4o only
+        ["Full DPO", "16.3", "13.0", "6.93", "6.36", "7.7"],
+        ["Audit DPO", "18.7", "15.0", "6.83", "6.44", "8.0"],
+        ["Confirmed DPO (post-hoc)", "21.9", "—", "6.96", "—", "—"],  # judged by GPT-4o only
     ]
 
 
@@ -151,8 +153,9 @@ def test_only_the_text_between_the_markers_changes_and_a_second_pass_changes_not
     blocks = [block[0].split("\n") for block in docs_tables.BLOCK.finditer(found)]
     assert blocks[0][2:4] == ["| Method | The rule's measure | Reading, from step 6's tables |", "|---|---|---|"]
     assert blocks[1][2:4] == [
-        "| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek |",
-        "|---|---|---|---|---|",
+        "| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | MT-Bench, GPT-4o | MT-Bench, DeepSeek "
+        "| Arena-Hard-Auto, DeepSeek |",
+        "|---|---|---|---|---|---|",
     ]
     assert blocks[2][2].startswith("| Difference (1.7B) | Judge | AlpacaEval LC |") and len(blocks[2]) == 9
     assert all(block[-2:] == ["", docs_tables.END] for block in blocks)

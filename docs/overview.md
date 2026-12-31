@@ -842,8 +842,9 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
 
 ## Results
 
-AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, and MT-Bench's average score (1–10),
-per judge (— where it has not judged the run; GPT-4o, retired, judges no new run), seed 42, from
+AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, MT-Bench's average score (1–10) and
+Arena-Hard-Auto's win rate against GPT-4-0314's answers (Next steps 1), per judge (— where it has not judged the run;
+GPT-4o, retired, judges no new run and has no Arena-Hard-Auto column), seed 42, from
 `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences with 90% and 95% intervals are in
 `results/analysis_comparison.csv`.
 
@@ -854,17 +855,17 @@ per judge (— where it has not judged the run; GPT-4o, retired, judges no new r
 
 <!-- results: benchmarks model=qwen3-1.7b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna |
-|---|---|---|---|---|---|---|
-| SFT | 6.7 | 5.6 | 14.4 | 5.64 | 4.62 | 5.12 |
-| Full DPO | 16.3 | 5.8 | 6.7 | 6.69 | 5.21 | 5.38 |
-| Selective DPO | 20.4 | 6.8 | 5.5 | 6.93 | 5.39 | 5.66 |
-| Audit DPO | 18.7 | 6.5 | 7.0 | 6.83 | 5.29 | 5.46 |
-| Rand-50 DPO | 13.6 | 5.1 | 5.4 | 6.34 | 5.06 | 5.44 |
-| Len-50 DPO | 15.7 | 5.4 | 4.7 | 6.33 | 4.97 | 5.27 |
-| Easy-Len-50 DPO | 20.5 | 7.0 | 6.0 | 6.90 | 5.56 | 5.73 |
-| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 7.3 | 6.96 | 5.30 | 5.61 |
-| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.0 | 6.75 | 5.23 | 5.53 |
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Luna |
+|---|---|---|---|---|---|---|---|---|
+| SFT | 6.7 | 5.6 | 14.4 | 5.64 | 4.62 | 5.12 | 2.8 | 5.8 |
+| Full DPO | 16.3 | 5.8 | 6.7 | 6.69 | 5.21 | 5.38 | 7.7 | 11.9 |
+| Selective DPO | 20.4 | 6.8 | 5.5 | 6.93 | 5.39 | 5.66 | 9.3 | 12.4 |
+| Audit DPO | 18.7 | 6.5 | 7.0 | 6.83 | 5.29 | 5.46 | 8.0 | 11.4 |
+| Rand-50 DPO | 13.6 | 5.1 | 5.4 | 6.34 | 5.06 | 5.44 | 6.6 | 9.8 |
+| Len-50 DPO | 15.7 | 5.4 | 4.7 | 6.33 | 4.97 | 5.27 | 5.4 | 8.7 |
+| Easy-Len-50 DPO | 20.5 | 7.0 | 6.0 | 6.90 | 5.56 | 5.73 | 8.0 | 11.4 |
+| Confirmed DPO (post-hoc) | 21.9 | 6.9 | 7.3 | 6.96 | 5.30 | 5.61 | 7.5 | 11.1 |
+| Confirmed+Flipped DPO (post-hoc) | 19.1 | 6.6 | 6.0 | 6.75 | 5.23 | 5.53 | 8.3 | 11.3 |
 
 <!-- end results -->
 
@@ -919,18 +920,18 @@ not run):
 | Confirmed+Flipped DPO (post-hoc) − Selective DPO | GPT-4o | −1.28 [−3.34, 0.80] | −0.18 [−0.43, 0.06] | — | same | — | — |
 | Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | GPT-4o | −2.78 [−4.59, −1.12] | −0.21 [−0.46, 0.03] | — | same | — | — |
 | Confirmed+Flipped DPO (post-hoc) − Audit DPO | GPT-4o | +0.49 [−1.61, 2.57] | −0.08 [−0.35, 0.21] | — | opposite | — | — |
-| Audit DPO − Full DPO | DeepSeek | +0.65 [−0.61, 2.05] | +0.09 [−0.21, 0.38] | — | same | — | — |
-| Audit DPO − Selective DPO | DeepSeek | −0.28 [−1.74, 1.24] | −0.09 [−0.36, 0.19] | — | same | — | — |
-| Confirmed DPO (post-hoc) − Selective DPO | DeepSeek | +0.19 [−1.42, 1.76] | −0.09 [−0.42, 0.24] | — | opposite | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | — | opposite | — | — |
-| Audit DPO − Full DPO | Luna | +0.33 [−1.21, 1.83] | +0.08 [−0.22, 0.39] | — | same | — | — |
-| Audit DPO − Selective DPO | Luna | +1.53 [0.04, 3.05] | −0.19 [−0.43, 0.04] | — | opposite | — | — |
-| Confirmed DPO (post-hoc) − Selective DPO | Luna | +1.83 [0.31, 3.43] | −0.04 [−0.29, 0.20] | — | opposite | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Selective DPO | Luna | +0.48 [−1.04, 2.07] | −0.13 [−0.37, 0.14] | — | opposite | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | Luna | −1.35 [−2.77, 0.07] | −0.08 [−0.35, 0.19] | — | same | — | — |
-| Confirmed+Flipped DPO (post-hoc) − Audit DPO | Luna | −1.06 [−2.64, 0.46] | +0.07 [−0.19, 0.33] | — | opposite | — | — |
+| Audit DPO − Full DPO | DeepSeek | +0.65 [−0.61, 2.05] | +0.09 [−0.21, 0.38] | +0.33 [−1.10, 1.75] | same | same | same |
+| Audit DPO − Selective DPO | DeepSeek | −0.28 [−1.74, 1.24] | −0.09 [−0.36, 0.19] | −1.29 [−3.03, 0.53] | same | same | same |
+| Confirmed DPO (post-hoc) − Selective DPO | DeepSeek | +0.19 [−1.42, 1.76] | −0.09 [−0.42, 0.24] | −1.80 [−3.58, −0.21] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | −1.03 [−2.90, 0.73] | same | same | same |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | +0.78 [−0.82, 2.34] | same | opposite | opposite |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | +0.27 [−1.44, 1.94] | opposite | same | opposite |
+| Audit DPO − Full DPO | Luna | +0.33 [−1.21, 1.83] | +0.08 [−0.22, 0.39] | −0.47 [−2.39, 1.44] | same | opposite | opposite |
+| Audit DPO − Selective DPO | Luna | +1.53 [0.04, 3.05] | −0.19 [−0.43, 0.04] | −1.03 [−3.13, 1.04] | opposite | opposite | same |
+| Confirmed DPO (post-hoc) − Selective DPO | Luna | +1.83 [0.31, 3.43] | −0.04 [−0.29, 0.20] | −1.30 [−3.29, 0.59] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | Luna | +0.48 [−1.04, 2.07] | −0.13 [−0.37, 0.14] | −1.14 [−3.15, 0.80] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | Luna | −1.35 [−2.77, 0.07] | −0.08 [−0.35, 0.19] | +0.16 [−1.58, 1.90] | same | opposite | opposite |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | Luna | −1.06 [−2.64, 0.46] | +0.07 [−0.19, 0.33] | −0.12 [−1.89, 1.67] | opposite | same | opposite |
 
 <!-- end results -->
 
@@ -938,15 +939,15 @@ not run):
 
 <!-- results: benchmarks model=qwen3-0.6b seed=42 -->
 
-| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna |
-|---|---|---|---|---|---|---|
-| SFT | 2.7 | 2.9 | — | 4.79 | 3.86 | — |
-| Full DPO | 7.6 | 2.9 | — | 5.13 | 3.76 | — |
-| Selective DPO | 9.0 | 3.1 | — | 5.54 | 3.82 | — |
-| Audit DPO | 8.7 | 2.8 | — | 5.21 | 3.89 | — |
-| Rand-50 DPO | 6.4 | 2.5 | — | 5.26 | 3.87 | — |
-| Len-50 DPO | 6.5 | 2.8 | — | 5.26 | 3.69 | — |
-| Easy-Len-50 DPO | 9.3 | 2.6 | — | 5.35 | 3.79 | — |
+| Method | AlpacaEval LC, GPT-4o | AlpacaEval LC, DeepSeek | AlpacaEval LC, Luna | MT-Bench, GPT-4o | MT-Bench, DeepSeek | MT-Bench, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Luna |
+|---|---|---|---|---|---|---|---|---|
+| SFT | 2.7 | 2.9 | — | 4.79 | 3.86 | — | — | — |
+| Full DPO | 7.6 | 2.9 | — | 5.13 | 3.76 | — | — | — |
+| Selective DPO | 9.0 | 3.1 | — | 5.54 | 3.82 | — | — | — |
+| Audit DPO | 8.7 | 2.8 | — | 5.21 | 3.89 | — | — | — |
+| Rand-50 DPO | 6.4 | 2.5 | — | 5.26 | 3.87 | — | — | — |
+| Len-50 DPO | 6.5 | 2.8 | — | 5.26 | 3.69 | — | — | — |
+| Easy-Len-50 DPO | 9.3 | 2.6 | — | 5.35 | 3.79 | — | — | — |
 
 <!-- end results -->
 

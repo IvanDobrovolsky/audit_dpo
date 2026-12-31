@@ -75,3 +75,11 @@ def test_a_model_s_row_names_its_judges_what_arena_hard_waits_for_and_its_next_s
 def test_the_report_finds_the_show_lines_of_a_checkout_with_windows_line_endings(report):
     text = "Intro\n<!-- show: table-one -->\nAfter\n"
     assert len(report.rendered(text.replace("\n", "\r\n"))) == len(report.rendered(text)) == 3
+
+
+def test_each_result_shown_is_titled_from_the_readme_and_the_overview_folds_all_but_its_report_and_results(report):
+    shown = [item for item, _ in report.SHOW.findall(docs_tables.DOCS.read_text(encoding="utf-8"))]
+    assert all(report.described(item).split(": ", 1)[1] for item in shown if item.endswith((".json", ".csv", ".pdf")))
+    text = "# Title\n\nIntro\n\n## Report\n\nText\n\n## Data\n\nThe plan\n\n## Results\n\nNumbers\n"
+    folded = ["marimo-accordion" in part.text for part in report.sections(text)]
+    assert folded == [False, False, True, False]  # the intro, the Report, Data folded, the Results

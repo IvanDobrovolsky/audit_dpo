@@ -183,10 +183,11 @@ def experiment(dashboards: MlflowClient, model: str) -> str:
 
 
 def stale(run: Run, source: Source, lines: list[str]) -> bool:
-    """Say whether a dashboard no longer matches its run: another pinned commit, or a log that does not begin as its."""
+    """Say whether a dashboard no longer matches its run: another pinned commit, a log begun otherwise, or no model."""
     tags = run.data.tags
     retrained = source.revision and tags.get("revision", source.revision) != source.revision
-    return bool(retrained) or digest(lines[: int(tags.get("lines", "0"))]) != tags.get("log_sha", digest([]))
+    older = "revision" in tags and not (run.outputs and run.outputs.model_outputs)  # made before link() logged models
+    return bool(retrained) or older or digest(lines[: int(tags.get("lines", "0"))]) != tags.get("log_sha", digest([]))
 
 
 def dashboard(dashboards: MlflowClient, source: Source, lines: list[str]) -> Run:

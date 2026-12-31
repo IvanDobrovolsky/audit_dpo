@@ -150,6 +150,16 @@ def test_a_host_copy_s_run_keeps_its_dashboard_once_published_and_a_new_pinned_c
     assert model.tags["revision"] == "b" * 40 and [o.model_id for o in new.outputs.model_outputs] == [model.model_id]
 
 
+def test_a_published_run_an_older_store_holds_without_its_model_is_made_again(store):
+    published = source(4, finished=True, revision="a" * 40)
+    tags = dashboard.run_tags(published) | {"revision": "a" * 40, "complete": "true"}  # no model, no training set
+    old = store.create_run(dashboard.experiment(store, "qwen3-0.6b"), tags=tags, run_name="Confirmed DPO")
+    dashboard.record(store, published, scores(5.0))
+    [new] = runs(store)
+    assert new.info.run_id != old.info.run_id and new.info.run_name == "0.6B Confirmed DPO"
+    assert len(new.outputs.model_outputs) == 1 and len(new.inputs.dataset_inputs) == 1
+
+
 def tar(files, mtime=WRITTEN):
     """Return a tar of {path: text}, each written at mtime."""
     buffer = io.BytesIO()

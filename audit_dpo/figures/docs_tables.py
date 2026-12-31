@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 DOCS = audit_dpo.config.REPO_ROOT / "docs" / "overview.md"
 START, END = "<!-- results: ", "<!-- end results -->"  # a block: START<table> <key>=<value>... -->, its table, END
-HEADERS = {"ae_lc_win_rate": "AlpacaEval LC", "mt_average": "MT-Bench"}  # each eval_table.BENCHMARKS score's header
+HEADERS = {"ae_lc_win_rate": "AlpacaEval LC", "mt_average": "MT-Bench", "ah_win_rate": "Arena-Hard-Auto"}  # per score
 POST_HOC = " (post-hoc)"  # after the name of a method in audit_dpo.config.ADDED_BACK
 
 
@@ -49,14 +49,15 @@ def run_rows(table: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
 
 
 def benchmark_table(runs: pd.DataFrame, model: str, seed: str) -> pd.DataFrame:
-    """Return one size and seed's scores, a row per run and a column per benchmark and judge, a missing run's '—'."""
+    """Return one size and seed's scores, a row per run, a column per benchmark and judge that scored it at any size."""
     judges = style.ordered(runs.judge, audit_dpo.eval.config.JUDGE_NAMES)
+    scored = runs.groupby("judge")[list(HEADERS)].count() > 0
     runs = eval_table.judged(run_rows(runs, model, seed))
     arms = style.ordered(runs.arm, audit_dpo.config.ARM_NAMES)
     table = {"Method": [method_name(arm) for arm in arms]}
-    for column, decimals, _ in eval_table.BENCHMARKS.values():
+    for column, decimals, _ in [*eval_table.BENCHMARKS.values(), ("ah_win_rate", 1, "")]:  # Arena-Hard-Auto as LC
         scores = runs.pivot(index="arm", columns="judge", values=column).reindex(index=arms, columns=judges)
-        for judge in judges:
+        for judge in [judge for judge in judges if scored.loc[judge, column]]:  # a run it did not judge: '—'
             header = f"{HEADERS[column]}, {audit_dpo.eval.config.JUDGE_NAMES[judge][1]}"
             table[header] = ["—" if np.isnan(x) else eval_table.rounded(x, decimals) for x in scores[judge]]
     return pd.DataFrame(table)

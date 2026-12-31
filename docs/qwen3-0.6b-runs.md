@@ -57,16 +57,14 @@ Each item is the next command `make eval-state` gives, in its order.
 - [ ] Publish the 0.6B runs: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Then commit
   `audit_dpo/train/gpu/pins.json`, `results/` and `docs/overview.md`, and add the two new models to the README's
   released models.
-- [ ] Arena-Hard-Auto, last. Once the team has decided the reading below, add `qwen3-1.7b` to `ARENA_HARD_MODELS` in
-  `audit_dpo/eval/config.py`, then run `make pipeline MODEL=qwen3-1.7b PAY=True`, then `PUBLISH=True`. The judge
-  refuses its calls while a run of either model lacks replies or any other call is owed.
+- [x] Arena-Hard-Auto for 1.7B: judged on 2026-12-30 by GPT-6 Luna and DeepSeek V4.1 Flash, scored and published
+  (`results/eval_benchmarks.csv`, `results/analysis_direction.csv`). A model's Arena-Hard-Auto waits only for that
+  model's runs.
 
 ## Decisions for the team
 
-- [ ] Next steps 1's reading. It counts "the five pairs whose LC and MT-Bench differences have the same sign". With
-  GPT-4o, 5 of the 6 pairs have the same sign; with GPT-6 Luna, which gives the reading, 2 of 6; with DeepSeek V4.1
-  Flash, 4 of 6 [verified: `results/analysis_direction.csv`, `lc_as_mt`, 1.7B]. Decide which pairs it reads before
-  Arena-Hard-Auto is judged; a change is reported as a deviation.
+- [x] Next steps 1's reading, decided 2026-12-30 before any Arena-Hard-Auto judgment: the five pairs as named, each
+  pair's Arena-Hard-Auto sign against GPT-6 Luna's LC sign (`docs/overview.md`, Next steps 1).
 - [ ] The main judge: `MAIN_JUDGE` in `audit_dpo/eval/config.py` is GPT-4o, whose snapshot OpenAI shuts down on
   2027-01-14 (`docs/overview.md`, step 7).
 - [ ] A reading rule for the 0.6B Confirmed runs, fixed before their results, or they are reported as estimates only

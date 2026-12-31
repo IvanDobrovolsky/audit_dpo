@@ -28,6 +28,8 @@ with app.setup:
         r"^<!-- show: ([\w.-]+)((?: \w+=[\w.-]+)*) -->$", re.MULTILINE
     )  # where docs/overview.md shows a result
     STATES = {True: "current", False: "stale", None: "missing"}  # a file against what its script makes now
+    LINKED = re.compile(r"\[`([\w.-]+)`\]\(results/")  # a results file a row of the README's tables links
+    OPEN = ("## Report", "## Results")  # the overview's sections shown open; the others are folded
     H50 = audit_dpo.config.H50
     TABLE_ONE = {  # Table 1's columns in analysis_composition.csv, in the report's order
         "pairs": "Pairs",
@@ -56,20 +58,29 @@ def without_raters(node: JsonValue) -> JsonValue:
 
 
 @app.function
+def described(name: str) -> str:
+    """Return a results file's name and what it is: the last cell of the README row that links it."""
+    rows = [line for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if LINKED.search(line)]
+    what = {found: row.rstrip(" |").rsplit("|", 1)[1].strip() for row in rows for found in LINKED.findall(row)}
+    return f"{name}: {what[name]}"
+
+
+@app.function
 def files(name: str) -> marimo.Html:
-    """Return a results/ file folded under its name: a JSON file as a tree, a CSV file as a table."""
+    """Return a results/ file folded under its name and what it is: a JSON file as a tree, a CSV file as a table."""
     if name.endswith(".json"):
-        return marimo.accordion({name: marimo.json(without_raters(load(name)))})
-    return marimo.accordion({name: marimo.ui.table(pd.read_csv(RESULTS / name), selection=None)})
+        return marimo.accordion({described(name): marimo.json(without_raters(load(name)))})
+    return marimo.accordion({described(name): marimo.ui.table(pd.read_csv(RESULTS / name), selection=None)})
 
 
 @app.function
 def figure(name: str) -> marimo.Html:
-    """Return a figure of results/ in a frame twice its width in points and as high as its page with the toolbar."""
+    """Return a figure of results/ under its name and what it is, as wide as twice its width in points."""
     box = re.search(rb"/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)", (RESULTS / name).read_bytes())
     width, height = float(box[1]), float(box[2])
-    return marimo.pdf(
-        RESULTS / name, width=f"{2 * width:.0f}px", height=f"{(2 * width - 24) * height / width + 80:.0f}px"
+    frame = f"{(2 * width - 24) * height / width + 80:.0f}px"
+    return marimo.vstack(
+        [marimo.md(f"**{described(name)}**"), marimo.pdf(RESULTS / name, width=f"{2 * width:.0f}px", height=frame)]
     )
 
 
@@ -121,6 +132,30 @@ def rendered(text: str) -> list[marimo.Html]:
     for item, arguments, after in zip(parts[1::3], parts[2::3], parts[3::3], strict=True):
         shown += [*result(item, arguments), marimo.md(after)]
     return shown
+
+
+@app.function
+def sections(text: str) -> list[marimo.Html]:
+    """Return the overview with its results drawn in: the sections in OPEN shown, each other folded under its heading."""
+    shown = []
+    for part in re.split(r"^(?=## )", text.replace("\r\n", "\n"), flags=re.MULTILINE):
+        heading = part.split("\n", 1)[0]
+        folded = heading.startswith("## ") and heading not in OPEN
+        shown += [marimo.accordion({heading[3:]: marimo.vstack(rendered(part))})] if folded else rendered(part)
+    return shown
+
+
+@app.function
+def benchmarks() -> list[marimo.Html]:
+    """Return each size and seed's benchmark scores under its name, the table docs/overview.md's Results draws."""
+    rows = pd.read_csv(docs_tables.TABLES["benchmarks"][0])
+    return [
+        marimo.md(
+            f"**{audit_dpo.config.MODEL_NAMES[model][0]}**, seed {seed}\n\n"
+            + docs_tables.markdown(docs_tables.benchmark_table(rows, model, seed))
+        )
+        for model, seed in sizes(rows)
+    ]
 
 
 @app.function
@@ -176,6 +211,20 @@ def _():
 
 @app.cell
 def _():
+    marimo.vstack(
+        [
+            marimo.md(
+                "# Benchmark scores\n\nAlpacaEval 2's LC win rate (%) against GPT-4 Turbo, MT-Bench's score (1–10) and "
+                "Arena-Hard-Auto's win rate (%) against GPT-4-0314, per judge; — where a judge has not judged the run."
+            ),
+            *benchmarks(),
+        ]
+    )
+    return
+
+
+@app.cell
+def _():
     check_eval = marimo.ui.run_button(label="Check every file again, the eval results too")
     return (check_eval,)
 
@@ -193,7 +242,7 @@ def _(check_eval):
             ),
             counted(_states.State, "current"),
             check_eval,
-            marimo.ui.table(_states, selection=None),
+            marimo.accordion({f"Every file ({len(_states)})": marimo.ui.table(_states, selection=None)}),
         ]
     )
     return
@@ -207,7 +256,7 @@ def _():
 
 @app.cell
 def _(overview):
-    marimo.vstack(rendered(overview.read_bytes().decode("utf-8")))
+    marimo.vstack(sections(overview.read_bytes().decode("utf-8")))
     return
 
 

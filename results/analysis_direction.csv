@@ -3,21 +3,21 @@ qwen3-0.6b,42,deepseek-v4.1-flash,audit_dpo,full_dpo,-0.021715,-0.950583,0.89289
 qwen3-0.6b,42,deepseek-v4.1-flash,audit_dpo,selective_dpo,-0.261057,-1.284063,0.701397,0.06875,-0.20625,0.35625,,,,opposite,not run,not run,True
 qwen3-0.6b,42,gpt-4o,audit_dpo,full_dpo,1.111891,-0.326276,2.584852,0.075,-0.19375,0.3625,,,,same,not run,not run,True
 qwen3-0.6b,42,gpt-4o,audit_dpo,selective_dpo,-0.305672,-1.811338,1.229634,-0.3375,-0.65,0.000156,,,,same,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,audit_dpo,full_dpo,0.651264,-0.612318,2.04555,0.0875,-0.2125,0.381406,,,,same,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,audit_dpo,selective_dpo,-0.282999,-1.738266,1.237978,-0.09375,-0.35625,0.19375,,,,same,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,confirmed_dpo,selective_dpo,0.186932,-1.416659,1.756729,-0.0875,-0.41875,0.2375,,,,opposite,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,selective_dpo,-0.112723,-1.686565,1.489511,-0.159652,-0.464531,0.133973,,,,same,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,confirmed_dpo,-0.299655,-1.540572,0.869157,-0.072152,-0.298318,0.156929,,,,same,not run,not run,True
-qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,audit_dpo,0.170277,-1.380077,1.607577,-0.065902,-0.35625,0.215773,,,,opposite,not run,not run,True
+qwen3-1.7b,42,deepseek-v4.1-flash,audit_dpo,full_dpo,0.651264,-0.612318,2.04555,0.0875,-0.2125,0.381406,0.325373,-1.10376,1.75485,same,same,same,True
+qwen3-1.7b,42,deepseek-v4.1-flash,audit_dpo,selective_dpo,-0.282999,-1.738266,1.237978,-0.09375,-0.35625,0.19375,-1.291823,-3.027419,0.534524,same,same,same,True
+qwen3-1.7b,42,deepseek-v4.1-flash,confirmed_dpo,selective_dpo,0.186932,-1.416659,1.756729,-0.0875,-0.41875,0.2375,-1.800839,-3.583274,-0.209365,opposite,opposite,same,True
+qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,selective_dpo,-0.112723,-1.686565,1.489511,-0.159652,-0.464531,0.133973,-1.025196,-2.899726,0.729935,same,same,same,True
+qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,confirmed_dpo,-0.299655,-1.540572,0.869157,-0.072152,-0.298318,0.156929,0.775644,-0.81599,2.339051,same,opposite,opposite,True
+qwen3-1.7b,42,deepseek-v4.1-flash,confirmedflipped_dpo,audit_dpo,0.170277,-1.380077,1.607577,-0.065902,-0.35625,0.215773,0.266628,-1.443974,1.943688,opposite,same,opposite,True
 qwen3-1.7b,42,gpt-4o,audit_dpo,full_dpo,2.382627,0.494586,4.255358,0.13125,-0.16875,0.43125,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,audit_dpo,selective_dpo,-1.767062,-3.820203,0.286129,-0.1,-0.35625,0.1625,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmed_dpo,selective_dpo,1.504709,-0.624542,3.598537,0.03125,-0.24375,0.3125,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,selective_dpo,-1.275791,-3.337652,0.795318,-0.175,-0.43125,0.0625,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,confirmed_dpo,-2.7805,-4.585207,-1.121695,-0.20625,-0.45625,0.025,,,,same,not run,not run,True
 qwen3-1.7b,42,gpt-4o,confirmedflipped_dpo,audit_dpo,0.491272,-1.610552,2.566917,-0.075,-0.35,0.20625,,,,opposite,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,audit_dpo,full_dpo,0.326247,-1.206348,1.827038,0.08125,-0.21875,0.3875,,,,same,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,audit_dpo,selective_dpo,1.533954,0.038575,3.054719,-0.19375,-0.43125,0.04375,,,,opposite,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,confirmed_dpo,selective_dpo,1.831471,0.306285,3.428417,-0.04375,-0.2875,0.2,,,,opposite,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,selective_dpo,0.478087,-1.043619,2.06503,-0.125,-0.36875,0.14375,,,,opposite,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,confirmed_dpo,-1.353383,-2.770683,0.069509,-0.08125,-0.35,0.1875,,,,same,not run,not run,True
-qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,audit_dpo,-1.055867,-2.63853,0.4608,0.06875,-0.19375,0.33125,,,,opposite,not run,not run,True
+qwen3-1.7b,42,gpt-6-luna,audit_dpo,full_dpo,0.326247,-1.206348,1.827038,0.08125,-0.21875,0.3875,-0.474448,-2.392104,1.440705,same,opposite,opposite,True
+qwen3-1.7b,42,gpt-6-luna,audit_dpo,selective_dpo,1.533954,0.038575,3.054719,-0.19375,-0.43125,0.04375,-1.026094,-3.126995,1.038727,opposite,opposite,same,True
+qwen3-1.7b,42,gpt-6-luna,confirmed_dpo,selective_dpo,1.831471,0.306285,3.428417,-0.04375,-0.2875,0.2,-1.302734,-3.288871,0.586175,opposite,opposite,same,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,selective_dpo,0.478087,-1.043619,2.06503,-0.125,-0.36875,0.14375,-1.142066,-3.146124,0.800107,opposite,opposite,same,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,confirmed_dpo,-1.353383,-2.770683,0.069509,-0.08125,-0.35,0.1875,0.160668,-1.579336,1.89848,same,opposite,opposite,True
+qwen3-1.7b,42,gpt-6-luna,confirmedflipped_dpo,audit_dpo,-1.055867,-2.63853,0.4608,0.06875,-0.19375,0.33125,-0.115972,-1.886021,1.666774,opposite,same,opposite,True

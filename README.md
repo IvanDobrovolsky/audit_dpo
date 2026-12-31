@@ -179,6 +179,8 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B Confirmed DPO and Confirmed+Flipped DPO benchmark judge, 1,930 calls, 2.1M prompt tokens | OpenRouter: GPT-4o | 7 min | $5.94 |
 |  | second benchmark judge for all 16 runs, 15,434 calls, 16.9M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 9 min | $2.28 |
 |  | 1.7B benchmark judge, 8,683 calls, 9.4M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 10 min | $0.60 |
+|  | 1.7B Arena-Hard-Auto judge, 9,423 calls, 15.3M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 37 min | $1.63 |
+|  | 1.7B Arena-Hard-Auto second judge, 9,020 calls, 14.7M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 34 min | $6.01 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |
