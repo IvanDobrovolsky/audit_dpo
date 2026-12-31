@@ -64,6 +64,22 @@ Each item is the next command `make eval-state` gives, in its order.
 - [x] Hy4 Flash, the third judge, on the nine 1.7B runs (AlpacaEval and MT-Bench, then Arena-Hard-Auto) and the nine
   0.6B runs (AlpacaEval and MT-Bench): judged on 2026-12-31 UTC, scored, and published with both sizes' logs as
   `auditdpo/eval@69ff974`.
+- [ ] Train Qwen3-8B: SFT, then Full, Selective and Audit DPO. Rent one interruptible NVIDIA B200 with at least 500 GB
+  of disk and a fast upload. Copy `/etc/secrets/hf` there, then run:
+
+  ```bash
+  caffeinate -i make pipeline MODEL=qwen3-8b HOST=root@<address>:<port> CONFIG=qwen3-8b
+  ```
+
+  Every 30 minutes the host copies each run's checkpoint to `auditdpo/qwen3-8b-checkpoints`. If the host is lost (the
+  pipeline stops after 30 minutes without it), destroy the instance in the Vast console, so that two hosts never train
+  the same run, then rent another B200, copy the key, and run the same command with its address: the laptop gives it
+  the lost host's outputs from the last 5-minute backup, and each run resumes from its last copied checkpoint. Stop
+  the instance once the pipeline has copied its outputs.
+- [ ] Answer AlpacaEval, MT-Bench and Arena-Hard-Auto with the four 8B models, on any one GPU of 80 GB or more, and
+  judge every 8B run:
+  `caffeinate -i make pipeline MODEL=qwen3-8b HOST=root@<address>:<port> CONFIG=qwen3-8b-replies PAY=True`.
+- [ ] Publish the 8B runs: `make pipeline MODEL=qwen3-8b PUBLISH=True`. Then delete `auditdpo/qwen3-8b-checkpoints`.
 
 ## Decisions for the team
 
@@ -84,4 +100,5 @@ Each item is the next command `make eval-state` gives, in its order.
   Results).
 - [ ] Arena-Hard-Auto for 0.6B, after Next steps 1's reading. It needs a `qwen3-0.6b-arena-hard` configuration in
   `audit_dpo/train/gpu/config.py` and a GPU run.
+- [ ] A reading rule for the 8B runs, fixed before their results, or they are reported as estimates only.
 - [ ] Next steps 3: more seeds, tuning or a larger model; math with verifiable rewards in parallel.

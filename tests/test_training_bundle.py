@@ -245,6 +245,8 @@ def test_training_files_include_all_expected_bundle_scripts():
         "generate.py",
         "run_and_stop_gcp.sh",
         "run_and_stop_vast.sh",
+        "ref_cache.py",
+        "checkpoint_store.py",
     }
     assert expected <= set(files)
 
@@ -390,7 +392,7 @@ def test_dpo_ordered_methods_puts_full_first_and_selective_second(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["dpo.py", "qwen3-0.6b"])
     tcfg = load_training_module("config")
     monkeypatch.setitem(sys.modules, "config", tcfg)
-    for mod in ("common", "pair_metrics", "publish_dpo", "torch"):
+    for mod in ("common", "pair_metrics", "publish_dpo", "torch", "checkpoint_store"):
         monkeypatch.setitem(sys.modules, mod, types.SimpleNamespace())
     monkeypatch.setitem(sys.modules, "pair_dpo", types.SimpleNamespace(PairLoggingDPOTrainer=object))
     monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(Dataset=object, load_dataset=None))
@@ -446,6 +448,7 @@ def _load_dpo_with_publish_stubs(monkeypatch, events):
         "pair_metrics": types.SimpleNamespace(),
         "torch": types.SimpleNamespace(),
         "datasets": types.SimpleNamespace(Dataset=object, load_dataset=None),
+        "checkpoint_store": types.SimpleNamespace(),
     }
     for name, module in stubs.items():
         monkeypatch.setitem(sys.modules, name, module)

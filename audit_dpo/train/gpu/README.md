@@ -1,8 +1,8 @@
 # GPU training
 
-`MODEL` is `qwen3-0.6b`, `qwen3-1.7b` or `qwen3-1.7b-arena-hard` (Arena-Hard-Auto for published 1.7B methods,
-below); each one's settings are in `config.py` (`MODELS`), and each published DPO checkpoint's commit in `pins.json`,
-which the laptop's pipeline writes after each run.
+`MODEL` is `qwen3-0.6b`, `qwen3-1.7b`, `qwen3-1.7b-arena-hard` (Arena-Hard-Auto for published 1.7B methods,
+below), `qwen3-8b` or `qwen3-8b-replies` (Qwen3-8B on a spot B200, below); each one's settings are in `config.py`
+(`MODELS`), and each published checkpoint's commit in `pins.json`, which the laptop's pipeline writes after each run.
 
 ## Host
 
@@ -39,7 +39,7 @@ On the laptop, `make train-bundle` packs this folder and `dataset.json` (the pin
 
 | File | Used for | Without it |
 |---|---|---|
-| `/etc/secrets/hf` | uploads to `config.HF_ORG` (`auditdpo`): each DPO method as it finishes, `publish_dpo.py`, `publish_sft.py` | `dpo.py` and `publish_dpo.py` log a warning and keep everything in `out/`; `publish_sft.py` stops |
+| `/etc/secrets/hf` | uploads to `config.HF_ORG` (`auditdpo`): each DPO method as it finishes, `publish_dpo.py`, `publish_sft.py`, `qwen3-8b`'s checkpoint copies | `dpo.py` and `publish_dpo.py` log a warning and keep everything in `out/`; `publish_sft.py` stops |
 
 The token needs write access to `HF_ORG`; to publish elsewhere, change `HF_ORG` in `config.py`.
 
@@ -161,16 +161,39 @@ Arena-Hard rows) and `gen_summary_arena_hard.json`. Copy those two files of each
 `runs/qwen3-1.7b/<method>/seed42/` on the laptop, or let `make train-host` copy them (step 2 of "From the host to the
 laptop"). A rerun skips a method with `generations_done_arena_hard.json`.
 
+## Qwen3-8B on a spot B200
+
+```bash
+./run_and_stop_vast.sh qwen3-8b          # SFT, publish_sft.py, ref_cache.py, then Full, Selective and Audit DPO
+./run_and_stop_vast.sh qwen3-8b-replies  # then, on any one GPU of 80 GB or more: the three benchmarks' replies
+```
+
+`qwen3-8b` needs one NVIDIA B200: DPO keeps fp32 weights, gradients and Adam states, about 131 GB. Give the host at
+least 500 GB of disk, for two checkpoints of about 98 GB (DPO's; SFT's are about 49 GB), the SFT model and the base
+model's download, and a fast upload.
+
+Every 30 minutes (`save_minutes`, in place of `save_steps`), a run saves a checkpoint and copies it to the public
+`auditdpo/qwen3-8b-checkpoints` (`checkpoint_store.py`), beside the training: one folder per run (`sft/seed42`,
+`<method>/seed42`), each copy replacing the last in one commit. The run's `stored.json` names the step copied. A
+checkpoint saved while the copy before it runs stays on the host only. On a host without a whole checkpoint, a run
+downloads its folder and resumes from it.
+
+`publish_sft.py` writes `published.json`, from which the laptop pins the SFT checkpoint in `pins.json`, as `sft`.
+`ref_cache.py` computes the reference log-probs from the SFT model, as Full DPO computes them without a cache, so a
+resumed DPO run never computes them again. `qwen3-8b-replies` has `qwen3-8b`'s models and pins and runs only
+`generate.py`, for AlpacaEval, MT-Bench and Arena-Hard-Auto; it uploads nothing. The store keeps each run's last
+checkpoint: delete it once the four runs are published.
+
 ## Resume
 
 Rerun the same command.
 
 | Script | Finished, skipped on a rerun | A stopped run resumes from |
 |---|---|---|
-| `sft.py`, `dpo.py` | `done.json` | the newest `trainer_tmp/checkpoint-*` (at most 2 kept) |
+| `sft.py`, `dpo.py` | `done.json`, with `model/` or `published.json` | the newest whole `trainer_tmp/checkpoint-*` (at most 2 kept), else (`qwen3-8b`) the run's folder in `auditdpo/qwen3-8b-checkpoints`; the run's `train_log.jsonl` keeps the lines logged before it |
 | `two_fold_hardness.py` | `done.json` | each scored fold's `pair_losses_<fold>.parquet`, then `tmp_<fold>/checkpoint-*` |
 | `generate.py` | `generations_done.json` (`generations_done_arena_hard.json` for `qwen3-1.7b-arena-hard`) | `replies.partial.jsonl`, batch by batch |
-| DPO uploads | `published.json` | |
+| SFT and DPO uploads | `published.json` | |
 
 To redo a run, delete its folder; to redo only its replies, delete `generations_done.json` and
 `replies.partial.jsonl`.
@@ -185,6 +208,7 @@ out/
     checkpoints.json         each published run's repo and commit
     ref_logps_fp32/seed42/   Full DPO's reference log-probs: train.parquet, val.parquet (ref_cache.py: source.json)
     sft/seed42/              model/, train_log.jsonl, val_metrics.json, manifest.json, done.json, replies
+                             (qwen3-8b: published.json, stored.json)
     <method>/seed42/         model/, train_log.jsonl, pair_losses_train.parquet, pair_losses_val.parquet,
                              val_metrics.json, manifest.json, done.json, published.json, replies
     hardness_2fold/seed42/   pair_losses_heldout.parquet, pair_losses_<fold>.parquet, train_log_<fold>.jsonl,
@@ -207,12 +231,15 @@ second and the third.
    - it sends the bundle and starts the run, unless one is running there (it stops if that one runs another
      configuration), and shows setup's warnings, such as a missing key; a configuration that trains stops first if
      the host has no `/etc/secrets/hf` to publish its checkpoints with;
-   - it backs up `out/` to `runs/gpu_backup/<config>_<host>.tar` every 5 minutes; `make train-dashboard` adds the new
-     training logs in it to the MLflow dashboards, as `make pipeline HOST=...` does after each copy;
-   - when the run exits with code 0, it copies each file under 100 MB, but `replies.partial.jsonl`, into `runs/`; it
-     stops, copying nothing, if a host file would change a local file rather than add lines to it;
-   - it pins in `pins.json` the checkpoint each new DPO run's `gen_summary.json` names, and stops if one differs from
-     its pin;
+   - for `qwen3-8b` and `qwen3-8b-replies`, it first gives a host without `out/<model>/` the newest backup of that
+     configuration, a lost host's, so its runs go on;
+   - it backs up `out/` to `runs/gpu_backup/<config>_<host>.tar` every 5 minutes, each file under 100 MB but those
+     in `trainer_tmp/` and `model/`, and logs each run's step in `stored.json` when it changes; `make train-dashboard`
+     adds the new training logs in it to the MLflow dashboards, as `make pipeline HOST=...` does after each copy;
+   - when the run exits with code 0, it copies the same files, but `replies.partial.jsonl`, into `runs/`; it stops,
+     copying nothing, if a host file would change a local file rather than add lines to it;
+   - it pins in `pins.json` the checkpoint each new DPO run's `gen_summary.json` names, or, for a run without replies
+     (`qwen3-8b`'s, its SFT run's too), its `published.json`, and stops if one differs from its pin;
    - then stop or destroy the instance: `make train-host` leaves it running.
 
    `make pipeline MODEL=<model> PAY=True HOST=... CONFIG=...` does the same, checks each copied reply file holds all

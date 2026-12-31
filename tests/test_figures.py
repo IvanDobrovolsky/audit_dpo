@@ -169,7 +169,7 @@ def test_the_overview_reads_its_counts_from_the_results_in_config_order():
     assert list(counts.sets.index[counts.sets.flipped > 0]) == list(audit_dpo.config.SWAPPING)  # the flips' arrows
     runs = eval_table.judged(pd.read_csv(score.OUT))
     # in config order, the runs judged in full: one judged later is absent until then
-    judged = {m: set(runs.arm[runs.model == m]) for m in audit_dpo.config.TRAINED_MODELS}
+    judged = {m: set(runs.arm[runs.model == m]) for m in audit_dpo.config.TRAINED_MODELS if (runs.model == m).any()}
     assert counts.arms == {m: [a for a in audit_dpo.config.MODEL_ARMS[m] if a in judged[m]] for m in judged}
     judges = set(pd.read_csv(score.OUT).judge) - set(audit_dpo.eval.config.RETIRED)  # a retired judge is not shown
     assert counts.judges[0] == audit_dpo.eval.config.MAIN_JUDGE and set(counts.judges) == judges

@@ -9,6 +9,7 @@ import logging
 import time
 from pathlib import Path
 
+import checkpoint_store
 import common
 import config
 import pair_metrics
@@ -105,9 +106,10 @@ def run_sft(
 ) -> Path:
     """Run 1-epoch SFT on the model's Qwen3 base and save weights, logs, val_metrics.json, manifest.json and done.json."""
     folder = common.run_dir("sft", seed, out_dir)
-    if common.is_done(folder):
+    if common.trained(folder):
         logger.info("sft seed%s: already done at %s; skipping", seed, folder)
         return folder
+    callbacks = checkpoint_store.callbacks(folder)  # fetches the last copied checkpoint first
     t0 = time.monotonic()
     common.set_deterministic(seed)
     tokenizer = common.load_tokenizer(config.BASE_MODEL, config.BASE_MODEL_REVISION)
@@ -151,10 +153,10 @@ def run_sft(
         train_dataset=train_ds,
         eval_dataset=eval_ds,
         processing_class=tokenizer,
-        callbacks=[common.JsonlLogCallback(folder / "train_log.jsonl")],
+        callbacks=callbacks,
     )
     logger.info("sft seed%s: training on %s examples (eval %s)", seed, len(train_ds), len(eval_ds))
-    resume = common.latest_checkpoint(folder / "trainer_tmp")
+    resume = common.resume_point(folder)
     train_out = trainer.train(resume_from_checkpoint=resume)
     eval_metrics = trainer.evaluate()
     common.save_weights_only(trainer.model, tokenizer, folder)

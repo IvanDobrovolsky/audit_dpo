@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+import checkpoint_store
 import common
 import config
 import pair_dpo
@@ -119,7 +120,7 @@ def run_dpo_arm(
 ) -> Path:
     """Train one DPO arm and write weights, train_log.jsonl, pair_losses_{train,val}.parquet, val_metrics and done."""
     folder = common.run_dir(method, seed, out_dir)
-    if common.is_done(folder):
+    if common.trained(folder):
         logger.info("%s seed%s: already done at %s; skipping", method, seed, folder)
         return folder
     t0 = time.monotonic()
@@ -131,6 +132,7 @@ def run_dpo_arm(
     has_cache = cached_train is not None and cached_eval is not None
     if not has_cache and method != config.HARDNESS_METHOD:  # every method shares Full DPO's reference log-probs
         raise SystemExit(f"dpo: no reference log-probs for {method} in {ref_dir}; run ref_cache.py first")
+    callbacks = checkpoint_store.callbacks(folder)  # fetches the last copied checkpoint first
     tokenizer = common.load_tokenizer(sft_source, sft_rev)
     model = common.load_model(sft_source, sft_rev, fp32_weights=True)
     ref_model = None if has_cache else common.load_model(sft_source, sft_rev, fp32_weights=True)
@@ -152,7 +154,7 @@ def run_dpo_arm(
         train_ds,
         eval_ds,
         args,
-        [common.JsonlLogCallback(folder / "train_log.jsonl")],
+        callbacks,
         cached_train_ref=cached_train,
         cached_eval_ref=cached_eval,
     )
@@ -165,7 +167,7 @@ def run_dpo_arm(
         sft_source,
         cached_train is not None,
     )
-    resume = common.latest_checkpoint(folder / "trainer_tmp")
+    resume = common.resume_point(folder)
     trainer.restore_train_rows(resume)
     trainer.train(resume_from_checkpoint=resume)
     train_pairs, val_pairs = _pair_tables(trainer, method, train_ds, eval_ds)

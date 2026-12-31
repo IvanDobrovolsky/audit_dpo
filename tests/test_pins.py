@@ -17,7 +17,11 @@ def test_the_repo_s_file_is_as_the_pipeline_writes_it_and_the_gpu_host_reads_its
     assert pins_copy.read_bytes() == text  # so a pin the pipeline adds changes only its own line
     monkeypatch.setattr(sys, "argv", ["generate.py", "qwen3-0.6b"])
     models = load_training_module("config").MODELS
-    assert {model: models[model].dpo_model_revisions for model in config.TRAINED_MODELS} == pins.read().checkpoints
+    for model in config.TRAINED_MODELS:  # an SFT checkpoint the pipeline pinned too, as "sft"; others are in config.py
+        pinned = pins.read().checkpoints.get(model, {})
+        assert models[model].dpo_model_revisions == {arm: commit for arm, commit in pinned.items() if arm != "sft"}
+        assert "sft" not in pinned or models[model].sft_model_revision == pinned["sft"]
+    assert set(pins.read().checkpoints) <= set(config.TRAINED_MODELS)
 
 
 def test_a_new_checkpoint_is_pinned_after_the_others_and_a_known_one_changes_nothing(pins_copy, confirmed_unpinned):

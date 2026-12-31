@@ -36,9 +36,13 @@ FLIPPED = "audit_dpo"  # the method that swaps the answers of the pairs the pane
 ADDED_BACK = {"confirmed_dpo": ("Confirmed",), "confirmedflipped_dpo": ("Confirmed", "Reversed")}
 SWAPPING = (FLIPPED, "confirmedflipped_dpo")  # the training sets that swap the answers of the panel's flips
 TRAINING_SETS = (*METHODS, *ADDED_BACK)  # every published DPO training set, one per method
-TRAINED_MODELS = ("qwen3-0.6b", "qwen3-1.7b")
 ARMS = ("sft", *METHODS)  # the GPU's generate.py answers the benchmarks with the SFT model and every method's
-MODEL_ARMS = {model: (*ARMS, *ADDED_BACK) for model in TRAINED_MODELS}  # the arms each model has
+MODEL_ARMS = {  # the arms each model has
+    "qwen3-0.6b": (*ARMS, *ADDED_BACK),
+    "qwen3-1.7b": (*ARMS, *ADDED_BACK),
+    "qwen3-8b": ("sft", "full_dpo", "selective_dpo", "audit_dpo"),  # added 2026-12-31, after the others' results
+}
+TRAINED_MODELS = tuple(MODEL_ARMS)
 SEEDS = (42,)  # as train/gpu/config.py
 # Display names, in the order figures and tables list them; the methods in ADDED_BACK are shown marked as post-hoc.
 ARM_NAMES = {
@@ -52,7 +56,11 @@ ARM_NAMES = {
     "confirmed_dpo": "Confirmed DPO",
     "confirmedflipped_dpo": "Confirmed+Flipped DPO",
 }
-MODEL_NAMES = {"qwen3-0.6b": ("Qwen3-0.6B", "0.6B"), "qwen3-1.7b": ("Qwen3-1.7B", "1.7B")}  # name and size
+MODEL_NAMES = {  # name and size
+    "qwen3-0.6b": ("Qwen3-0.6B", "0.6B"),
+    "qwen3-1.7b": ("Qwen3-1.7B", "1.7B"),
+    "qwen3-8b": ("Qwen3-8B", "8B"),
+}
 
 
 class Pin(BaseModel):
@@ -93,7 +101,7 @@ Commit = Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
 
 
 class Pins(BaseModel):
-    """The commits in PINS_FILE: the eval revision and, by model and method, each published DPO checkpoint."""
+    """The commits in PINS_FILE: the eval revision and, by model and arm, each published checkpoint the pipeline pinned."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

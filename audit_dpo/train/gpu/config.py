@@ -32,6 +32,9 @@ class ModelConfig:
     # only gen_benchmarks are generated after them.
     extends_published: bool = False
     arm_stages: tuple[str, ...] = ("ref_cache", "dpo", "generate", "publish_dpo")  # what run_all.py runs for named arms
+    # Over 0: a checkpoint every this many minutes in place of every save_steps, each copied to <HF_ORG>/<slug>-checkpoints
+    # (checkpoint_store.py), and a new host gets the outputs the last one left, so a run a lost spot host stopped goes on.
+    save_minutes: int = 0
 
 
 # Each model's published DPO checkpoints, method -> commit: the commit whose weights answered the benchmarks
@@ -80,6 +83,30 @@ MODELS = {
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
         dpo_model_revisions=CHECKPOINTS["qwen3-1.7b"],
     ),
+    # Added 2026-12-31, after the smaller models' results: SFT, then Full, Selective and Audit DPO on one spot NVIDIA
+    # B200 (DPO's fp32 weights, gradients and Adam states take about 131 GB); qwen3-8b-replies answers the benchmarks.
+    "qwen3-8b": ModelConfig(
+        base_model="Qwen/Qwen3-8B-Base",
+        base_model_revision="49e3418fbbbca6ecbdf9608b4d22e5a407081db4",
+        slug="qwen3-8b",
+        stages=("sft", "publish_sft", "ref_cache", "dpo"),
+        sft_batch_size=8,
+        sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B and 1.7B
+        sft_save_steps=0,  # saved every save_minutes instead
+        dpo_batch_size=4,
+        dpo_grad_accum=32,  # effective batch size = 128, the same as 0.6B and 1.7B
+        dpo_save_steps=0,
+        dpo_precompute_ref_batch_size=16,
+        dataloader_num_workers=8,
+        dataset_num_proc=8,
+        dpo_gpu="NVIDIA B200",
+        # the pipeline pins the SFT checkpoint publish_sft.py publishes as "sft", with the DPO methods
+        sft_model_repo="auditdpo/qwen3-8b-sft" if "sft" in CHECKPOINTS.get("qwen3-8b", {}) else "",
+        sft_model_revision=CHECKPOINTS.get("qwen3-8b", {}).get("sft", ""),
+        dpo_model_revisions={m: c for m, c in CHECKPOINTS.get("qwen3-8b", {}).items() if m != "sft"},
+        arm_stages=("ref_cache", "dpo"),
+        save_minutes=30,
+    ),
 }
 # Arena-Hard-Auto for the published 1.7B runs (docs/overview.md, Next steps 1): the same model and pins, generate only.
 MODELS["qwen3-1.7b-arena-hard"] = replace(
@@ -88,6 +115,13 @@ MODELS["qwen3-1.7b-arena-hard"] = replace(
     arm_stages=("generate",),
     gen_benchmarks=("arena_hard",),
     extends_published=True,
+)
+# The 8B benchmark replies, from the checkpoints the qwen3-8b run published, on any one GPU of 80 GB or more.
+MODELS["qwen3-8b-replies"] = replace(
+    MODELS["qwen3-8b"],
+    stages=("generate",),
+    arm_stages=("generate",),
+    gen_benchmarks=("alpaca_eval", "mt_bench", "arena_hard"),
 )
 
 
@@ -204,6 +238,7 @@ DPO_EVAL_STEPS = 100
 DPO_SAVE_STEPS = MODEL.dpo_save_steps
 DPO_LOGGING_STEPS = 5
 SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints and delete trainer_tmp on completion
+SAVE_MINUTES = MODEL.save_minutes
 DPO_PRECOMPUTE_REF_BATCH_SIZE = MODEL.dpo_precompute_ref_batch_size
 
 DATALOADER_NUM_WORKERS = MODEL.dataloader_num_workers

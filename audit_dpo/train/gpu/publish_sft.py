@@ -76,10 +76,15 @@ def publish(folder: Path, repo_id: str) -> str:
 
 
 def main() -> None:
-    """Publish out/<model>/sft/seed<seed>/model and log the revision to pin."""
-    repo_id = f"{config.HF_ORG}/{config.MODEL_SLUG}-sft"
-    commit = publish(common.run_dir("sft", config.SEEDS[0]), repo_id)
-    logger.info("published %s at %s; pin it as sft_model_repo and sft_model_revision in config.py", repo_id, commit)
+    """Publish out/<model>/sft/seed<seed>/model once, and record the commit in published.json, which the laptop pins."""
+    folder, repo_id = common.run_dir("sft", config.SEEDS[0]), f"{config.HF_ORG}/{config.MODEL_SLUG}-sft"
+    if (folder / "published.json").is_file():
+        logger.info("publish_sft: %s is published; skipping", folder)
+        return
+    commit = publish(folder, repo_id)
+    url = f"https://huggingface.co/{repo_id}/tree/{commit}"
+    common.write_json(folder / "published.json", {"repo": repo_id, "revision": commit, "url": url})
+    logger.info("published %s at %s; the laptop's pipeline pins it in pins.json from published.json", repo_id, commit)
 
 
 if __name__ == "__main__":

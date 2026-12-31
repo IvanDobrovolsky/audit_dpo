@@ -26,6 +26,21 @@ def test_runs_with_no_replies_are_trained_first_on_the_model_s_gpu_with_the_judg
     assert "METHODS" not in every and every.endswith("CONFIG=qwen3-0.6b PAY=True")
 
 
+def test_a_model_whose_runs_are_published_but_not_answered_is_answered_on_any_gpu_of_80_gb(monkeypatch):
+    arms = list(audit_dpo.config.MODEL_ARMS["qwen3-8b"])
+    host = "HOST=root@<address>:<port>"
+    pins = audit_dpo.config.Pins(eval=audit_dpo.config.PINS.eval, checkpoints={})
+    monkeypatch.setattr(audit_dpo.config, "PINS", pins)
+    train = f"rent a host with one NVIDIA B200, then make pipeline MODEL=qwen3-8b {host} CONFIG=qwen3-8b"  # no replies
+    assert state.next_step(found(model="qwen3-8b", missing=arms), []) == train
+    pins = audit_dpo.config.Pins(eval=pins.eval, checkpoints={"qwen3-8b": dict.fromkeys(arms, "c" * 40)})
+    monkeypatch.setattr(audit_dpo.config, "PINS", pins)
+    answer = (
+        f"rent a host with one GPU of 80 GB or more, then make pipeline MODEL=qwen3-8b {host} CONFIG=qwen3-8b-replies"
+    )
+    assert state.next_step(found(model="qwen3-8b", missing=arms), []) == f"{answer} PAY=True"
+
+
 @pytest.mark.parametrize(
     "changes,step",
     [

@@ -77,19 +77,22 @@ def published(model: str, arm: str, repo: str, revision: str) -> Source:
     return Source(model=model, arm=arm, seed=seed, logs=logs, repo=repo, revision=revision)
 
 
+def commits(model: str) -> dict[str, tuple[str, str]]:
+    """Return the model's pinned runs, arm -> (repo, commit): its SFT run, once pinned, and each DPO run in pins.json."""
+    gpu = host.gpu_settings(model)
+    found = {"sft": (gpu.SFT_MODEL_REPO, gpu.SFT_MODEL_REVISION)} if gpu.SFT_MODEL_REPO else {}
+    dpo = {arm: commit for arm, commit in pins.read().checkpoints.get(model, {}).items() if arm in gpu.MODEL_NAMES}
+    return found | {arm: (f"{gpu.HF_ORG}/{model}-{gpu.MODEL_NAMES[arm]}", commit) for arm, commit in dpo.items()}
+
+
 def pinned(model: str) -> list[Source]:
     """Return the model's SFT run and each DPO run pinned in pins.json, with their published logs."""
-    gpu = host.gpu_settings(model)
-    commits = {"sft": (gpu.SFT_MODEL_REPO, gpu.SFT_MODEL_REVISION)}
-    dpo = pins.read().checkpoints.get(model, {})
-    commits |= {arm: (f"{gpu.HF_ORG}/{model}-{gpu.MODEL_NAMES[arm]}", commit) for arm, commit in dpo.items()}
-    return [published(model, arm, repo, revision) for arm, (repo, revision) in commits.items()]
+    return [published(model, arm, repo, revision) for arm, (repo, revision) in commits(model).items()]
 
 
 def copied(archive: Path) -> list[Source]:
     """Return the runs not pinned yet whose logs are in a copy of a host's outputs, out/<model>/<arm>/seed<seed>/."""
-    done = {(m, "sft") for m in audit_dpo.config.TRAINED_MODELS}
-    done |= {(model, arm) for model, arms in pins.read().checkpoints.items() for arm in arms}
+    done = {(model, arm) for model in audit_dpo.config.TRAINED_MODELS for arm in commits(model)}
     runs: dict[tuple[str, str, int], dict[str, str]] = {}
     written: dict[tuple[str, str, int], float] = {}
     with tarfile.open(archive) as tar:

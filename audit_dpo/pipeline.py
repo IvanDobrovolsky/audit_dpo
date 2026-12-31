@@ -91,7 +91,9 @@ def check_publishable(model: str, calls: dict[str, int]) -> None:
 class StudyFlow(FlowSpec):
     """The study for one model; each step skips the work done, so a rerun generates and pays only for what is new."""
 
-    model = Parameter("model", default="qwen3-1.7b", help="the model whose runs are judged: qwen3-0.6b or qwen3-1.7b")
+    model = Parameter(
+        "model", default="qwen3-1.7b", help="the model whose runs are judged: qwen3-0.6b, qwen3-1.7b or qwen3-8b"
+    )
     host = Parameter("host", default="", help="a GPU host, user@address:port, that runs --gpu-config first")
     gpu_config = Parameter("gpu-config", default="", help="the train/gpu/config.py configuration the host runs")
     methods = Parameter("methods", default="", help="the new methods the host trains, space-separated; default all")

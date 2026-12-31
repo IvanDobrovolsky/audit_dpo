@@ -1,4 +1,4 @@
-"""Seed the reference log-prob cache from Full DPO's published per-pair losses, for methods trained on a new host."""
+"""Write the reference log-prob cache: from Full DPO's published per-pair losses, or, with none, from the SFT model."""
 
 import json
 import logging
@@ -43,20 +43,48 @@ def seed_cache(folder: Path, full: DatasetDict, seed: int) -> None:
     common.write_json(folder / "source.json", source)
 
 
+def compute_cache(folder: Path, full: DatasetDict, seed: int) -> None:
+    """Write the cache from the SFT model's log-probs, computed as Full DPO computes them without one, then source.json."""
+    sft = common.sft_model_source(seed)
+    common.set_deterministic(seed)
+    tokenizer = common.load_tokenizer(*sft)
+    model = common.load_model(*sft, fp32_weights=True)
+    reference = common.load_model(*sft, fp32_weights=True)  # as Full DPO loads its policy and reference without one
+    args = pair_dpo.build_dpo_config(str(folder / "trainer_tmp"), seed)
+    trainer = pair_dpo.build_dpo_trainer(model, reference, tokenizer, full["train"], full["validation"], args, [])
+    trainer.get_train_dataloader()  # each computes its split's reference log-probs, as TRL does before training
+    trainer.get_eval_dataloader()
+    tables = {"train": trainer.reference_table("train"), "validation": trainer.reference_table("eval")}
+    for split, name in SPLITS.items():
+        path = folder / f"{name}.parquet"
+        path.unlink(missing_ok=True)  # a stopped attempt's file
+        pair_dpo.save_ref_logps_cache(path, full[split], tables[split])
+    published = common.run_dir("sft", seed) / "published.json"  # publish_sft.py's record, unless SFT came pinned
+    record = (
+        json.loads(published.read_text(encoding="utf-8")) if published.is_file() else dict(repo=sft[0], revision=sft[1])
+    )
+    source = {"repo": record["repo"], "revision": record["revision"], "sft_source": sft[0], "sft_revision": sft[1]}
+    common.write_json(folder / "source.json", source)
+
+
 def main() -> None:
-    """Write out/<model>/ref_logps_fp32/seed<seed>/, then stop unless it covers every pair of each method named."""
-    check_gpu()
+    """Write out/<model>/ref_logps_fp32/seed<seed>/, then stop unless it covers every pair of each method to train."""
+    seeded = config.HARDNESS_METHOD in config.DPO_MODEL_REVISIONS  # from the published Full DPO run, on its GPU type
+    if seeded:
+        check_gpu()
     named = [arg for arg in sys.argv[1:] if arg not in config.MODELS]
     common.check_methods("ref_cache", named)
     pointer = common.load_dataset_pointer()
     repo, revision = str(pointer["repo"]), str(pointer["revision"])
     full = load_dataset(repo, config.HARDNESS_METHOD, revision=revision)
-    methods = {method: load_dataset(repo, method, revision=revision) for method in named}
+    methods = {
+        method: load_dataset(repo, method, revision=revision) for method in named or common.model_methods(pointer)
+    }
     for seed in config.SEEDS:
         folder = common.run_dir(pair_dpo.REF_CACHE, seed)
         ran_here = common.is_done(common.run_dir(config.HARDNESS_METHOD, seed))  # its own run wrote the cache
         if not ran_here and not (folder / "source.json").is_file():
-            seed_cache(folder, full, seed)
+            (seed_cache if seeded else compute_cache)(folder, full, seed)
         for split, name in SPLITS.items():
             for method, ds in methods.items():
                 if pair_dpo.lookup_cached_ref_logps(folder / f"{name}.parquet", ds[split]) is None:

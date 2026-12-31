@@ -286,9 +286,9 @@ def test_each_expected_run_not_pulled_is_warned_of_and_the_pulled_ones_are_judge
     monkeypatch.setattr(jobs, "pulled_runs", lambda root: {RUN: calls()})
     assert list(judge.runs()) == [RUN]
     warned = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warned) == 2 * 9 - 1  # SFT, six methods and the two added after them, per model
-    for model in audit_dpo.config.TRAINED_MODELS:
-        for arm in ("audit_dpo", "confirmed_dpo", "confirmedflipped_dpo"):
+    assert len(warned) == sum(len(arms) for arms in audit_dpo.config.MODEL_ARMS.values()) - 1  # every arm, but one
+    for model, arms in audit_dpo.config.MODEL_ARMS.items():
+        for arm in arms[1:]:
             assert str(jobs.generations_path(audit_dpo.config.RUNS_DIR, model, arm, 42)) in "\n".join(warned)
     assert not any(str(pulled) in line for line in warned)
 

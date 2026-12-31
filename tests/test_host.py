@@ -2,6 +2,8 @@
 
 import io
 import json
+import logging
+import os
 import subprocess
 import sys
 import tarfile
@@ -176,6 +178,69 @@ def test_a_dpo_run_s_summary_with_no_published_checkpoint_stops_and_an_sft_run_s
     assert host.checkpoints(["qwen3-0.6b/sft/seed42/gen_summary.json"]) == {}
     with pytest.raises(SystemExit, match="names no published checkpoint"):
         host.checkpoints(["qwen3-0.6b/confirmed_dpo/seed42/gen_summary.json"])
+
+
+def test_a_run_that_trained_without_answering_is_pinned_by_its_upload_and_one_that_answered_by_its_replies(runs):
+    def put(name, revision):
+        (runs / name).parent.mkdir(parents=True, exist_ok=True)
+        (runs / name).write_text(json.dumps({"repo": "r", "revision": revision}), encoding="utf-8")
+
+    put("qwen3-8b/sft/seed42/published.json", "a" * 40)
+    put("qwen3-8b/full_dpo/seed42/published.json", "b" * 40)
+    put("qwen3-0.6b/confirmed_dpo/seed42/published.json", "c" * 40)  # uploaded again, with its replies
+    put("qwen3-0.6b/confirmed_dpo/seed42/gen_summary.json", "d" * 40)
+    put("qwen3-0.6b/selective_dpo/seed42/published.json", "e" * 40)  # collected apart from its replies' summary
+    put("qwen3-0.6b/selective_dpo/seed42/gen_summary.json", "f" * 40)
+    put("qwen3-8b/hardness_2fold/seed42/published.json", "0" * 40)  # no run of a method
+    collected = [
+        "qwen3-8b/hardness_2fold/seed42/published.json",
+        "qwen3-8b/sft/seed42/published.json",
+        "qwen3-8b/full_dpo/seed42/published.json",
+        "qwen3-0.6b/confirmed_dpo/seed42/published.json",
+        "qwen3-0.6b/confirmed_dpo/seed42/gen_summary.json",
+        "qwen3-0.6b/selective_dpo/seed42/published.json",
+    ]
+    assert host.checkpoints(collected) == {
+        "qwen3-8b": {"sft": "a" * 40, "full_dpo": "b" * 40},
+        "qwen3-0.6b": {"confirmed_dpo": "d" * 40},
+    }
+
+
+def test_a_new_host_for_a_spot_configuration_is_given_the_newest_copy_a_lost_host_left(runs, monkeypatch, caplog):
+    backups = runs / host.BACKUPS
+    backups.mkdir()
+    older, newer = backups / "qwen3-8b_root_198.51.100.1_22.tar", backups / "qwen3-8b_root_198.51.100.2_22.tar"
+    older.write_bytes(b"older")
+    newer.write_bytes(b"newer")
+    os.utime(older, (1, 1))
+    (backups / "qwen3-1.7b_root_198.51.100.3_22.tar").write_bytes(b"another configuration's")
+    fake = Fake(up=[])
+    monkeypatch.setattr(host, "run", fake)
+    caplog.set_level(logging.INFO)
+    host.restore(HOST, "qwen3-8b")
+    assert fake.sent[-1] == "mkdir -p /root/training_bundle && tar -xf - -C /root/training_bundle"
+    assert fake.stdin[-1] == b"newer" and newer.name in caplog.text
+
+    def back(address, command, stdin=None):  # the lost host itself, back with its disk
+        assert "test -d /root/training_bundle/out/qwen3-8b" in command
+        return b"found\n"
+
+    monkeypatch.setattr(host, "run", back)
+    host.restore(HOST, "qwen3-8b")
+    monkeypatch.setattr(host, "run", lambda address, command, stdin=None: pytest.fail(command))
+    host.restore(HOST, "qwen3-1.7b")  # no spot configuration: a lost host's run begins again
+
+
+def test_the_copies_leave_out_weights_and_checkpoints_and_log_each_run_s_last_one_copied_off(runs, monkeypatch, caplog):
+    stored = json.dumps({"repo": "auditdpo/qwen3-8b-checkpoints", "step": 120, "copied_utc": "t"}).encode()
+    torn = {"out/qwen3-8b/full_dpo/seed42/stored.json": b'{"repo": "auditdpo/qwen'}  # copied as the host wrote it
+    fake = Fake(up=[True, True, False], outputs={"out/qwen3-8b/sft/seed42/stored.json": stored} | torn)
+    monkeypatch.setattr(host, "run", fake)
+    caplog.set_level(logging.INFO)
+    host.wait(HOST, runs / "backup.tar")
+    assert caplog.text.count("checkpoints copied off the host: qwen3-8b/sft/seed42 step 120") == 1
+    finds = [command for command in fake.sent if "find out" in command]
+    assert len(finds) == 3 and all("! -path '*/trainer_tmp/*' ! -path '*/model/*'" in c for c in finds)
 
 
 def test_a_configuration_s_settings_are_read_as_the_host_reads_them_and_the_command_line_is_kept():

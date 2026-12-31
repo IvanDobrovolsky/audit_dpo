@@ -36,6 +36,8 @@ def setup_logging() -> None:
         "run_all",
         "publish_sft",
         "publish_dpo",
+        "ref_cache",
+        "checkpoint_store",
     ):
         logging.getLogger(name).setLevel(logging.INFO)
 
@@ -83,6 +85,9 @@ def sft_model_source(seed: int, out_dir: Path | None = None) -> tuple[str, str |
     local = run_dir("sft", seed, out_dir)
     if (local / "done.json").exists() and (local / "model").is_dir():
         return str(local / "model"), None
+    if (local / "published.json").is_file():  # a new host given the outputs of the host that published it
+        record = json.loads((local / "published.json").read_text(encoding="utf-8"))
+        return str(record["repo"]), str(record["revision"])
     if config.SFT_MODEL_REPO:
         return config.SFT_MODEL_REPO, config.SFT_MODEL_REVISION or None
     raise SystemExit(
@@ -93,6 +98,11 @@ def sft_model_source(seed: int, out_dir: Path | None = None) -> tuple[str, str |
 def is_done(folder: Path) -> bool:
     """Return whether a training run already wrote its completion marker."""
     return (folder / "done.json").exists()
+
+
+def trained(folder: Path) -> bool:
+    """Return whether an SFT or DPO run is finished with its weights here or published, not only marked done."""
+    return is_done(folder) and ((folder / "model").is_dir() or (folder / "published.json").is_file())
 
 
 def check_methods(script: str, named: list[str]) -> None:
@@ -106,16 +116,30 @@ def check_methods(script: str, named: list[str]) -> None:
         raise SystemExit(f"{script}: {published} are published; this host trains and uploads new methods only")
 
 
+def whole_checkpoints(tmp_dir: Path) -> list[Path]:
+    """Return the HF Trainer checkpoint-* directories under ``tmp_dir`` holding trainer_state.json, which it writes last."""
+    return [p for p in tmp_dir.glob("checkpoint-*") if (p / "trainer_state.json").is_file()]
+
+
 def latest_checkpoint(tmp_dir: Path) -> str | None:
-    """Return the newest HF Trainer checkpoint-* directory under ``tmp_dir`` for auto-resume, or None."""
-    if not tmp_dir.is_dir():
-        return None
-    ckpts = [p for p in tmp_dir.iterdir() if p.is_dir() and p.name.startswith("checkpoint-")]
+    """Return the newest whole HF Trainer checkpoint-* directory under ``tmp_dir`` for auto-resume, or None."""
+    ckpts = whole_checkpoints(tmp_dir)
     if not ckpts:
         return None
     newest = max(ckpts, key=lambda p: int(p.name.split("-")[-1]) if p.name.split("-")[-1].isdigit() else -1)
     logger.info("resuming from checkpoint %s", newest)
     return str(newest)
+
+
+def resume_point(folder: Path) -> str | None:
+    """Return a run's newest whole checkpoint to resume from, or None, with its log cut back to the lines before it."""
+    checkpoint = latest_checkpoint(folder / "trainer_tmp")
+    step = int(Path(checkpoint).name.split("-")[-1]) if checkpoint else -1  # with none, the run begins again
+    log = folder / "train_log.jsonl"
+    if log.is_file():  # a copy of it from a lost host may hold lines after the checkpoint, or end in part of one
+        lines = log.read_text(encoding="utf-8").split("\n")[:-1]
+        log.write_text("".join(f"{line}\n" for line in lines if json.loads(line)["step"] <= step), encoding="utf-8")
+    return checkpoint
 
 
 def cleanup_checkpoints(tmp_dir: Path) -> None:

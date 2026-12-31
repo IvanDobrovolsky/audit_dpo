@@ -1,5 +1,6 @@
 """Run a train/gpu configuration on a rented host over SSH: send the bundle, start or find the run, back up, collect."""
 
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 BUNDLE_DIR = "/root/training_bundle"  # where the bundle unpacks on the host
 MARK = "--- audit_dpo host ---"  # printed before a command's output, after any banner the host's shell prints
 BACKUPS = "gpu_backup"  # the folder under runs/ of each host run's latest copy of its outputs
+STORED = "stored.json"  # a run's last checkpoint copied off the host (train/gpu/checkpoint_store.py)
 
 
 def ssh(host: str) -> list[str]:
@@ -85,7 +87,8 @@ def start(host: str, args: str) -> None:
 def outputs(host: str, partial: bool) -> bytes:
     """Return a tar of the host's outputs under out/<model>/ below 100 MB a file, with or without partial replies."""
     skip = "" if partial else "! -name replies.partial.jsonl"
-    found = f"find out -mindepth 2 -type f -size -100M {skip} -print0"  # no model weights
+    # no weights, nor a checkpoint's or a model's small files, which a new host given them would take for whole ones
+    found = f"find out -mindepth 2 -type f -size -100M ! -path '*/trainer_tmp/*' ! -path '*/model/*' {skip} -print0"
     return run(host, f"cd {BUNDLE_DIR} && {found} | tar --null -T - -cf - || [ $? -eq 1 ]")  # 1: a file grew meanwhile
 
 
@@ -104,15 +107,30 @@ def follow(on_backup: Callable[[Path], None], backup: Path) -> None:
         logger.warning("host: the dashboards were not updated: %s: %s", type(e).__name__, e)
 
 
+def stored(archive: bytes) -> dict[str, int]:
+    """Return the step of each run's last checkpoint copied off the host, by run, from a copy of its outputs."""
+    found = {}
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar.getmembers():
+            path = PurePosixPath(member.name)
+            if member.isfile() and path.name == STORED:
+                with contextlib.suppress(ValueError):  # copied as the host wrote it: the next copy has it
+                    found[path.parent.relative_to("out").as_posix()] = json.loads(tar.extractfile(member).read())[
+                        "step"
+                    ]
+    return found
+
+
 def wait(
     host: str, backup: Path, every: float = 300, misses: int = 6, on_backup: Callable[[Path], None] | None = None
 ) -> None:
     """Back up the host's outputs every 5 minutes until its run ends; stop if the host is lost for 30 minutes."""
-    lost = 0
+    lost, copied = 0, {}
     while True:
         try:
             up = running(host)
-            save(backup, outputs(host, partial=True))
+            archive = outputs(host, partial=True)
+            save(backup, archive)
             lost = 0
         except (SystemExit, subprocess.TimeoutExpired) as e:  # a lost connection: the run goes on on the host
             lost += 1
@@ -121,6 +139,12 @@ def wait(
                 raise SystemExit(f"host: {host} unreachable {misses} times; the run may go on: run this again") from e
             up = True
         else:
+            if (found := stored(archive)) != copied:
+                logger.info(
+                    "host: checkpoints copied off the host: %s",
+                    ", ".join(f"{r} step {s}" for r, s in found.items()) or "none",
+                )
+                copied = found
             if on_backup:
                 follow(on_backup, backup)
         if not up:
@@ -156,15 +180,22 @@ def collect(archive: bytes) -> list[str]:
 
 
 def checkpoints(collected: list[str]) -> dict[str, dict[str, str]]:
-    """Return the DPO checkpoint each collected run answered with, model -> method -> commit, from its summary."""
+    """Return each collected run's checkpoint, model -> arm -> commit: the one its replies name, else its upload's."""
     found: dict[str, dict[str, str]] = {}
     for name in collected:
-        path = PurePosixPath(name)
+        path, record = PurePosixPath(name), audit_dpo.config.RUNS_DIR / name
         if path.name.startswith("gen_summary") and path.parts[1] in audit_dpo.config.TRAINING_SETS:
-            revision = json.loads((audit_dpo.config.RUNS_DIR / path).read_text(encoding="utf-8"))["revision"]
+            revision = json.loads(record.read_text(encoding="utf-8"))["revision"]
             if revision is None:  # dpo.py uploads each run before it answers, unless the host has no token
                 raise SystemExit(f"host: {name} names no published checkpoint; was /etc/secrets/hf on the host?")
-            found.setdefault(path.parts[0], {})[path.parts[1]] = revision
+        # A run trained without answering; one that answered may have uploaded its replies since, as a later commit.
+        elif path.name == "published.json" and path.parts[1] in ("sft", *audit_dpo.config.TRAINING_SETS):
+            if any(record.parent.glob("gen_summary*.json")):
+                continue
+            revision = json.loads(record.read_text(encoding="utf-8"))["revision"]
+        else:
+            continue
+        found.setdefault(path.parts[0], {})[path.parts[1]] = revision
     return found
 
 
@@ -178,6 +209,17 @@ def gpu_settings(name: str) -> ModuleType:
     finally:
         sys.argv = argv
     return module
+
+
+def restore(host: str, gpu_config: str) -> None:
+    """Give a host without a spot configuration's outputs the newest copy of them a lost host left, to go on from."""
+    settings = gpu_settings(gpu_config)
+    copies = sorted((audit_dpo.config.RUNS_DIR / BACKUPS).glob(f"{gpu_config}_*.tar"), key=lambda p: p.stat().st_mtime)
+    there = f"test -d {BUNDLE_DIR}/out/{settings.MODEL_SLUG} && echo found || true"
+    if not settings.SAVE_MINUTES or not copies or run(host, there).strip():
+        return
+    run(host, f"mkdir -p {BUNDLE_DIR} && tar -xf - -C {BUNDLE_DIR}", stdin=copies[-1].read_bytes())
+    logger.info("host: gave %s the outputs in %s; its run goes on from them", host, copies[-1].name)
 
 
 def check_token(host: str, gpu_config: str, methods: tuple[str, ...]) -> None:
@@ -198,6 +240,7 @@ def main(
     ended = len(exits(host))  # the runs that ended before this one
     if not running(host):
         check_token(host, gpu_config, methods)
+        restore(host, gpu_config)
         send_bundle(host)
         start(host, args)
     elif not (command := session(host)).endswith(f"run_and_stop_vast.sh {args}"):

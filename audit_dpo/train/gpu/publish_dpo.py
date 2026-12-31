@@ -41,7 +41,8 @@ def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
 def hub_base_model(sft_source: str) -> str:
     """Return the card's base_model: the SFT source if it is a Hub id, else the published SFT or the base model."""
     if Path(sft_source).is_absolute() or Path(sft_source).is_dir():
-        return config.SFT_MODEL_REPO or config.BASE_MODEL
+        published = Path(sft_source).parent / "published.json"  # beside the SFT run's model/, once publish_sft.py ran
+        return str(_read_json_if_exists(published).get("repo") or config.SFT_MODEL_REPO or config.BASE_MODEL)
     return sft_source
 
 

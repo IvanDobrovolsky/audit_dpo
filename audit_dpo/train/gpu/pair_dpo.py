@@ -176,10 +176,24 @@ class PairLoggingDPOTrainer(DPOTrainer):
         self._pair_records[split] = []
 
     def _save_checkpoint(self, model: PreTrainedModel, trial: object) -> None:
-        """Save the checkpoint together with the train rows recorded so far."""
-        super()._save_checkpoint(model, trial)
+        """Save the train rows recorded so far, then the checkpoint, whose trainer_state.json, written last, marks it whole."""
         folder = Path(self._get_output_dir(trial)) / f"{PREFIX_CHECKPOINT_DIR}-{self.state.global_step}"
+        folder.mkdir(parents=True, exist_ok=True)
         self.pair_table("train").to_parquet(folder / TRAIN_ROWS_FILE, index=False)
+        super()._save_checkpoint(model, trial)
+
+    def reference_table(self, split: str) -> pd.DataFrame:
+        """Return each pair's precomputed reference log-probs in ``split``, train or eval, by prompt_id."""
+        dataset, lookup = (
+            (self.train_dataset, self._train_lookup) if split == "train" else (self.eval_dataset, self._eval_lookup)
+        )
+        return pd.DataFrame(
+            {
+                "prompt_id": [lookup[i] for i in dataset["pair_idx"]],
+                "ref_chosen_logp": dataset["ref_chosen_logps"],
+                "ref_rejected_logp": dataset["ref_rejected_logps"],
+            }
+        )
 
     def restore_train_rows(self, checkpoint: str | None) -> None:
         """Reload the train rows saved with checkpoint, so resuming from it keeps the pairs seen before it."""

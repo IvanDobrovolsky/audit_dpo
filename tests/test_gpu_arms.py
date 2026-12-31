@@ -16,7 +16,11 @@ SIX = ["full_dpo", "selective_dpo", "audit_dpo", "rand50_dpo", "len50_dpo", "eas
 POINTER = {
     "repo": "auditdpo/train",
     "revision": "r1",
-    "methods": {"qwen3-0.6b": SIX, "qwen3-1.7b": [*SIX, "confirmed_dpo", "confirmedflipped_dpo"]},
+    "methods": {
+        "qwen3-0.6b": SIX,
+        "qwen3-1.7b": [*SIX, "confirmed_dpo", "confirmedflipped_dpo"],
+        "qwen3-8b": ["full_dpo", "selective_dpo", "audit_dpo"],
+    },
 }
 SFT = ("auditdpo/qwen3-1.7b-sft", "416063e281b929eddc7b53f4b3b2fe2b355c4eda")
 
@@ -132,7 +136,7 @@ def _load_dpo(monkeypatch, argv, common, tcfg=None):
         "pair_dpo": types.SimpleNamespace(PairLoggingDPOTrainer=object),
         "datasets": types.SimpleNamespace(Dataset=object, load_dataset=loaded),
     }
-    stubs |= {name: types.SimpleNamespace() for name in ("pair_metrics", "publish_dpo", "torch")}
+    stubs |= {name: types.SimpleNamespace() for name in ("pair_metrics", "publish_dpo", "torch", "checkpoint_store")}
     return _load("dpo", monkeypatch, argv, stubs, tcfg)[1]
 
 
@@ -231,7 +235,7 @@ def test_a_run_s_manifest_names_where_its_reference_log_probs_came_from(tmp_path
 def test_an_arm_without_full_dpo_s_reference_log_probs_stops_before_loading_a_model(tmp_path, monkeypatch):
     common = _common(
         run_dir=lambda method, seed, out_dir=None: tmp_path / method,
-        is_done=lambda folder: False,
+        trained=lambda folder: False,
         set_deterministic=lambda seed: None,
         sft_model_source=lambda seed, out_dir=None: ("auditdpo/qwen3-1.7b-sft", "416"),
     )
@@ -333,6 +337,97 @@ def test_a_stopped_seeding_is_redone_and_a_host_that_ran_full_dpo_keeps_its_own_
     _, ref_cache, seen = _load_ref_cache(tmp_path, monkeypatch, argv, covered={"confirmedflipped_dpo"}, ran_full=True)
     ref_cache.main()
     assert seen["saved"] == seen["fetched"] == []
+
+
+def test_with_no_published_full_dpo_run_the_cache_is_computed_once_from_the_sft_model_as_full_dpo_would(
+    tmp_path, monkeypatch
+):
+    seen, saved, models = [], [], iter(["policy", "reference"])
+    local = (str(tmp_path / "sft" / "seed42" / "model"), None)
+
+    class Trainer:
+        def get_train_dataloader(self):
+            seen.append("train reference log-probs")
+
+        def get_eval_dataloader(self):
+            seen.append("eval reference log-probs")
+
+        def reference_table(self, split):
+            return pd.DataFrame({"prompt_id": [split]})
+
+    def build(model, reference, tokenizer, train, val, args, callbacks):
+        seen.append((model, reference, tokenizer, train, val, args, callbacks))
+        return Trainer()
+
+    def write(path, payload):  # as common's: its folder made first
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    common = _common(
+        run_dir=lambda method, seed: tmp_path / method / f"seed{seed}",
+        is_done=lambda folder: False,
+        write_json=write,
+        sft_model_source=lambda seed: local,
+        set_deterministic=lambda seed: seen.append(f"seed {seed}"),
+        load_tokenizer=lambda source, revision: "tokenizer",
+        load_model=lambda source, revision, fp32_weights: fp32_weights and next(models),
+    )
+    pair_dpo = types.SimpleNamespace(
+        REF_CACHE="ref_logps_fp32",
+        build_dpo_config=lambda output_dir, seed: (Path(output_dir).name, seed),
+        build_dpo_trainer=build,
+        save_ref_logps_cache=lambda path, raw, pairs: saved.append((path.name, raw, list(pairs.prompt_id))),
+        lookup_cached_ref_logps=lambda path, raw: ([0.0], [0.0]),
+    )
+    loaded = lambda repo, method, revision: {s: f"{method}/{s}@{revision}" for s in ("train", "validation")}  # noqa: E731
+    stubs = {
+        "common": common,
+        "pair_dpo": pair_dpo,
+        "torch": types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: True, get_device_name=str)),
+        "datasets": types.SimpleNamespace(DatasetDict=dict, load_dataset=loaded),
+        "huggingface_hub": types.SimpleNamespace(hf_hub_download=None, HfApi=object),
+    }
+    monkeypatch.setattr(sys, "argv", ["ref_cache.py", "qwen3-8b"])
+    tcfg = load_training_module("config")
+    monkeypatch.setattr(tcfg, "DPO_MODEL_REVISIONS", {})  # no Full DPO run of its own published yet
+    _, publish_dpo = _load("publish_dpo", monkeypatch, ["qwen3-8b"], stubs, tcfg)
+    monkeypatch.setitem(sys.modules, "publish_dpo", publish_dpo)
+    _, ref_cache = _load("ref_cache", monkeypatch, ["qwen3-8b"], stubs, tcfg)
+    published = tmp_path / "sft" / "seed42" / "published.json"
+    published.parent.mkdir(parents=True)
+    published.write_text(json.dumps({"repo": "auditdpo/qwen3-8b-sft", "revision": "c" * 40}), encoding="utf-8")
+    ref_cache.main()  # on any GPU: the host's is not checked
+    train, val = "full_dpo/train@r1", "full_dpo/validation@r1"
+    assert seen == [
+        "seed 42",
+        ("policy", "reference", "tokenizer", train, val, ("trainer_tmp", 42), []),
+        "train reference log-probs",
+        "eval reference log-probs",
+    ]
+    assert saved == [("train.parquet", train, ["train"]), ("val.parquet", val, ["eval"])]
+    source = json.loads((tmp_path / "ref_logps_fp32" / "seed42" / "source.json").read_text(encoding="utf-8"))
+    assert source == {
+        "repo": "auditdpo/qwen3-8b-sft",
+        "revision": "c" * 40,
+        "sft_source": local[0],
+        "sft_revision": None,
+    }
+    seen.clear()
+    ref_cache.main()
+    assert seen == []  # a complete cache is kept
+
+
+def test_run_all_skips_the_sft_run_and_its_upload_once_an_sft_checkpoint_is_pinned(monkeypatch):
+    ran = []
+    tcfg, run_all = _load("run_all", monkeypatch, ["qwen3-8b"], {"common": _common()})
+    monkeypatch.setattr(run_all.subprocess, "run", lambda args, check: ran.append(Path(args[2]).stem))
+    monkeypatch.setattr(tcfg, "SFT_MODEL_REPO", "")
+    run_all.main()
+    assert ran == ["sft", "publish_sft", "ref_cache", "dpo"]
+    ran.clear()
+    monkeypatch.setattr(tcfg, "SFT_MODEL_REPO", "auditdpo/qwen3-8b-sft")
+    run_all.main()
+    assert ran == ["ref_cache", "dpo"]
 
 
 def test_ref_cache_stops_on_another_gpu_type_or_a_reference_from_another_sft_checkpoint(tmp_path, monkeypatch):

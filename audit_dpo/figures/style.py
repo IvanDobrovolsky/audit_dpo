@@ -54,7 +54,7 @@ COLORS = {
     "confirmedflipped_dpo": "#000000",
 }
 REVERSED, CONTESTED, CONFIRMED = "#D55E00", "#D9D9D9", "#0072B2"  # the panel's verdict classes
-MODEL_COLORS = {"qwen3-0.6b": REVERSED, "qwen3-1.7b": CONFIRMED}
+MODEL_COLORS = {"qwen3-0.6b": REVERSED, "qwen3-1.7b": CONFIRMED, "qwen3-8b": "#009E73"}
 POST_HOC = "†"  # after the name of a method added after the first results (audit_dpo.config.ADDED_BACK)
 
 
