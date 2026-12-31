@@ -1,4 +1,4 @@
-"""Draw the study overview, data to benchmarks in one flow, every count read from results/: results/figure_overview.pdf."""
+"""Draw the study overview, data to benchmarks in one flow, its counts read from results/: figure_overview.pdf and .svg."""
 
 import dataclasses
 import itertools
@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 from matplotlib.axes import Axes
-from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
-from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Rectangle
+from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
 import audit_dpo.config
 import audit_dpo.eval.config
@@ -24,12 +24,12 @@ from audit_dpo.length import difficulty
 logger = logging.getLogger(__name__)
 
 OUT = audit_dpo.config.RESULTS / "figure_overview.pdf"
+SVG = audit_dpo.config.RESULTS / "figure_overview.svg"  # the README's copy: GitHub shows no PDF inside a page
 W, H = style.WIDTH, 1.5  # inches; the axes span the figure, so one data unit is one inch
 TOP = H - 0.22  # the band's top edge, under the stage names
 BAND = 0.84  # the band's height, the training-set chips'
 MID = TOP - BAND / 2  # every arrow runs along this line
 DETAIL = TOP - BAND - 0.05  # the top of the first line of text under the band
-EDGE = "#BDBDBD"  # box outlines
 CHIP, SMALL, BODY = 6, 6.5, 7  # font sizes
 E20, H50 = audit_dpo.config.E20, audit_dpo.config.H50
 # Each stage's name, left edge and width in inches, spaced so the text under neighbouring stages never meets.
@@ -49,7 +49,7 @@ CLASSES = {"Reversed": style.REVERSED, "Contested": style.CONTESTED, "Confirmed"
 
 @dataclasses.dataclass(frozen=True)
 class Counts:
-    """The numbers and keys the overview shows, each read from a results file."""
+    """The numbers and keys the overview shows, read from the results files and the config."""
 
     pairs: int
     e20: int
@@ -58,18 +58,18 @@ class Counts:
     audit: dict[str, int]
     panel: list[str]  # the panel's judges
     sets: pd.DataFrame  # each training set's pairs and flips, by method in display order
-    arms: dict[str, list[str]]  # each base model's runs on the benchmarks
+    models: list[str]  # the base models, each trained with every run of the study's final design
+    arms: list[str]  # those runs: SFT, then each method, judged yet or not
     judges: list[str]  # the benchmark judges, the main one first
 
 
 def read_counts() -> Counts:
-    """Return the overview's numbers from the panel and length results, the training sets and the benchmark runs."""
+    """Return the overview's numbers and judges from the results files, its models and their runs from the config."""
     results = audit_dpo.config.RESULTS
     summary = json.loads((results / "panel_summary.json").read_text(encoding="utf-8"))
     slices, h50 = summary["q1"]["slices"], summary["q1"]["slices"][H50]["all"]
     sets = pd.read_csv(composition.OUT).set_index("method")
     runs = eval_table.judged(pd.read_csv(score.OUT))
-    models = style.ordered(runs.model, audit_dpo.config.MODEL_NAMES)
     return Counts(
         pairs=json.loads(difficulty.OUT.read_text(encoding="utf-8"))["uf_n"],
         e20=slices[E20]["all"]["pairs"],
@@ -78,7 +78,8 @@ def read_counts() -> Counts:
         audit=json.loads((results / "panel_audit.json").read_text(encoding="utf-8"))["pairs_by_part"],
         panel=style.ordered([row["judge"] for row in summary["job_counts"]], audit_dpo.panel.config.JUDGE_NAMES),
         sets=sets.loc[style.ordered(sets.index, audit_dpo.config.ARM_NAMES)],
-        arms={m: style.ordered(runs.arm[runs.model == m], audit_dpo.config.ARM_NAMES) for m in models},
+        models=style.ordered(audit_dpo.config.MODEL_ARMS, audit_dpo.config.MODEL_NAMES),
+        arms=style.ordered(set(itertools.chain(*audit_dpo.config.MODEL_ARMS.values())), audit_dpo.config.ARM_NAMES),
         judges=style.ordered(runs.judge, audit_dpo.eval.config.JUDGE_NAMES),
     )
 
@@ -88,23 +89,6 @@ def chips(methods: list[str]) -> tuple[dict[str, float], float]:
     step = min(0.145, (BAND + 0.04) / len(methods))
     top = MID + (len(methods) - 1) * step / 2
     return {method: top - i * step for i, method in enumerate(methods)}, 0.9 * step
-
-
-def tint(color: str, amount: float) -> tuple[float, ...]:
-    """Return a colour mixed with white, amount being the colour's share."""
-    return tuple(amount * c + 1 - amount for c in to_rgb(color))
-
-
-def box(ax: Axes, x: float, y: float, w: float, h: float, **props: str | float | tuple) -> None:
-    """Draw a rounded box with its lower left corner at x, y."""
-    props = {"facecolor": "white", "edgecolor": EDGE, "linewidth": 0.6} | props
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.035", **props))
-
-
-def arrow(ax: Axes, start: tuple[float, float], end: tuple[float, float], **props: str | float | tuple) -> None:
-    """Draw a thin arrow from start to end."""
-    props = {"arrowstyle": "-|>", "mutation_scale": 6, "linewidth": 0.6, "color": style.INK} | props
-    ax.add_patch(FancyArrowPatch(start, end, shrinkA=0, shrinkB=0, **props))
 
 
 def label(ax: Axes, stage: str, lines: list[str], colors: tuple[str, ...] = ()) -> None:
@@ -122,7 +106,7 @@ def draw_data(ax: Axes, counts: Counts) -> None:
     w, h, rows = 0.26, 0.66, 12
     top, pitch = MID + h / 2, h / rows
     shade = LinearSegmentedColormap.from_list("difficulty", ["#EDEDED", "#6E6E6E"])
-    box(ax, x, top - h, w, h)
+    style.box(ax, x, top - h, w, h)
     cell = (w - 0.08) / 2
     for i in range(rows):  # each row a pair, the chosen and the rejected answer, darker as it gets more difficult
         y = top - (i + 1) * pitch + 0.012
@@ -147,7 +131,7 @@ def raters(ax: Axes, stage: str, names: list[str], choices: list[int]) -> None:
     """Draw a box of raters, each choosing one answer of two: a checked radio button under A ≻ B or B ≻ A."""
     _, x, w = STAGES[stage]
     h = 0.14 + 0.12 * len(names)
-    box(ax, x, MID - h / 2, w, h)
+    style.box(ax, x, MID - h / 2, w, h)
     columns = [x + w - 0.26, x + w - 0.08]
     for column, preference in zip(columns, PREFERENCES, strict=True):
         ax.text(column, MID + h / 2 - 0.05, preference, ha="center", va="top", fontsize=5, color=style.MUTED)
@@ -186,66 +170,63 @@ def draw_verdicts(ax: Axes, counts: Counts) -> None:
 
 
 def set_lines(sets: pd.DataFrame) -> list[str]:
-    """Return the lines under the training sets: the flips, the range of their sizes, and the post-hoc mark if any."""
+    """Return the lines under the training sets: the flips, then the range of their sizes."""
     pairs, flipped = sets.pairs, sorted(set(sets.flipped[sets.flipped > 0]))
     # The flips first, so that the widest line sits under the audit's narrow second line.
-    lines = [f"flipped: {', '.join(f'{n:,}' for n in flipped)}", f"{pairs.min():,}–{pairs.max():,} pairs"]
-    return lines + ([f"{style.POST_HOC} post-hoc"] if sets.index.isin(list(audit_dpo.config.ADDED_BACK)).any() else [])
+    return [f"flipped: {', '.join(f'{n:,}' for n in flipped)}", f"{pairs.min():,}–{pairs.max():,} pairs"]
 
 
 def draw_sets(ax: Axes, counts: Counts) -> None:
-    """Draw each training set as a chip in its method's colour, a post-hoc one hollow and marked, and their sizes."""
+    """Draw each training set as a chip in its method's colour, and their sizes."""
     _, x, w = STAGES["sets"]
     centres, h = chips(list(counts.sets.index))
     for method, y in centres.items():
-        color, post_hoc = style.COLORS[method], method in audit_dpo.config.ADDED_BACK
-        look = {"facecolor": "white", "linestyle": (0, (2, 1))} if post_hoc else {"facecolor": tint(color, 0.2)}
-        box(ax, x, y - h / 2, w, h, edgecolor=color, linewidth=0.8, **look)
-        name = audit_dpo.config.ARM_NAMES[method] + (style.POST_HOC if post_hoc else "")
-        ax.text(x + w / 2, y, name, ha="center", va="center", fontsize=CHIP)
-    label(ax, "sets", set_lines(counts.sets), (style.REVERSED, style.INK, style.MUTED))
-
-
-def square(ax: Axes, x: float, y: float, size: float, arm: str) -> None:
-    """Draw a run's square centred on y in its method's colour, hollow for a post-hoc method."""
-    color = style.COLORS[arm]
-    look = {"facecolor": "white", "edgecolor": color, "linewidth": 0.5}
-    look = look if arm in audit_dpo.config.ADDED_BACK else {"facecolor": color, "linewidth": 0}
-    ax.add_patch(Rectangle((x, y - size / 2), size, size, **look))
+        color = style.COLORS[method]
+        style.box(ax, x, y - h / 2, w, h, edgecolor=color, linewidth=0.8, facecolor=style.tint(color, 0.2))
+        ax.text(x + w / 2, y, audit_dpo.config.ARM_NAMES[method], ha="center", va="center", fontsize=CHIP)
+    label(ax, "sets", set_lines(counts.sets), (style.REVERSED, style.INK))
 
 
 def draw_models(ax: Axes, counts: Counts) -> None:
     """Draw the base models, each trained once per method: a square per run in its method's colour."""
     _, x, w = STAGES["models"]
-    h = 0.5
-    box(ax, x, MID - h / 2, w, h)
+    rows = 0.11  # the distance between two models' rows
+    h = 0.34 + rows * (len(counts.models) - 1)
+    style.box(ax, x, MID - h / 2, w, h)
     ax.text(x + w / 2, MID + h / 2 - 0.06, "Qwen3 Base", ha="center", va="top", fontsize=SMALL, color=style.MUTED)
-    pitch = (w - 0.285) / (max(len(arms) for arms in counts.arms.values()) + 0.2)
-    for i, (model, arms) in enumerate(counts.arms.items()):
-        y = MID - 0.01 - i * 0.3 / len(counts.arms)
+    pitch = (w - 0.285) / (len(counts.arms) + 0.2)
+    for i, model in enumerate(counts.models):
+        y = MID + h / 2 - 0.24 - i * rows
         ax.text(x + 0.05, y, audit_dpo.config.MODEL_NAMES[model][1], ha="left", va="center", fontsize=BODY)
-        for j, arm in enumerate(arms):  # SFT, then each DPO method, a little apart
-            square(ax, x + 0.25 + (j + 0.4 * (j > 0)) * pitch, y, 0.8 * pitch, arm)
+        for j, arm in enumerate(counts.arms):  # SFT, then each DPO method, a little apart
+            size = 0.8 * pitch
+            left = x + 0.25 + (j + 0.4 * (j > 0)) * pitch
+            ax.add_patch(Rectangle((left, y - size / 2), size, size, facecolor=style.COLORS[arm], linewidth=0))
     label(ax, "models", ["SFT: UltraChat", "then DPO"])
 
 
 def draw_eval(ax: Axes, counts: Counts) -> None:
-    """Draw the two benchmarks, each with its score, and their judges under them, the main one first."""
+    """Draw each benchmark with its score; under them, the judges, the main one first, by its full name."""
     _, x, w = STAGES["eval"]
-    h, gap = 0.28, 0.08
-    for i, (name, unit) in enumerate([("AlpacaEval 2", "LC win rate"), ("MT-Bench", "score 1–10")]):
-        y = MID + gap / 2 - i * (h + gap)
-        box(ax, x, y, w, h)
-        ax.text(x + w / 2, y + h * 0.64, name, ha="center", va="center", fontsize=BODY)
+    benchmarks = audit_dpo.eval.config.BENCHMARK_NAMES
+    h, gap = 0.24, 0.06
+    top = MID + (len(benchmarks) * (h + gap) - gap) / 2
+    for i, (name, unit) in enumerate(benchmarks.values()):
+        y = top - h - i * (h + gap)
+        style.box(ax, x, y, w, h)
+        ax.text(x + w / 2, y + h * 0.66, name, ha="center", va="center", fontsize=BODY)
         ax.text(x + w / 2, y + h * 0.3, unit, ha="center", va="center", fontsize=SMALL, color=style.MUTED)
-    names = [audit_dpo.eval.config.JUDGE_NAMES[judge][1] for judge in counts.judges]  # short, to fit under the stage
-    label(ax, "eval", judge_lines(names))
+    names = audit_dpo.eval.config.JUDGE_NAMES
+    main, *others = counts.judges
+    label(
+        ax, "eval", judge_lines([names[main][0], *(names[judge][1] for judge in others)])
+    )  # the others' short names fit
 
 
 def judge_lines(names: list[str]) -> list[str]:
-    """Return the lines under the benchmarks: the main judge after "judges:", the others two a line, to fit the band."""
-    lines = [f"judges: {names[0]}", *(", ".join(names[i : i + 2]) for i in range(1, len(names), 2))]
-    return [f"{line}," for line in lines[:-1]] + lines[-1:]
+    """Return the lines under the benchmarks: "judges:", the main judge, then the others two a line, to fit the band."""
+    lines = [names[0], *(", ".join(names[i : i + 2]) for i in range(1, len(names), 2))]
+    return ["judges:", *(f"{line}," for line in lines[:-1]), lines[-1]]
 
 
 def draw_flow(ax: Axes, counts: Counts) -> None:
@@ -254,20 +235,20 @@ def draw_flow(ax: Axes, counts: Counts) -> None:
         if name in ("Verdicts", "Human audit"):
             continue
         centre = (x0 + w0 + x1) / 2
-        arrow(ax, (centre - 0.045, MID), (centre + 0.045, MID))
+        style.arrow(ax, (centre - 0.045, MID), (centre + 0.045, MID))
     _, vx, vw = STAGES["verdicts"]
     _, ax0, aw = STAGES["audit"]
     _, sx, _ = STAGES["sets"]
     start = vx + vw + 0.12  # past the verdicts' labels
     centre = (start + ax0) / 2
-    arrow(ax, (centre - 0.045, MID), (centre + 0.045, MID))  # like every other step; the audit checks the flips
+    style.arrow(ax, (centre - 0.045, MID), (centre + 0.045, MID))  # like every other step; the audit checks the flips
     centres, _ = chips(list(counts.sets.index))
     targets = [centres[method] for method in counts.sets.index[counts.sets.flipped > 0]]
     low = MID - 0.445  # under the verdicts' labels and the audit box
     route = [(vx + 0.075, MID - 0.38), (vx + 0.075, low), (sx - 0.07, low), (sx - 0.07, max(targets))]
     ax.plot(*zip(*route, strict=True), color=style.REVERSED, linewidth=0.6)
     for y in targets:
-        arrow(ax, (sx - 0.07, y), (sx - 0.005, y), color=style.REVERSED)
+        style.arrow(ax, (sx - 0.07, y), (sx - 0.005, y), color=style.REVERSED)
 
 
 def draw_audit(ax: Axes, counts: Counts) -> None:
@@ -304,9 +285,9 @@ def draw(counts: Counts) -> Figure:
 
 
 def figures() -> dict[Path, bytes]:
-    """Return the figure as PDF bytes by its path, drawn from the results files."""
+    """Return the figure as PDF bytes, and as SVG bytes for the README, by its path, drawn from the results files."""
     counts = read_counts()
-    return {OUT: style.pdf(lambda: draw(counts))}
+    return {OUT: style.pdf(lambda: draw(counts)), SVG: style.svg(lambda: draw(counts))}
 
 
 def main() -> None:

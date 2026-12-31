@@ -116,6 +116,7 @@ train-dashboard-ui: .venv/bin/python
 
 figures: .venv/bin/python
 	$(PY) -m audit_dpo.figures.overview
+	$(PY) -m audit_dpo.figures.engineering
 	$(PY) -m audit_dpo.figures.difficulty_map
 	$(PY) -m audit_dpo.figures.length
 	$(PY) -m audit_dpo.figures.audit

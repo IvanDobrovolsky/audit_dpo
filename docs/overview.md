@@ -1077,6 +1077,10 @@ gemma-2-9b-it-DPO and -SimPO, and Conifer-7B-DPO [post-hoc; verified: the same a
 | Wen | Data ingestion; length-control experiments and analysis |
 | All | Experiments, analysis, figures, code and paper |
 
+## Engineering system design
+
+<!-- show: figure_engineering.pdf -->
+
 ## Notes
 
 - 70 of the 60,679 training pairs have an empty answer in UltraFeedback itself (9 chosen, 61 rejected); they are kept.

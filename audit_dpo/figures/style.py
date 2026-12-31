@@ -1,15 +1,19 @@
-"""The figures' shared style: a Times-like font, quiet axes, colours, byte-stable PDFs and the keys' order."""
+"""The figures' shared style: a Times-like font, quiet axes, colours, diagram boxes, byte-stable files, the keys' order."""
 
 import io
 from collections.abc import Callable, Iterable, Mapping
 
 import matplotlib
+from matplotlib.axes import Axes
+from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 import audit_dpo.eval.config
 
 WIDTH = 5.5  # inches, the NeurIPS text width, so a figure prints at its own size
 INK, MUTED, RULE = "#222222", "#8C8C8C", "#E6E6E6"  # text and axes, secondary marks, grid and shading
+EDGE = "#BDBDBD"  # the outlines of the diagrams' boxes
 STYLE = {
     "font.family": "serif",
     "font.serif": ["STIXGeneral"],  # Times-like, as the NeurIPS body text, and shipped with matplotlib
@@ -40,6 +44,8 @@ STYLE = {
     "legend.frameon": False,
     "legend.handlelength": 1.4,
     "pdf.fonttype": 42,  # TrueType: conference checks reject Type 3 fonts
+    "svg.fonttype": "path",  # the README's SVG draws its text as shapes, so every browser shows this font
+    "svg.hashsalt": "audit_dpo",  # fixed element ids, so the SVG never changes
 }
 # Okabe and Ito's colour-blind-safe palette; Audit DPO, the method under study, has the strongest colour.
 COLORS = {
@@ -63,11 +69,38 @@ def figure(height: float, width: float = WIDTH) -> Figure:
     return Figure(figsize=(width, height), layout="constrained")
 
 
+def tint(color: str, amount: float) -> tuple[float, ...]:
+    """Return a colour mixed with white, amount being the colour's share."""
+    return tuple(amount * c + 1 - amount for c in to_rgb(color))
+
+
+def box(ax: Axes, x: float, y: float, w: float, h: float, **props: str | float | tuple) -> None:
+    """Draw a diagram's rounded box with its lower left corner at x, y."""
+    props = {"facecolor": "white", "edgecolor": EDGE, "linewidth": 0.6} | props
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.035", **props))
+
+
+def arrow(ax: Axes, start: tuple[float, float], end: tuple[float, float], **props: str | float | tuple) -> None:
+    """Draw a diagram's thin arrow from start to end."""
+    props = {"arrowstyle": "-|>", "mutation_scale": 6, "linewidth": 0.6, "color": INK} | props
+    ax.add_patch(FancyArrowPatch(start, end, shrinkA=0, shrinkB=0, **props))
+
+
 def pdf(draw: Callable[[], Figure]) -> bytes:
     """Return the figure draw builds, in the shared style, as PDF bytes with no creation date, so they never change."""
+    return _saved(draw, "pdf", {"CreationDate": None})
+
+
+def svg(draw: Callable[[], Figure]) -> bytes:
+    """Return the figure draw builds, in the shared style, as SVG bytes with no date, so they never change."""
+    return _saved(draw, "svg", {"Date": None})
+
+
+def _saved(draw: Callable[[], Figure], kind: str, metadata: dict[str, None]) -> bytes:
+    """Return the figure draw builds, in the shared style, as a file of the kind given, with the metadata given."""
     with matplotlib.rc_context(STYLE):
         buffer = io.BytesIO()
-        draw().savefig(buffer, format="pdf", metadata={"CreationDate": None})
+        draw().savefig(buffer, format=kind, metadata=metadata)
     return buffer.getvalue()
 
 

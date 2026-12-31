@@ -12,6 +12,7 @@ import audit_dpo.eval.score
 import audit_dpo.figures.audit
 import audit_dpo.figures.difficulty_map
 import audit_dpo.figures.docs_tables
+import audit_dpo.figures.engineering
 import audit_dpo.figures.eval_table
 import audit_dpo.figures.length
 import audit_dpo.figures.overview
@@ -72,6 +73,7 @@ def figure_outputs() -> dict[Path, str | bytes]:
     """Return every figure and the result tables of docs/overview.md, drawn from the results files."""
     scripts = (
         audit_dpo.figures.overview,
+        audit_dpo.figures.engineering,
         audit_dpo.figures.difficulty_map,
         audit_dpo.figures.length,
         audit_dpo.figures.audit,

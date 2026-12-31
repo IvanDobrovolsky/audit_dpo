@@ -21,6 +21,7 @@ import audit_dpo.eval.state
 import audit_dpo.figures.audit
 import audit_dpo.figures.difficulty_map
 import audit_dpo.figures.docs_tables
+import audit_dpo.figures.engineering
 import audit_dpo.figures.eval_table
 import audit_dpo.figures.length
 import audit_dpo.figures.overview
@@ -161,6 +162,7 @@ class StudyFlow(FlowSpec):
     def figures(self) -> None:
         """Draw the figures and fill docs/overview.md's result tables from the results files."""
         audit_dpo.figures.overview.main()
+        audit_dpo.figures.engineering.main()
         audit_dpo.figures.difficulty_map.main()
         audit_dpo.figures.length.main()
         audit_dpo.figures.audit.main()

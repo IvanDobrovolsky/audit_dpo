@@ -33,6 +33,7 @@ def test_the_overview_shows_every_results_file_and_each_show_line_draws(report):
     shows = report.SHOW.findall(text)
     kinds = [match[1] for match in docs_tables.BLOCK.finditer(text)]
     files = {path for path in RESULTS.iterdir() if path.is_file() and not path.name.startswith(".")}
+    files = {path.with_suffix(".pdf") if path.suffix == ".svg" else path for path in files}  # the README's copies
     assert {read(item) for item in [*kinds, *(item for item, _ in shows)] if item != "panel-prompt"} == files
     assert all(report.result(item, arguments) for item, arguments in shows)
 

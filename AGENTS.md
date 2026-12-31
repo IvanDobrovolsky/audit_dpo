@@ -101,10 +101,11 @@ checks, review).
   tables (`pairs.parquet`, `audit.parquet`). A rerun sends only the jobs not done.
 - Small final outputs are CSV or JSON in `results/`, named `<step>_<what>` and written directly by the script that
   computes them (`json.dumps(obj, indent=1, ensure_ascii=False) + "\n"` or `DataFrame.to_csv(index=False,
-  lineterminator="\n")`); there is no results module. Figures are PDFs, `figure_<what>.pdf`, written by
-  `figures/<what>.py` with no creation date, so they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py`
-  recomputes them, the audit files and the published tables in memory, and fails if any differs from its file or a
-  file in `results/` has no script.
+  lineterminator="\n")`); there is no results module. Figures are PDFs, `figure_<what>.pdf` (the overview and the
+  engineering system design also SVGs, which the README shows), written by `figures/<what>.py` with no creation date, so
+  they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py` recomputes them,
+  the audit files and the published tables in memory, and fails if any differs from its file or a file in `results/`
+  has no script.
 - Figures, the result tables in `docs/overview.md` (between `<!-- results: ... -->` markers, filled by `make figures`
   and checked by `make reproduce`) and notebooks that show the study's results take them only from `results/` files and
   never hardcode one (the report also reads each model's state from `runs/` and the pins, and recomputes the results

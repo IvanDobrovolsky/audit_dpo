@@ -1,4 +1,4 @@
-"""Tests of the figures: names for every key in config order, complete runs, the counts and gaps, byte-stable PDFs."""
+"""Tests of the figures: names for every key in config order, complete runs, the counts and gaps, byte-stable files."""
 
 import itertools
 import json
@@ -15,7 +15,7 @@ import audit_dpo.eval.config
 import audit_dpo.panel.config
 from audit_dpo.analysis import agreement, comparison, composition
 from audit_dpo.eval import score
-from audit_dpo.figures import audit, difficulty_map, eval_table, length, overview, rank_agreement, style
+from audit_dpo.figures import audit, difficulty_map, engineering, eval_table, length, overview, rank_agreement, style
 
 
 def test_every_key_has_a_display_name_next_to_its_definition():
@@ -23,6 +23,7 @@ def test_every_key_has_a_display_name_next_to_its_definition():
     assert list(audit_dpo.config.MODEL_NAMES) == list(audit_dpo.config.TRAINED_MODELS)
     assert set(audit_dpo.eval.config.JUDGES) <= set(audit_dpo.eval.config.JUDGE_NAMES)
     assert audit_dpo.eval.config.MAIN_JUDGE in audit_dpo.eval.config.JUDGES
+    assert list(audit_dpo.eval.config.BENCHMARK_NAMES) == list(audit_dpo.eval.config.BENCHMARK_JUDGES)
     assert list(audit_dpo.panel.config.JUDGE_NAMES) == list(audit_dpo.panel.config.JUDGES)
     assert set(audit_dpo.config.ARM_NAMES) <= set(style.COLORS)
     assert set(audit_dpo.config.MODEL_NAMES) <= set(style.MODEL_COLORS)
@@ -167,26 +168,25 @@ def test_the_overview_reads_its_counts_from_the_results_in_config_order():
     assert counts.pairs == audit_dpo.config.N_PAIRS and counts.panel == list(audit_dpo.panel.config.JUDGES)
     assert list(counts.sets.index) == list(audit_dpo.config.TRAINING_SETS)
     assert list(counts.sets.index[counts.sets.flipped > 0]) == list(audit_dpo.config.SWAPPING)  # the flips' arrows
-    runs = eval_table.judged(pd.read_csv(score.OUT))
-    # in config order, the runs judged in full: one judged later is absent until then
-    judged = {m: set(runs.arm[runs.model == m]) for m in audit_dpo.config.TRAINED_MODELS if (runs.model == m).any()}
-    assert counts.arms == {m: [a for a in audit_dpo.config.MODEL_ARMS[m] if a in judged[m]] for m in judged}
+    # the study's final design: every model, each with every run any model has, in config order, judged yet or not
+    planned = set(itertools.chain(*audit_dpo.config.MODEL_ARMS.values()))
+    assert counts.models == list(audit_dpo.config.MODEL_ARMS)
+    assert counts.arms == [arm for arm in audit_dpo.config.ARM_NAMES if arm in planned] and counts.arms[0] == "sft"
     judges = set(pd.read_csv(score.OUT).judge) - set(audit_dpo.eval.config.RETIRED)  # a retired judge is not shown
     assert counts.judges[0] == audit_dpo.eval.config.MAIN_JUDGE and set(counts.judges) == judges
-    assert overview.set_lines(counts.sets) == ["flipped: 4,213", "30,340–60,679 pairs", "† post-hoc"]
+    assert overview.set_lines(counts.sets) == ["flipped: 4,213", "30,340–60,679 pairs"]
 
 
-def test_the_lines_under_the_training_sets_give_each_flip_count_the_size_range_and_a_post_hoc_mark_if_needed():
+def test_the_lines_under_the_training_sets_give_each_flip_count_then_the_size_range():
     sets = pd.DataFrame({"pairs": [30340, 60679, 43804], "flipped": [0, 4213, 100]}, index=["a", "b", "c"])
     assert overview.set_lines(sets) == ["flipped: 100, 4,213", "30,340–60,679 pairs"]
-    sets.index = ["full_dpo", "audit_dpo", "confirmedflipped_dpo"]
-    assert overview.set_lines(sets)[-1] == "† post-hoc"
 
 
-def test_the_lines_under_the_benchmarks_give_the_main_judge_then_the_others_two_a_line():
-    assert overview.judge_lines(["Luna"]) == ["judges: Luna"]
-    assert overview.judge_lines(["Luna", "DeepSeek"]) == ["judges: Luna,", "DeepSeek"]
-    assert overview.judge_lines(["Luna", "DeepSeek", "Hy4"]) == ["judges: Luna,", "DeepSeek, Hy4"]
+def test_the_lines_under_the_benchmarks_give_the_main_judge_alone_then_the_others_two_a_line():
+    assert overview.judge_lines(["GPT-6 Luna"]) == ["judges:", "GPT-6 Luna"]
+    assert overview.judge_lines(["GPT-6 Luna", "DeepSeek"]) == ["judges:", "GPT-6 Luna,", "DeepSeek"]
+    assert overview.judge_lines(["GPT-6 Luna", "DeepSeek", "Hy4"]) == ["judges:", "GPT-6 Luna,", "DeepSeek, Hy4"]
+    assert overview.judge_lines(["GPT-6 Luna", "A", "B", "C"]) == ["judges:", "GPT-6 Luna,", "A, B,", "C"]
 
 
 def placed(draw):
@@ -204,6 +204,30 @@ def placed(draw):
 def test_every_text_of_the_overview_lies_inside_its_page():
     texts, outside = placed(lambda: overview.draw(overview.read_counts()))
     assert texts and outside == []
+
+
+def test_the_judges_box_names_each_api_then_its_judges_in_use_the_main_one_first_and_no_retired_one():
+    config = audit_dpo.eval.config
+    rows = engineering.judge_rows()
+    apis = [index for index, (_, size, _) in enumerate(rows) if size == engineering.SMALL]  # each API's row
+    served = {rows[i][0]: [text for text, _, _ in rows[i + 1 : j]] for i, j in itertools.pairwise([*apis, len(rows)])}
+    in_use = set(config.JUDGES) - set(config.RETIRED)
+    apis_of = {config.JUDGE_NAMES[judge][1]: engineering.PROVIDERS[config.API[judge]] for judge in in_use}
+    assert apis[0] == 0 and len(served) == len(apis) and rows[1][0] == config.JUDGE_NAMES[config.MAIN_JUDGE][1]
+    assert {name: api for api, names in served.items() for name in names} == apis_of
+    assert sum(map(len, served.values())) == len(apis_of)  # each judge once
+
+
+def test_every_text_of_the_engineering_figure_lies_inside_its_page_and_none_overlaps_another():
+    texts, outside = placed(engineering.draw)
+    assert texts and outside == []
+    assert [(a, b) for (a, box), (b, other) in itertools.combinations(texts, 2) if box.overlaps(other)] == []
+
+
+def test_the_readme_shows_the_svg_of_each_figure_drawn_for_it():
+    readme = (audit_dpo.config.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    for path in README:
+        assert f'src="{path.relative_to(audit_dpo.config.REPO_ROOT).as_posix()}"' in readme
 
 
 def test_every_text_of_the_benchmark_tables_lies_inside_its_page_and_none_overlaps_another():
@@ -233,8 +257,17 @@ def is_paper_pdf(data: bytes) -> bool:
     )
 
 
-@pytest.mark.parametrize("module", [overview, difficulty_map, length, audit, eval_table, rank_agreement])
-def test_each_figure_is_one_byte_stable_pdf_drawn_from_the_results_files(module):
+README = (overview.SVG, engineering.SVG)  # the figures the README shows, which GitHub shows only as images
+
+
+def is_readme_svg(data: bytes) -> bool:
+    """Return whether the bytes are an SVG with no date, no raster image and no text left for a browser's own font."""
+    return data.startswith(b"<?xml") and not any(mark in data for mark in (b"<dc:date>", b"<image", b"<text"))
+
+
+@pytest.mark.parametrize("module", [overview, engineering, difficulty_map, length, audit, eval_table, rank_agreement])
+def test_each_figure_is_one_byte_stable_pdf_drawn_from_the_results_files_and_the_readme_s_also_an_svg(module):
     first = module.figures()
-    assert list(first) == [module.OUT] and all(is_paper_pdf(data) for data in first.values())
-    assert first == module.figures()
+    assert first == module.figures() and is_paper_pdf(first.pop(module.OUT))
+    assert list(first) == [path for path in README if path.stem == module.OUT.stem]
+    assert all(map(is_readme_svg, first.values()))

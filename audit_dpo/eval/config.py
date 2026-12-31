@@ -73,6 +73,11 @@ ARENA_HARD_JUDGES = {
     name: API[name].Judge(**pin, max_tokens=4096, sampling={"temperature": 0}) for name, pin in JUDGES.items()
 }
 BENCHMARK_JUDGES = {"alpaca_eval": ALPACA_EVAL_JUDGES, "mt_bench": MT_BENCH_JUDGES, "arena_hard": ARENA_HARD_JUDGES}
+BENCHMARK_NAMES = {  # each benchmark's name and its score's, for the figures
+    "alpaca_eval": ("AlpacaEval 2", "LC win rate"),
+    "mt_bench": ("MT-Bench", "score 1–10"),
+    "arena_hard": ("Arena-Hard", "win rate"),
+}
 
 MAIN_JUDGE = "gpt-6-luna"  # gives the main numbers: the figures list it first and draw it filled, the others hollow
 JUDGE_NAMES = {  # each judge's name for legends and its short name for table headers
