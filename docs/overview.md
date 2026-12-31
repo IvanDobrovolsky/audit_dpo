@@ -653,7 +653,7 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
 |---|---|
 | one seed (42) per method and size: 12 DPO runs | the course deadline and budget |
 | max length 1,024 and prompt 512 from Selective DPO's recipe, under TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4, which that recipe ran (its README at `52653aa`), cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
-| AlpacaEval 2.0 and MT-Bench; Arena-Hard-Auto's code is kept but not run | budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
+| AlpacaEval 2.0 and MT-Bench for every run; Arena-Hard-Auto only for the nine Qwen3-1.7B runs, judged after the other two (Next steps 1); Qwen3-0.6B's waits for the team's decision | at first, budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
 | validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/pins.json`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
 | benchmark judges GPT-4o, GPT-6 Luna and DeepSeek V4.1 Flash, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and every judge gets GPT-4's MT-Bench reference answers |
 | Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
@@ -675,7 +675,8 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
   missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies, the two
   methods of step 6 added after the first results, the second judge's replacement, the main judge's replacement, the
-  runs after step 6 (Next steps) and the check of GPT-4o's answer order, all marked as such above.
+  runs after step 6 (Next steps), their reading with GPT-6 Luna and the check of GPT-4o's answer order, all marked as
+  such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -723,10 +724,11 @@ runs.
    against gpt-4-0314 matches AlpacaEval's and MT-Bench's. The pairs: Audit − Full, Audit − Selective, Confirmed −
    Selective, Confirmed+Flipped − Selective, Confirmed+Flipped − Confirmed and Confirmed+Flipped − Audit DPO. With
    GPT-4o, AlpacaEval's LC and MT-Bench give the same sign for the first five and opposite signs for the last [verified:
-   `results/analysis_comparison.csv`]. Its generation, judging and scoring code is in the repository and tested. It
-   is judged last, once every run of both sizes has its replies and every other call is done (decided 2026-12-30,
-   before any Arena-Hard-Auto call): `eval/judge.py` refuses its calls before then, and only the models in
-   `eval/config.py`'s `ARENA_HARD_MODELS` are judged and scored on it.
+   `results/analysis_comparison.csv`]. Its generation, judging and scoring code is in the repository and tested. A
+   model's Arena-Hard-Auto is judged last, once every run of that model has its replies and every other call on
+   them is done: `eval/judge.py` refuses its calls before then, and only the models in `eval/config.py`'s
+   `ARENA_HARD_MODELS` are judged and scored on it (decided 2026-12-30, before any Arena-Hard-Auto call: first for
+   both sizes together, then for each model on its own, so that Qwen3-1.7B does not wait for Qwen3-0.6B).
    Its rules, fixed on 2026-12-29 before any Arena-Hard-Auto reply was generated:
    - **Replies:** step 7's Arena-Hard-Auto decoding (greedy, up to 4,096 new tokens, 16 prompts a batch) from the nine
      models at the commits `train/gpu/pins.json` pins, all on one host and one GPU type (`qwen3-1.7b-arena-hard`,
@@ -741,10 +743,14 @@ runs.
    - **Differences:** each pair's difference in win rate against `gpt-4-0314`, with step 8's paired bootstrap over the
      500 questions, both games of a question together. Arena-Hard-Auto's resamples are drawn after AlpacaEval's and
      MT-Bench's, so no published interval changes. These 12 differences are not among step 8's 80 planned ones.
-   - **Reading, with GPT-6 Luna:** of the five pairs whose LC and MT-Bench differences have the same sign, count those
-     whose Arena-Hard-Auto difference has LC's sign: 4 or 5, the same direction; 3, unclear; 2 or fewer, against.
-     Confirmed+Flipped − Audit DPO is reported and not read. The reading decides nothing by itself: the team decides
-     Arena-Hard-Auto for 0.6B and step 3 after it.
+   - **Reading, with GPT-6 Luna:** of the first five pairs above, count those whose Arena-Hard-Auto difference has
+     the sign of GPT-6 Luna's LC difference: 4 or 5, the same direction; 3, unclear; 2 or fewer, against.
+     MT-Bench's signs and DeepSeek V4.1 Flash's are reported and decide nothing, and Confirmed+Flipped − Audit DPO
+     is reported and not read. The reading decides nothing by itself: the team decides Arena-Hard-Auto for 0.6B and
+     step 3 after it. The five pairs are those whose LC and MT-Bench differences have the same sign with GPT-4o;
+     with GPT-6 Luna, two of them do (Audit − Full and Confirmed+Flipped − Confirmed DPO) [verified:
+     `results/analysis_direction.csv`], so the pairs stay as named and the sign read is LC's (decided 2026-12-30,
+     after GPT-6 Luna's AlpacaEval and MT-Bench results and before any Arena-Hard-Auto judgment).
    - **What it cannot show:** each method ran once (seed 42), so a seed effect looks like a method effect on every
      benchmark; and the same judge, GPT-6 Luna, scores all three benchmarks, two of them against GPT-4 models' answers,
      so their agreement is not three independent checks.
