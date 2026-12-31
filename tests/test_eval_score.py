@@ -91,7 +91,7 @@ def arena_hard_holds(row):
     assert (row.ah_n_no_verdict, row.ah_n_rejected, row.ah_n_unanswered) == (0, 0, 0)
     assert (row.ah_reply_tokens_mean, row.ah_share_at_cap) == ((50 * 4096 + 450 * 7) / 500, 0.1)
     arena = pd.read_parquet(config.EVAL / "judgments_arena_hard.parquet")
-    assert len(arena) == 1000 * 2 and set(arena.verdict) == {"A=B", "B>A"} and arena.status.eq("ok").all()
+    assert len(arena) == 1000 * len(SENT) and set(arena.verdict) == {"A=B", "B>A"} and arena.status.eq("ok").all()
     assert arena.groupby(["judge", "game"]).verdict.agg(set).to_dict() == {
         (name, game): {"B>A" if game == 1 else "A=B"} for name in SENT for game in (1, 2)
     }
@@ -116,7 +116,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
 
     serve(monkeypatch, handle)
     judge.main()
-    assert len(posts) == (804 + 160 + 1000 + 2) * 2  # instruction 1 is a tie with no call; SLOW needs 2 more
+    assert len(posts) == (804 + 160 + 1000 + 2) * len(SENT)  # instruction 1 is a tie with no call; SLOW needs 2 more
     score.main()
     results = pd.read_csv(score.OUT)
     assert list(results.judge) == SENT and results.complete.all()  # retired GPT-4o logged no call: no row
@@ -135,7 +135,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     assert "platform" not in row  # the folds are the same on every platform
     arena_hard_holds(row)
     alpaca = pd.read_parquet(config.EVAL / "judgments_alpaca_eval.parquet")
-    assert len(alpaca) == 805 * 2 and alpaca.loc[alpaca.alpaca_index == 1, "status"].eq("unjudged").all()
+    assert len(alpaca) == 805 * len(SENT) and alpaca.loc[alpaca.alpaca_index == 1, "status"].eq("unjudged").all()
     assert set(alpaca[["model", "arm", "seed"]].itertuples(index=False, name=None)) == {("qwen3-0.6b", "sft", 42)}
     mine = alpaca[alpaca.judge == "gpt-6-luna"]  # the tables give the results again, as the Q3 analysis uses them
     gamed = pd.read_csv(audit_dpo.config.INPUTS["alpaca_eval_gamed"].path)
@@ -143,7 +143,7 @@ def test_the_results_hold_each_judge_s_scores_and_the_replies_lengths(pulled, mo
     assert (lc, c) == (pytest.approx(row.ae_lc_win_rate, abs=1e-5), pytest.approx(row.ae_lc_c, abs=1e-6))
     mt = pd.read_parquet(config.EVAL / "judgments_mt_bench.parquet")
     assert mt_bench.scores(mt[mt.judge == "gpt-6-luna"])["average"] == row.mt_average
-    assert mt.reply_empty.sum() == 2 and set(mt.reply_special_tokens) == {0, 2}  # one blank reply, for each judge
+    assert mt.reply_empty.sum() == len(SENT) and set(mt.reply_special_tokens) == {0, 2}  # one blank reply per judge
 
 
 def test_an_unanswered_call_leaves_its_run_incomplete_and_its_score_missing(pulled, monkeypatch):

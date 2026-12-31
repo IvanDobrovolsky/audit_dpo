@@ -7,7 +7,7 @@ EVAL = audit_dpo.config.RUNS_DIR / "eval"  # the judge calls' logs and the per-p
 WORKERS = 16  # calls in flight per judge, as the panel
 
 # The benchmark judges: GPT-4o gives the main numbers but is retired, and GPT-6 Luna judges in its place; DeepSeek V4.1
-# Flash is outside OpenAI, the panel's families and Qwen.
+# Flash and Hy4 Flash are outside OpenAI, the panel's families and Qwen.
 JUDGES = {
     "gpt-4o": {
         "model": "openai/gpt-4o-2024-08-06",
@@ -33,9 +33,18 @@ JUDGES = {
         "served_models": ("gpt-6-luna",),
         "options": {"reasoning_effort": "none", "store": False},  # no reasoning tokens, no stored completion
     },
+    "hy4-flash": {
+        "model": "tencent/hy4-flash",
+        "endpoint": "pearl-research/fp8",
+        "max_price": {"prompt": "0.05", "completion": "0.2"},
+        # replies name the alias; OpenRouter lists this endpoint as serving the 2026-11-16 snapshot
+        "served_models": ("tencent/hy4-flash", "tencent/hy4-flash-20261116"),
+        "served_provider": "Pearl Research",
+        "options": {"reasoning": {"effort": "none"}},  # its non-thinking mode, so AlpacaEval gets one token
+    },
 }
 # The module each judge's pin and calls go through: OpenRouter, or OpenAI's own API.
-API = {"gpt-4o": openrouter, "deepseek-v4.1-flash": openrouter, "gpt-6-luna": openai_api}
+API = {"gpt-4o": openrouter, "deepseek-v4.1-flash": openrouter, "gpt-6-luna": openai_api, "hy4-flash": openrouter}
 # OpenAI shuts gpt-4o-2024-08-06 down on 2027-01-14; the pinned Azure route's own date was not found. GPT-4o's logged
 # calls are still scored, but none is sent.
 RETIRED = ("gpt-4o",)
@@ -70,4 +79,5 @@ JUDGE_NAMES = {  # each judge's name for legends and its short name for table he
     "gpt-4o": ("GPT-4o", "GPT-4o"),
     "deepseek-v4.1-flash": ("DeepSeek V4.1 Flash", "DeepSeek"),
     "gpt-6-luna": ("GPT-6 Luna", "Luna"),
+    "hy4-flash": ("Hy4 Flash", "Hy4"),
 }

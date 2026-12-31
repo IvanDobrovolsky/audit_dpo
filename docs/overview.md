@@ -768,6 +768,27 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     - Flex may answer HTTP 429 when it has no capacity, and OpenAI is winding the Flex beta down, with no retirement
       date yet. Standard costs twice as much; the call key leaves the tier out, so the calls done stay done.
     - Retries wait 0, 2, 8 and 32 s, not the `retry-after-ms` or `Retry-After` header that Flex's guide asks for.
+  - **Third judge added after the results (decided 2026-12-30, before it judged):** Hy4 Flash (`tencent/hy4-flash`,
+    Pearl Research's fp8 endpoint, which serves the `tencent/hy4-flash-20261116` snapshot, zero data retention,
+    reasoning off) judges the nine 1.7B runs on all three benchmarks with step 7's protocols, AlpacaEval's one-token
+    cap included, and the 0.6B runs after them. It is outside OpenAI, the panel's families and Qwen: its architecture
+    is its own (`hy_v4_flash`) and its card names no base model; its weights are public under the Tencent Hy License
+    1.0, Apache 2.0 with a separate licence only for large model-as-a-service businesses [verified: `tencent/Hy4-flash`
+    on Hugging Face, 2026-12-30]. It was chosen on a smoke test of these settings, not on scores: on OpenRouter's
+    zero-data-retention endpoints, GLM-5.3 Flash and Mistral 5 Flash cannot switch reasoning off, Mistral Small 3.2 can
+    but dates from 2025-06, and Grok costs over ten times as much [verified: smoke tests and OpenRouter's model list,
+    2026-12-30]. In the smoke test a repeated AlpacaEval call gave the same logprobs, a repeated MT-Bench call the same
+    rating in other words, and Arena-Hard-Auto's two games the same winner. Its scores are reported and decide
+    nothing; every reading stays as fixed. Hy4 Flash judged the nine 1.7B runs on 2026-12-31, 03:31–05:05 UTC: 17,700
+    calls, none refused or unusable, every MT-Bench judgment rated; 17 Arena-Hard-Auto games took a second call, and
+    10 of the 9,000 ended without a verdict. It judged the nine 0.6B runs on 2026-12-31, 05:05–05:17 UTC: 8,681 calls,
+    none refused or unusable, every MT-Bench judgment rated [verified: its logs, `results/eval_benchmarks.csv`].
+  - **Compound score (decided 2026-12-30, after GPT-6 Luna's and DeepSeek V4.1 Flash's results, before Hy4 Flash's):**
+    per run and benchmark, the mean of GPT-6 Luna's, DeepSeek V4.1 Flash's and Hy4 Flash's scores (AlpacaEval's LC
+    win rate, MT-Bench's average, Arena-Hard-Auto's win rate), for runs all three judged; GPT-4o is left out. A pair's
+    compound difference is the mean of the three judges' differences, with its interval from step 8's shared bootstrap
+    resamples, averaged across the judges resample by resample. The plain mean gives most weight to the judge whose
+    scores spread most. Reported next to each judge's; it decides nothing.
 - **Protocols,** ported from each benchmark's own code at a pinned commit:
   - AlpacaEval 2.0's `weighted_alpaca_eval_gpt4_turbo` at `cd543a1`: its prompt, answer-order rule and one-token
     preference against the `gpt4_1106_preview` answers, and the raw and `length_controlled_v1` win rates with its own
@@ -861,17 +882,17 @@ GPT-4o, deprecated, is left out: step 7, Judges), seed 42, from
 
 <!-- results: benchmarks model=qwen3-1.7b seed=42 -->
 
-| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | MT-Bench, Luna | MT-Bench, DeepSeek | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek |
-|---|---|---|---|---|---|---|
-| SFT | 14.4 | 5.6 | 5.12 | 4.62 | 5.8 | 2.8 |
-| Full DPO | 6.7 | 5.8 | 5.38 | 5.21 | 11.9 | 7.7 |
-| Selective DPO | 5.5 | 6.8 | 5.66 | 5.39 | 12.4 | 9.3 |
-| Audit DPO | 7.0 | 6.5 | 5.46 | 5.29 | 11.4 | 8.0 |
-| Rand-50 DPO | 5.4 | 5.1 | 5.44 | 5.06 | 9.8 | 6.6 |
-| Len-50 DPO | 4.7 | 5.4 | 5.27 | 4.97 | 8.7 | 5.4 |
-| Easy-Len-50 DPO | 6.0 | 7.0 | 5.73 | 5.56 | 11.4 | 8.0 |
-| Confirmed DPO (post-hoc) | 7.3 | 6.9 | 5.61 | 5.30 | 11.1 | 7.5 |
-| Confirmed+Flipped DPO (post-hoc) | 6.0 | 6.6 | 5.53 | 5.23 | 11.3 | 8.3 |
+| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | AlpacaEval LC, Hy4 | MT-Bench, Luna | MT-Bench, DeepSeek | MT-Bench, Hy4 | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Hy4 |
+|---|---|---|---|---|---|---|---|---|---|
+| SFT | 14.4 | 5.6 | 8.0 | 5.12 | 4.62 | 5.22 | 5.8 | 2.8 | 3.0 |
+| Full DPO | 6.7 | 5.8 | 4.9 | 5.38 | 5.21 | 5.78 | 11.9 | 7.7 | 10.1 |
+| Selective DPO | 5.5 | 6.8 | 5.1 | 5.66 | 5.39 | 5.98 | 12.4 | 9.3 | 12.5 |
+| Audit DPO | 7.0 | 6.5 | 6.2 | 5.46 | 5.29 | 5.89 | 11.4 | 8.0 | 10.6 |
+| Rand-50 DPO | 5.4 | 5.1 | 5.1 | 5.44 | 5.06 | 5.65 | 9.8 | 6.6 | 8.8 |
+| Len-50 DPO | 4.7 | 5.4 | 4.7 | 5.27 | 4.97 | 5.56 | 8.7 | 5.4 | 7.9 |
+| Easy-Len-50 DPO | 6.0 | 7.0 | 5.4 | 5.73 | 5.56 | 6.06 | 11.4 | 8.0 | 11.3 |
+| Confirmed DPO (post-hoc) | 7.3 | 6.9 | 6.3 | 5.61 | 5.30 | 5.84 | 11.1 | 7.5 | 10.7 |
+| Confirmed+Flipped DPO (post-hoc) | 6.0 | 6.6 | 5.6 | 5.53 | 5.23 | 5.73 | 11.3 | 8.3 | 10.5 |
 
 <!-- end results -->
 
@@ -935,6 +956,12 @@ not run):
 | Confirmed+Flipped DPO (post-hoc) − Selective DPO | DeepSeek | −0.11 [−1.69, 1.49] | −0.16 [−0.46, 0.13] | −1.03 [−2.90, 0.73] | same | same | same |
 | Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | DeepSeek | −0.30 [−1.54, 0.87] | −0.07 [−0.30, 0.16] | +0.78 [−0.82, 2.34] | same | opposite | opposite |
 | Confirmed+Flipped DPO (post-hoc) − Audit DPO | DeepSeek | +0.17 [−1.38, 1.61] | −0.07 [−0.36, 0.22] | +0.27 [−1.44, 1.94] | opposite | same | opposite |
+| Audit DPO − Full DPO | Hy4 | +1.25 [−0.05, 2.58] | +0.12 [−0.13, 0.38] | +0.58 [−1.25, 2.37] | same | same | same |
+| Audit DPO − Selective DPO | Hy4 | +1.06 [−0.32, 2.53] | −0.08 [−0.31, 0.15] | −1.84 [−3.85, 0.32] | opposite | opposite | same |
+| Confirmed DPO (post-hoc) − Selective DPO | Hy4 | +1.15 [−0.33, 2.62] | −0.13 [−0.39, 0.14] | −1.77 [−3.70, −0.01] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Selective DPO | Hy4 | +0.51 [−0.90, 1.82] | −0.24 [−0.49, 0.01] | −1.96 [−3.72, −0.34] | opposite | opposite | same |
+| Confirmed+Flipped DPO (post-hoc) − Confirmed DPO (post-hoc) | Hy4 | −0.64 [−1.87, 0.50] | −0.11 [−0.33, 0.09] | −0.19 [−1.78, 1.39] | same | same | same |
+| Confirmed+Flipped DPO (post-hoc) − Audit DPO | Hy4 | −0.55 [−2.08, 0.89] | −0.16 [−0.43, 0.09] | −0.13 [−1.81, 1.56] | same | same | same |
 
 <!-- end results -->
 
@@ -942,17 +969,17 @@ not run):
 
 <!-- results: benchmarks model=qwen3-0.6b seed=42 -->
 
-| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | MT-Bench, Luna | MT-Bench, DeepSeek | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek |
-|---|---|---|---|---|---|---|
-| SFT | 5.8 | 2.9 | 4.41 | 3.86 | — | — |
-| Full DPO | 3.4 | 2.9 | 4.23 | 3.76 | — | — |
-| Selective DPO | 2.2 | 3.1 | 4.31 | 3.82 | — | — |
-| Audit DPO | 2.8 | 2.8 | 4.38 | 3.89 | — | — |
-| Rand-50 DPO | 1.9 | 2.5 | 4.36 | 3.87 | — | — |
-| Len-50 DPO | 1.9 | 2.8 | 4.18 | 3.69 | — | — |
-| Easy-Len-50 DPO | 2.0 | 2.6 | 4.26 | 3.79 | — | — |
-| Confirmed DPO (post-hoc) | 2.4 | 2.8 | 4.31 | 3.81 | — | — |
-| Confirmed+Flipped DPO (post-hoc) | 2.5 | 3.2 | 4.33 | 3.89 | — | — |
+| Method | AlpacaEval LC, Luna | AlpacaEval LC, DeepSeek | AlpacaEval LC, Hy4 | MT-Bench, Luna | MT-Bench, DeepSeek | MT-Bench, Hy4 | Arena-Hard-Auto, Luna | Arena-Hard-Auto, DeepSeek | Arena-Hard-Auto, Hy4 |
+|---|---|---|---|---|---|---|---|---|---|
+| SFT | 5.8 | 2.9 | 5.2 | 4.41 | 3.86 | 4.46 | — | — | — |
+| Full DPO | 3.4 | 2.9 | 3.7 | 4.23 | 3.76 | 4.43 | — | — | — |
+| Selective DPO | 2.2 | 3.1 | 2.8 | 4.31 | 3.82 | 4.57 | — | — | — |
+| Audit DPO | 2.8 | 2.8 | 3.4 | 4.38 | 3.89 | 4.56 | — | — | — |
+| Rand-50 DPO | 1.9 | 2.5 | 2.4 | 4.36 | 3.87 | 4.60 | — | — | — |
+| Len-50 DPO | 1.9 | 2.8 | 2.5 | 4.18 | 3.69 | 4.41 | — | — | — |
+| Easy-Len-50 DPO | 2.0 | 2.6 | 2.8 | 4.26 | 3.79 | 4.54 | — | — | — |
+| Confirmed DPO (post-hoc) | 2.4 | 2.8 | 3.0 | 4.31 | 3.81 | 4.70 | — | — | — |
+| Confirmed+Flipped DPO (post-hoc) | 2.5 | 3.2 | 3.0 | 4.33 | 3.89 | 4.54 | — | — | — |
 
 <!-- end results -->
 
@@ -967,6 +994,31 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
 | 1.7B SFT | 5.0% / 2.3% | 8.4% / 8.3% | 3.7% / 2.2% |
 | 1.7B Full DPO | 27.1% / 4.0% | 7.0% / 6.3% | 7.3% / 5.1% |
 
+GPT-4 Turbo, AlpacaEval 2.0's judge, and GPT-6 Luna on the same replies: three pairs of AlpacaEval leaderboard models, a
+model and its DPO or SimPO version, fixed by their names before any verdict was read. GPT-4 Turbo's verdicts are those
+the leaderboard saved; GPT-6 Luna judged the replies with step 7's AlpacaEval protocol on 2026-12-31, 05:38–05:43 UTC:
+4,827 calls, none refused or unusable, $0.32; three replies identical to the reference are ties, as AlpacaEval scores
+them. LC win rate (%), and raw win rate with the model's answer shown first / second [post-hoc, 2026-12-30; verified:
+recomputed from the leaderboard's annotations at AlpacaEval commit `cd543a1` and GPT-6 Luna's logs in
+`runs/leaderboard/gpt-6-luna/`, by the scripts beside them in `runs/leaderboard/scripts/`, not in the repo. GPT-4
+Turbo's LC from its saved verdicts, by `alpaca_eval.lc_win_rate`, is within 0.03 of the leaderboard's for all six, and
+`alpaca_eval.switched` gives the order of every saved verdict with a clear choice. SimPO's paper names
+Meta-Llama-3-8B-Instruct as its starting model, Snorkel's card Mistral-7B-Instruct-v0.2; phi-2-dpo's repository is no
+longer public]:
+
+| Model | LC, GPT-4 Turbo | LC, GPT-6 Luna | First / second, GPT-4 Turbo | First / second, GPT-6 Luna |
+|---|---|---|---|---|
+| phi-2-sft | 5.9 | 12.3 | 0.6% / 7.5% | 7.5% / 8.4% |
+| phi-2-dpo | 7.8 | 5.0 | 3.5% / 12.1% | 4.7% / 4.5% |
+| Meta-Llama-3-8B-Instruct | 22.9 | 16.3 | 13.9% / 31.4% | 14.1% / 18.0% |
+| Llama-3-Instruct-8B-SimPO | 44.7 | 26.0 | 28.7% / 52.5% | 20.9% / 29.8% |
+| Mistral-7B-Instruct-v0.2 | 17.1 | 14.8 | 6.8% / 22.8% | 11.5% / 14.3% |
+| Snorkel-Mistral-PairRM-DPO | 26.4 | 9.2 | 25.6% / 34.3% | 8.4% / 12.0% |
+
+Per prompt, the two judges' preferences correlate at r 0.15 to 0.24. GPT-4 Turbo's raw win rate is higher with the
+model's answer shown second in all twelve leaderboard models checked: these six, tulu-2-dpo 7B, 13B and 70B,
+gemma-2-9b-it-DPO and -SimPO, and Conifer-7B-DPO [post-hoc; verified: the same annotations].
+
 ## Differences and limits
 
 | The study | Why |
@@ -975,7 +1027,7 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
 | max length 1,024 and prompt 512 from Selective DPO's recipe, under TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4, which that recipe ran (its README at `52653aa`), cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
 | AlpacaEval 2.0 and MT-Bench for every run; Arena-Hard-Auto only for the nine Qwen3-1.7B runs, judged after the other two (Next steps 1); Qwen3-0.6B's waits for the team's decision | at first, budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
 | validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/pins.json`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
-| benchmark judges GPT-4o, GPT-6 Luna and DeepSeek V4.1 Flash, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and every judge gets GPT-4's MT-Bench reference answers |
+| benchmark judges GPT-6 Luna, DeepSeek V4.1 Flash and Hy4 Flash, and the deprecated GPT-4o, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and every judge gets GPT-4's MT-Bench reference answers |
 | Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
 | no decision rule for Q2 and Q3: none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
 | no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 12 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
@@ -985,6 +1037,7 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
 | Confirmed DPO and Confirmed+Flipped DPO on Qwen3-1.7B (step 6) | added after the first results: whether the difficult pairs all three judges back still hurt training (a course TA's question), and whether also keeping the swapped Reversed pairs, without the Contested ones, moves Audit DPO's score toward Selective DPO's; post-hoc pilots |
 | GPT-6 Luna in place of GPT-4o as the main benchmark judge, for every run (step 7, Judges); step 6's reading stays GPT-4o's | decided 2026-12-29, after the results and before it judged: the team wants one judge that stays available for the runs of the coming months, at the lowest price; OpenAI shuts `gpt-4o-2024-08-06` down on 2027-01-14 and names `gpt-6-luna` its replacement [verified: OpenAI's deprecations page] |
 | GPT-4o's scores left out of every table, figure and report view; they stay in `results/eval_benchmarks.csv`, and its calls on `auditdpo/eval`, marked deprecated; step 6's reading stays GPT-4o's until it is updated | decided 2026-12-30, after the results: GPT-4o judges no new run (step 7, Judges) |
+| Hy4 Flash as a third judge and the compound score of GPT-6 Luna, DeepSeek V4.1 Flash and Hy4 Flash (step 7, Judges) | decided 2026-12-30, after GPT-6 Luna's and DeepSeek V4.1 Flash's results, which disagree, and before Hy4 Flash judged; neither decides anything |
 | the runs after step 6: those of Next steps, in place of its "more seeds only" | decided 2026-12-29, after step 6's results: a third benchmark first checks whether the direction AlpacaEval and MT-Bench give holds, before more seeds and larger runs |
 
 ## Rules for every step
@@ -996,8 +1049,8 @@ the 805 prompts, the same prompts in every run. Raw win rate with the reply show
   results of the panel run, the training and the evaluation were seen, except the per-part agreement, the
   missing decision rule, the reporting of the secondary metrics, the post-hoc check of the runaway replies, the two
   methods of step 6 added after the first results, the second judge's replacement, the main judge's replacement, the
-  runs after step 6 (Next steps), their reading with GPT-6 Luna and the check of GPT-4o's answer order, all marked as
-  such above.
+  runs after step 6 (Next steps), their reading with GPT-6 Luna, the check of GPT-4o's answer order, the third judge
+  and the compound score, all marked as such above.
 - **Blinding.** Nobody reads the panel answers, `annotations/audit_draw.csv` or a panel result until all three label
   files are back, and no script prints a verdict before scoring.
 - **Human labels come only from the authors,** in one blinded 100-pair audit: no crowdworkers, no new dataset and no AI
@@ -1060,7 +1113,8 @@ runs.
      `generations.jsonl`, and `eval/judge.py` and `eval/publish.py` stop if a published reply or judge log changed.
      Every reply is kept as generated, those cut at the cap included.
    - **Judging:** GPT-6 Luna and DeepSeek V4.1 Flash, by step 7's Arena-Hard-Auto protocol. GPT-6 Luna gives the
-     reading, in GPT-4o's place (step 7, Judges); DeepSeek V4.1 Flash is reported and decides nothing.
+     reading, in GPT-4o's place (step 7, Judges); DeepSeek V4.1 Flash is reported and decides nothing, and so are Hy4
+     Flash and the compound score, added after the reading (step 7, Judges).
    - **Differences:** each pair's difference in win rate against `gpt-4-0314`, with step 8's paired bootstrap over the
      500 questions, both games of a question together. Arena-Hard-Auto's resamples are drawn after AlpacaEval's and
      MT-Bench's, so no published interval changes. These 12 differences are not among step 8's 80 planned ones.

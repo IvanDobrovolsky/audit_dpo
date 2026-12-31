@@ -33,7 +33,7 @@ flowchart LR
     panel["<b>panel</b><br/>Judge panel (Claude, Gemini and Llama), <br/>human 100 blind annotation, <br/> Active PPI and Reliability scores"]
     length["<b>length</b><br/>Answer length vs Selective DPO's difficulty,<br/>length-matched subsets: Rand-50, Len-50, Easy-Len-50"]
     train["<b>train</b><br/>SFT, then DPO on 8 training sets:<br/>Full DPO<br/>Selective DPO<br/>Audit DPO<br/>Rand-50 DPO<br/>Len-50 DPO<br/>Easy-Len-50 DPO<br/>post-hoc: Confirmed DPO,<br/>Confirmed+Flipped DPO"]
-    eval["<b>eval</b><br/>GPT-6 Luna and DeepSeek judge<br/>AlpacaEval and MT-Bench"]
+    eval["<b>eval</b><br/>GPT-6 Luna, DeepSeek and Hy4 judge<br/>AlpacaEval, MT-Bench and Arena-Hard-Auto"]
     analysis["<b>analysis</b><br/>Method differences, paired bootstrap intervals"]
     data --> panel --> train --> eval --> analysis
     data --> length --> train
@@ -185,6 +185,10 @@ Each revision is the commit whose weights answered the benchmarks.
 |  | 1.7B Arena-Hard-Auto second judge, 9,020 calls, 14.7M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 34 min | $6.01 |
 |  | 0.6B benchmark judge, 8,681 calls, 9.5M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 12 min | $0.61 |
 |  | 0.6B Confirmed DPO and Confirmed+Flipped DPO second benchmark judge, 1,930 calls, 2.2M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 1 min | $0.30 |
+|  | 1.7B third benchmark judge, 8,683 calls, 9.7M prompt tokens | OpenRouter: Hy4 Flash | 11 min | $0.46 |
+|  | 1.7B Arena-Hard-Auto third judge, 9,017 calls, 14.8M prompt tokens | OpenRouter: Hy4 Flash | 80 min | $1.94 |
+|  | 0.6B third benchmark judge, 8,681 calls, 9.8M prompt tokens | OpenRouter: Hy4 Flash | 11 min | $0.46 |
+|  | leaderboard check: six AlpacaEval leaderboard models' replies, 4,827 calls, 5.4M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 5 min | $0.32 |
 |  | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 | GPU | 1.7B SFT | Vast.ai, 1× H100 NVL | 7.75 h | $28.42 |
 |  | 1.7B DPO, six methods, and the 2-fold check | Vast.ai, 1× H100 PCIe | 16.1 h | $50.36 |

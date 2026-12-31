@@ -150,6 +150,18 @@ def test_a_missing_length_control_stops_rather_than_leave_out_its_point_and_an_u
     assert [t.get_text() for t in ax.texts].count("DeepSeek: not judged yet") == 2  # one per length control
 
 
+def test_every_label_of_the_length_figure_lies_inside_its_page_and_its_legend_below_its_panels():
+    with matplotlib.rc_context(style.STYLE):
+        fig = length.draw(*length.read())
+        fig.draw(FigureCanvasAgg(fig).get_renderer())
+        # tick labels are left out: one past its axis's end keeps a place it is never drawn at
+        ticks = [label for ax in fig.axes for label in (*ax.get_xticklabels(), *ax.get_yticklabels())]
+        boxes = [(t.get_text(), t.get_window_extent()) for t in fig.findobj(Text) if t.get_text() and t not in ticks]
+        assert [text for text, box in boxes if not (fig.bbox.contains(*box.p0) and fig.bbox.contains(*box.p1))] == []
+        (legend,) = fig.legends
+        assert not any(legend.get_window_extent().overlaps(ax.get_window_extent()) for ax in fig.axes)
+
+
 def test_the_overview_reads_its_counts_from_the_results_in_config_order():
     counts = overview.read_counts()
     assert counts.pairs == audit_dpo.config.N_PAIRS and counts.panel == list(audit_dpo.panel.config.JUDGES)

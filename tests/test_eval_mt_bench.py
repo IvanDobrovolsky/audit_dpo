@@ -76,8 +76,14 @@ DEEPSEEK = (
     | FIXED
     | {"reasoning": {"effort": "none"}}
 )
+HY4 = (
+    {"model": "tencent/hy4-flash", "provider": {"only": ["pearl-research/fp8"], **ROUTE}}
+    | FIXED
+    | {"reasoning": {"effort": "none"}}
+)
 GPT_4O["provider"]["max_price"] = {"prompt": "2.5", "completion": "10"}
 DEEPSEEK["provider"]["max_price"] = {"prompt": "0.15", "completion": "0.6"}
+HY4["provider"]["max_price"] = {"prompt": "0.05", "completion": "0.2"}
 ALPACA = {"max_tokens": 1, "temperature": 1, "top_p": 1, "logprobs": True, "top_logprobs": 5}
 MT = {"max_tokens": 2048, "temperature": 0}
 
@@ -87,8 +93,10 @@ MT = {"max_tokens": 2048, "temperature": 0}
     [
         ("ALPACA_EVAL_JUDGES", "gpt-4o", GPT_4O | ALPACA),
         ("ALPACA_EVAL_JUDGES", "deepseek-v4.1-flash", DEEPSEEK | ALPACA),
+        ("ALPACA_EVAL_JUDGES", "hy4-flash", HY4 | ALPACA),
     ]
-    + [("MT_BENCH_JUDGES", "gpt-4o", GPT_4O | MT), ("MT_BENCH_JUDGES", "deepseek-v4.1-flash", DEEPSEEK | MT)],
+    + [("MT_BENCH_JUDGES", "gpt-4o", GPT_4O | MT), ("MT_BENCH_JUDGES", "deepseek-v4.1-flash", DEEPSEEK | MT)]
+    + [("MT_BENCH_JUDGES", "hy4-flash", HY4 | MT), ("ARENA_HARD_JUDGES", "hy4-flash", HY4 | MT | {"max_tokens": 4096})],
 )
 def test_each_benchmark_judge_sends_exactly_its_pinned_body(judges, name, body):
     sent = openrouter.request_body(getattr(config, judges)[name], [{"role": "user", "content": "u"}])

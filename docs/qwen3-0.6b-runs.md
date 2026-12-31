@@ -11,7 +11,7 @@ into a chat.
 | File | Account | Make it at | Read by |
 |---|---|---|---|
 | `/etc/secrets/openai` | OpenAI, prepaid credit, auto-recharge off | platform.openai.com/api-keys | the GPT-6 Luna judge (`PAY=True`) |
-| `/etc/secrets/open-router` | OpenRouter, a credit limit on the key; check the account's credit too | openrouter.ai/settings/keys | the DeepSeek V4.1 Flash judge (`PAY=True`) |
+| `/etc/secrets/open-router` | OpenRouter, a credit limit on the key; check the account's credit too | openrouter.ai/settings/keys | the DeepSeek V4.1 Flash and Hy4 Flash judges (`PAY=True`) |
 | `/etc/secrets/hf` | Hugging Face, write role in the `auditdpo` organization | huggingface.co/settings/tokens | `PUBLISH=True`; the GPU host's checkpoint uploads |
 
 Also needed: write access to the GitHub repository, and a Vast.ai account (cloud.vast.ai) with an SSH key.
@@ -61,18 +61,27 @@ Each item is the next command `make eval-state` gives, in its order.
 - [x] Arena-Hard-Auto for 1.7B: judged on 2026-12-30 by GPT-6 Luna and DeepSeek V4.1 Flash, scored and published
   (`results/eval_benchmarks.csv`, `results/analysis_direction.csv`). A model's Arena-Hard-Auto waits only for that
   model's runs.
+- [x] Hy4 Flash, the third judge, on the nine 1.7B runs (AlpacaEval and MT-Bench, then Arena-Hard-Auto) and the nine
+  0.6B runs (AlpacaEval and MT-Bench): judged on 2026-12-31 UTC, scored, and published with both sizes' logs as
+  `auditdpo/eval@69ff974`.
 
 ## Decisions for the team
 
 - [x] Next steps 1's reading, decided 2026-12-30 before any Arena-Hard-Auto judgment: the five pairs as named, each
   pair's Arena-Hard-Auto sign against GPT-6 Luna's LC sign (`docs/overview.md`, Next steps 1).
+- [x] Hy4 Flash as a third judge and the compound score (the mean of GPT-6 Luna's, DeepSeek V4.1 Flash's and Hy4
+  Flash's scores), decided 2026-12-30 before Hy4 Flash judged; neither decides anything (`docs/overview.md`, step 7).
 - [x] The main judge: GPT-6 Luna (`MAIN_JUDGE` in `audit_dpo/eval/config.py`), decided 2026-12-30 once it had judged
   every run; OpenAI shuts GPT-4o's snapshot down on 2027-01-14 (`docs/overview.md`, step 7). GPT-4o is deprecated
   since 2026-12-30: no table or figure shows it, and its calls stay on `auditdpo/eval`.
 - [ ] Update step 6's reading (`READING_RUN` in `audit_dpo/analysis/config.py`), which uses the deprecated GPT-4o's LC
+- [ ] The compound score in code (`docs/overview.md`, step 7): no table shows it yet. The plain mean, as recorded,
+  or each judge's scores standardized first.
 - [ ] A reading rule for the 0.6B Confirmed runs, fixed before their results, or they are reported as estimates only
   (Next steps 2).
 - [ ] Whether the paper reports the check of GPT-4o's answer order (`docs/overview.md`, Rules for every step).
+- [ ] Whether the paper reports the leaderboard check of GPT-4 Turbo against GPT-6 Luna (`docs/overview.md`,
+  Results).
 - [ ] Arena-Hard-Auto for 0.6B, after Next steps 1's reading. It needs a `qwen3-0.6b-arena-hard` configuration in
   `audit_dpo/train/gpu/config.py` and a GPU run.
 - [ ] Next steps 3: more seeds, tuning or a larger model; math with verifiable rewards in parallel.

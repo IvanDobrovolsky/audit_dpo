@@ -102,8 +102,8 @@ def logged(judge, status=None):
 def test_each_call_goes_once_to_each_judge_with_its_settings_and_a_rerun_sends_nothing(judges):
     posts, _, _ = judges
     judge.main()
-    assert len(posts) == 3 * 2  # the tie is never sent
-    assert sorted(cap(p) for p in posts) == [1, 4, 2048, 2048, 2048, 2048]  # GPT-6 Luna's AlpacaEval cap is 4
+    assert len(posts) == 3 * len(SENT)  # the tie is never sent
+    assert sorted(cap(p) for p in posts) == [1, 1, 4, *[2048] * 6]  # GPT-6 Luna's AlpacaEval cap is 4
     for name in SENT:
         lines = logged(name)
         assert sorted((x["prompt_id"], x["turn"], x["status"]) for x in lines) == [
@@ -114,7 +114,7 @@ def test_each_call_goes_once_to_each_judge_with_its_settings_and_a_rerun_sends_n
         assert all(list(x) == jobs.FIELDS for x in lines)
         assert next(x for x in lines if x["benchmark"] == "alpaca_eval")["logprobs"] == TOP
     judge.main()
-    assert len(posts) == 6
+    assert len(posts) == 3 * len(SENT)
 
 
 def test_a_model_named_on_the_command_line_has_only_its_own_runs_judged_and_an_unknown_one_stops(judges, monkeypatch):
@@ -122,25 +122,26 @@ def test_a_model_named_on_the_command_line_has_only_its_own_runs_judged_and_an_u
     larger = "qwen3-1.7b/sft/seed42"
     monkeypatch.setattr(judge, "runs", lambda: {RUN: calls(), larger: calls()})
     judge.main(("qwen3-1.7b",))
-    assert len(posts) == 3 * 2
+    assert len(posts) == 3 * len(SENT)
     for name in SENT:
         assert len(jobs.read_calls(audit_dpo.config.RUNS_DIR, larger, name)) == 3
         assert logged(name) == []  # RUN, a 0.6B run, is not sent
     with pytest.raises(SystemExit, match="qwen3-7b"):
         judge.main(("qwen3-7b",))
-    assert len(posts) == 6
+    assert len(posts) == 3 * len(SENT)
 
 
-def test_luna_goes_through_openai_s_api_deepseek_through_openrouter_and_retired_gpt_4o_is_neither_sent_nor_reported(
+def test_luna_goes_through_openai_s_api_deepseek_and_hy4_through_openrouter_and_retired_gpt_4o_is_not_sent_or_reported(
     judges, routes, logs
 ):
     judge.main()
-    luna, deepseek = config.JUDGES["gpt-6-luna"]["model"], config.JUDGES["deepseek-v4.1-flash"]["model"]
-    assert len(routes) == 6 and set(routes) == {
+    luna, deepseek, hy4 = (config.JUDGES[name]["model"] for name in ("gpt-6-luna", "deepseek-v4.1-flash", "hy4-flash"))
+    assert len(routes) == 9 and set(routes) == {
         ("Bearer openai", "api.openai.com", luna),
         ("Bearer openrouter", "openrouter.ai", deepseek),
+        ("Bearer openrouter", "openrouter.ai", hy4),
     }
-    assert SENT == judge.sent_judges() == ["deepseek-v4.1-flash", "gpt-6-luna"] and logged("gpt-4o") == []
+    assert SENT == judge.sent_judges() == ["deepseek-v4.1-flash", "gpt-6-luna", "hy4-flash"] and logged("gpt-4o") == []
     reported = logs()
     assert any(line.startswith("gpt-6-luna qwen3-0.6b/sft/seed42: 3 ok") for line in reported)
     assert not any("gpt-4o" in line for line in reported)
@@ -152,6 +153,7 @@ def test_every_judge_has_an_api_and_only_a_judge_is_retired():
         "gpt-4o": openrouter,
         "deepseek-v4.1-flash": openrouter,
         "gpt-6-luna": openai_api,
+        "hy4-flash": openrouter,
     }
     for pins in config.BENCHMARK_JUDGES.values():
         assert all(isinstance(pins[name], config.API[name].Judge) for name in config.JUDGES)
@@ -165,6 +167,7 @@ def test_every_judge_has_an_api_and_only_a_judge_is_retired():
         ("deepseek-v4.1-flash", 2, 1, False),
         ("deepseek-v4.1-flash", None, 1, True),
     ]
+    + [("hy4-flash", 1, 1, True), ("hy4-flash", 2, 1, False), ("hy4-flash", 1, 2, False)]
     + [("gpt-4o", 1, 1, True), ("gpt-4o", 4, 1, False)],
 )
 def test_alpaca_eval_s_one_token_may_follow_luna_s_three_hidden_ones_and_no_other_judge_s(
@@ -183,7 +186,7 @@ def test_a_regenerated_reply_is_judged_again(judges):
     judge.main()
     plan["calls"] = calls(reply="a longer, regenerated reply")
     judge.main()
-    assert len(posts) == 12
+    assert len(posts) == 2 * 3 * len(SENT)
 
 
 def test_only_the_call_that_kept_failing_is_sent_again(judges):
@@ -197,10 +200,10 @@ def test_only_the_call_that_kept_failing_is_sent_again(judges):
 
     serve["answer"] = flaky
     judge.main()
-    assert len(posts) == 5 + 4  # GPT-6 Luna's call is tried 4 times, then left
+    assert len(posts) == 3 * len(SENT) - 1 + 4  # GPT-6 Luna's call is tried 4 times, then left
     serve["answer"] = reply
     judge.main()
-    assert len(posts) == 10 and len(logged("gpt-6-luna", "ok")) == 3
+    assert len(posts) == 3 * len(SENT) + 4 and len(logged("gpt-6-luna", "ok")) == 3
 
 
 @pytest.mark.parametrize(
@@ -235,10 +238,11 @@ def test_an_openrouter_content_block_is_rejected_and_not_sent_again(judges):
     assert len(posts) == sent and {name: len(logged(name, "rejected")) for name in SENT} == {
         "deepseek-v4.1-flash": 1,
         "gpt-6-luna": 0,
+        "hy4-flash": 1,
     }
 
 
-def test_ctrl_c_during_a_call_stops_both_judges(judges):
+def test_ctrl_c_during_a_call_stops_every_judge(judges):
     posts, serve, plan = judges
     plan["calls"] = [job("mt_bench", f"mt_{i}", 1) for i in range(81, 161)]
 
@@ -250,7 +254,7 @@ def test_ctrl_c_during_a_call_stops_both_judges(judges):
     serve["answer"] = interrupted
     with pytest.raises(KeyboardInterrupt):
         judge.main()
-    assert len(posts) < 3 + 2 * config.WORKERS  # only calls already in flight finish
+    assert len(posts) < 3 + len(SENT) * config.WORKERS  # only calls already in flight finish
 
 
 def test_the_full_run_stops_before_any_call_with_no_pulled_replies(monkeypatch, tmp_path):
@@ -321,7 +325,7 @@ def test_a_call_unusable_twice_is_left_out_and_the_run_goes_on(judges):
     serve["answer"] = refuse
     with pytest.raises(SystemExit, match="the request was refused"):
         judge.main()  # the first time, it may be the settings: stop
-    for _ in range(2):  # a judge stopped by the other before it sent the call meets it first on the rerun
+    for _ in range(2 * len(SENT)):  # a judge stopped by another before it sent the call meets it first on a rerun
         try:
             judge.main()  # the second time it is this prompt: left out as rejected, the rest go on
             break
@@ -363,7 +367,7 @@ def test_new_judge_settings_are_judged_again(judges, monkeypatch):
         config.ALPACA_EVAL_JUDGES, "gpt-6-luna", pin.model_copy(update={"options": pin.options | {"top_logprobs": 20}})
     )
     judge.main()
-    assert len(posts) == 7 and posts[-1]["top_logprobs"] == 20  # only GPT-6 Luna's AlpacaEval call changed
+    assert len(posts) == 3 * len(SENT) + 1 and posts[-1]["top_logprobs"] == 20  # only Luna's AlpacaEval call changed
 
 
 def test_hidden_reasoning_tokens_stop_the_run(judges):
@@ -408,15 +412,15 @@ def test_an_arena_hard_judgment_with_no_label_is_continued_once_and_a_rerun_send
 
     serve["answer"] = judged
     judge.main()
-    assert len(posts) == (4 + 1) * 2 and {(cap(p), p["temperature"]) for p in posts} == {(4096, 0)}
+    assert len(posts) == (4 + 1) * len(SENT) and {(cap(p), p["temperature"]) for p in posts} == {(4096, 0)}
     again = [p for p in posts if len(p["messages"]) == 3]
-    assert len(again) == 2 and again[0]["messages"][1:] == [
+    assert len(again) == len(SENT) and again[0]["messages"][1:] == [
         {"role": "assistant", "content": "Both are fine."},
         {"role": "user", "content": arena_hard.FOLLOW_UP},
     ]
     assert all(len(logged(name, "ok")) == 5 for name in SENT)
     judge.main()
-    assert len(posts) == 10
+    assert len(posts) == 5 * len(SENT)
 
 
 def test_a_second_attempt_that_failed_is_sent_on_the_rerun(judges):
@@ -428,10 +432,10 @@ def test_a_second_attempt_that_failed_is_sent_on_the_rerun(judges):
 
     serve["answer"] = flaky
     judge.main()
-    assert len(posts) == (1 + 4) * 2  # the second attempt is tried 4 times, then left
+    assert len(posts) == (1 + 4) * len(SENT)  # the second attempt is tried 4 times, then left
     serve["answer"] = lambda body: reply(body, text="[[B>>A]]")
     judge.main()
-    assert len(posts) == 10 + 2 and all(len(logged(name, "ok")) == 2 for name in SENT)
+    assert len(posts) == 6 * len(SENT) and all(len(logged(name, "ok")) == 2 for name in SENT)
 
 
 def test_arena_hard_waits_for_its_model_s_runs_and_their_other_calls_then_goes_last(judges, monkeypatch):

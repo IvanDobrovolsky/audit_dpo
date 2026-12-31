@@ -101,9 +101,10 @@ def test_main_uploads_the_replies_the_losses_and_the_judge_logs_and_nothing_else
     assert repo == publish.REPO == "eval" and delete == []
     assert sorted(files) == sorted(["README.md", *published])
     assert all(files[path] == text.encode() for path, text in published.items())
-    assert "| Run | gpt-4o attempts | deepseek-v4.1-flash attempts | gpt-6-luna attempts |" in files["README.md"]
-    assert "| qwen3-0.6b/sft/seed42 | 2 | 0 | 3 |" in files["README.md"]
-    assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 | 0 |" in files["README.md"]
+    header = "| Run | gpt-4o attempts | deepseek-v4.1-flash attempts | gpt-6-luna attempts | hy4-flash attempts |"
+    assert header in files["README.md"]
+    assert "| qwen3-0.6b/sft/seed42 | 2 | 0 | 3 | 0 |" in files["README.md"]
+    assert "| qwen3-1.7b/audit_dpo/seed42 | 0 | 1 | 0 | 0 |" in files["README.md"]
     out = "\n".join(logs())
     assert "publishing 9 files of 2 pulled runs" in out
     assert pins.read().eval == COMMIT and f"pinned the eval revision {COMMIT}" in out  # once read back as sent
@@ -139,11 +140,9 @@ def test_the_card_names_every_judge_its_api_and_every_kind_of_file(runs):
         assert word in card
     assert "MT-Bench and, where run, Arena-Hard-Auto v0.1) |" in card and "gen_summary_arena_hard.json` |" in card
     assert "so are the Arena-Hard-Auto v0.1 questions\n(`lmarena-ai/arena-hard-auto-v0.1`)" in card
-    judges = (
-        "(`gpt-4o` (openai/gpt-4o-2024-08-06, deprecated), `deepseek-v4.1-flash` (deepseek/deepseek-v4.1-flash-1214) "
-    )
-    judges += "and "
-    assert judges + "`gpt-6-luna` (gpt-6-luna))" in card
+    judges = "(`gpt-4o` (openai/gpt-4o-2024-08-06, deprecated), "
+    judges += "`deepseek-v4.1-flash` (deepseek/deepseek-v4.1-flash-1214), "
+    assert judges + "`gpt-6-luna` (gpt-6-luna) and `hy4-flash` (tencent/hy4-flash))" in card.replace("\n", " ")
     for words in ("OpenAI's own API, on its Flex tier. That is not zero data retention", "up to 30 days"):
         assert words in card.replace("\n", " ")
     for words in (

@@ -52,7 +52,7 @@ def draw_ranking(ax: Axes, lengths: dict[str, JsonValue]) -> None:
     ax.set_xticks([0, 25, 50, 75, 100])
     ax.set_ylim(0, None)
     ax.set_xlabel("Difficulty percentile, Selective DPO’s ranking")
-    ax.set_ylabel("Both answers’ length (thousand characters)")
+    ax.set_ylabel("Both answers’ length\n(thousand characters)")  # one line runs off the page
     ax.set_title("(a) Length shapes the ranking", loc="left", fontweight="bold")
 
 
@@ -120,13 +120,14 @@ def draw_gain(ax: Axes, differences: pd.DataFrame) -> None:
         )
         for judge in judges
     ]
-    ax.legend(handles=handles, loc="lower left", fontsize=6.5, handletextpad=0.1)
+    # below the panels: inside, it covers some judge's interval
+    ax.figure.legend(handles=handles, loc="outside lower right", ncol=len(handles), fontsize=6.5, handletextpad=0.1)
 
 
 def draw(lengths: dict[str, JsonValue], differences: pd.DataFrame) -> Figure:
     """Return the two panels side by side."""
     fig = style.figure(2.2)
-    left, right = fig.subplots(1, 2, width_ratios=[0.92, 1.08])
+    left, right = fig.subplots(1, 2, width_ratios=[0.86, 1.14])  # so (b)'s x label stays on the page
     draw_ranking(left, lengths)
     draw_gain(right, differences)
     right.tick_params(axis="y", length=0, labelsize=7)
@@ -136,13 +137,17 @@ def draw(lengths: dict[str, JsonValue], differences: pd.DataFrame) -> Figure:
     return fig
 
 
-def figures() -> dict[Path, bytes]:
-    """Return the figure as PDF bytes by its path, drawn from the length and comparison results."""
+def read() -> tuple[dict[str, JsonValue], pd.DataFrame]:
+    """Return the length results and the length controls' LC differences the figure draws."""
     lengths = json.loads(difficulty.OUT.read_text(encoding="utf-8"))
     table = pd.read_csv(comparison.OUT)
     differences = eval_table.judged(table[(table.question == QUESTION) & (table.statistic == "ae_lc_win_rate")])
-    differences = eval_table.one_seed(differences)
-    return {OUT: style.pdf(lambda: draw(lengths, differences))}
+    return lengths, eval_table.one_seed(differences)
+
+
+def figures() -> dict[Path, bytes]:
+    """Return the figure as PDF bytes by its path, drawn from the length and comparison results."""
+    return {OUT: style.pdf(lambda: draw(*read()))}
 
 
 def main() -> None:
