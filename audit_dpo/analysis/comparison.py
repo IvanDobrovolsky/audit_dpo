@@ -10,7 +10,8 @@ gamed baseline's df_gamed rows resampled by the same instructions, at the C the 
 rather than cross-validating each replicate. A replicate's Arena-Hard win rate is show_result's Bradley-Terry fit on
 the resampled questions' battles. An arm with no answered AlpacaEval call is not compared, and one with no Arena-Hard
 replies yet has no Arena-Hard comparison. The intervals are percentiles of the replicate differences; the point
-estimates are the full-data scores, as in results/eval_benchmarks.csv.
+estimates are the full-data scores, as in results/eval_benchmarks.csv. Each model, seed and judge's rows are kept in
+runs/cache/ until its tables, this code or the packages change.
 """
 
 import logging
@@ -19,6 +20,7 @@ import numpy as np
 import pandas as pd
 from pydantic import JsonValue
 
+import audit_dpo.cache
 import audit_dpo.config
 import audit_dpo.eval.config
 import audit_dpo.log
@@ -123,6 +125,15 @@ def compared(
     return differences(scores, {arm: bool(complete[arm]) for arm in arms})
 
 
+def compared_rows(
+    tables: dict[str, pd.DataFrame], gamed: pd.DataFrame, picks: dict[str, np.ndarray]
+) -> list[dict[str, JsonValue]]:
+    """Return compared()'s rows, kept in runs/cache/ for the same tables, resamples, code and packages."""
+    inputs = [*(tables[name].to_csv().encode() for name in sorted(tables)), gamed.to_csv().encode()]
+    inputs += [picks[name].tobytes() for name in sorted(picks)]
+    return audit_dpo.cache.cached("comparison", inputs, lambda: compared(tables, gamed, picks))
+
+
 def compare_all(tables: dict[str, pd.DataFrame], gamed: pd.DataFrame) -> pd.DataFrame:
     """Return the comparison rows of every model, seed and judge, all on the same resamples."""
     index = {"alpaca_eval": "alpaca_index", "mt_bench": "question_id", "arena_hard": "question_index"}
@@ -133,7 +144,7 @@ def compare_all(tables: dict[str, pd.DataFrame], gamed: pd.DataFrame) -> pd.Data
         head = dict(zip(RUN, key, strict=True))
         logger.info("comparing the arms of %s", head)
         parts = {name: by_run[key] for name, by_run in runs.items() if key in by_run}
-        rows += [head | row for row in compared(parts, gamed, picks)]
+        rows += [head | row for row in compared_rows(parts, gamed, picks)]
     return pd.DataFrame(rows)
 
 

@@ -105,7 +105,9 @@ checks, review).
   engineering system design also SVGs, which the README shows), written by `figures/<what>.py` with no creation date, so
   they compare byte for byte too. `make reproduce` runs `make data`, then `audit_dpo/reproduce.py` recomputes them,
   the audit files and the published tables in memory, and fails if any differs from its file or a file in `results/`
-  has no script.
+  has no script. The score step's tables and the comparison's and the agreement's bootstraps keep their results in
+  `runs/cache/` (`audit_dpo/cache.py`), keyed by their inputs, their code, the packages and the platform, so a rerun
+  reads them back; with `runs/cache/` deleted, everything is computed again.
 - Figures, the result tables in `docs/overview.md` (between `<!-- results: ... -->` markers, filled by `make figures`
   and checked by `make reproduce`) and notebooks that show the study's results take them only from `results/` files and
   never hardcode one (the report also reads each model's state from `runs/` and the pins, and recomputes the results

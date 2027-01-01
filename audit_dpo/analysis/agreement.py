@@ -11,6 +11,7 @@ import pandas as pd
 from pydantic import JsonValue
 from scipy.stats import rankdata
 
+import audit_dpo.cache
 import audit_dpo.config
 import audit_dpo.log
 import audit_dpo.train.config
@@ -69,6 +70,12 @@ def agreement(ours: np.ndarray, theirs: np.ndarray, ids: np.ndarray) -> dict[str
 
 
 def bootstrap_interval(ours: np.ndarray, theirs: np.ndarray, ids: np.ndarray) -> dict[str, list[float]]:
+    """Return drawn_interval()'s intervals, kept in runs/cache/ for the same pairs, code and packages."""
+    inputs = [f"{ours.dtype} {theirs.dtype} {ids.dtype}".encode(), ours.tobytes(), theirs.tobytes(), ids.tobytes()]
+    return audit_dpo.cache.cached("agreement", inputs, lambda: drawn_interval(ours, theirs, ids))
+
+
+def drawn_interval(ours: np.ndarray, theirs: np.ndarray, ids: np.ndarray) -> dict[str, list[float]]:
     """95% percentile interval of each statistic over pairs resampled with replacement, the same draws for all."""
     rng = np.random.default_rng(config.BOOTSTRAP_SEED)
     draws = (rng.integers(0, len(ids), len(ids)) for _ in range(config.BOOTSTRAP_REPLICATES))

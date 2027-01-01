@@ -9,6 +9,7 @@ import pandas as pd
 import sklearn
 from pydantic import JsonValue
 
+import audit_dpo.cache
 import audit_dpo.config
 import audit_dpo.log
 from audit_dpo.eval import alpaca_eval, arena_hard, config, jobs, mt_bench
@@ -210,13 +211,13 @@ def judged(root: Path, pulled: dict[str, Generations]) -> dict[tuple[str, str], 
     return kept
 
 
-def score_all(
-    root: Path, pulled: dict[str, Generations], gamed: pd.DataFrame
-) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Return the per-prompt tables of every run and judge, and the results, one row per run and judge with calls."""
+def scored(
+    judged_calls: dict[tuple[str, str], pd.DataFrame], pulled: dict[str, Generations], gamed: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
+    """Return the per-prompt tables of every run and judge with calls, then the results, one row each, as results."""
     tables, results = {name: [] for name in jobs.COUNTS}, []
     rows = {"alpaca_eval": alpaca_eval_rows, "mt_bench": mt_bench_rows, "arena_hard": arena_hard_rows}
-    for (run, judge), calls in judged(root, pulled).items():
+    for (run, judge), calls in judged_calls.items():
         generations, head, last = pulled[run], run_columns(run, judge), jobs.last_attempts(calls)
         # A retired judge is scored only on the benchmarks it judged: it is sent no new benchmark's calls.
         kept = [name for name in jobs.COUNTS if judge not in config.RETIRED or (calls.benchmark == name).any()]
@@ -227,7 +228,22 @@ def score_all(
         logger.info(
             "%s %s: %s", run, judge, {k: round(float(v), 2) for k, v in results[-1].items() if k.endswith("rate")}
         )
-    return {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}, pd.DataFrame(results)
+    merged = {name: pd.concat(parts, ignore_index=True) for name, parts in tables.items() if parts}
+    return merged | {"results": pd.DataFrame(results)}
+
+
+def score_all(
+    root: Path, pulled: dict[str, Generations], gamed: pd.DataFrame
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+    """Return scored()'s tables and results, kept in runs/cache/ for the same calls, replies, gamed rows and code."""
+    judged_calls = judged(root, pulled)
+    inputs = [gamed.to_csv().encode()]
+    inputs += [f"{run} {judge}\n{calls.to_csv()}".encode() for (run, judge), calls in judged_calls.items()]
+    replies = ((run, item) for run, benchmarks in pulled.items() for items in benchmarks.values() for item in items)
+    inputs += [f"{run} {item.model_dump_json()}".encode() for run, item in replies]
+    tables = audit_dpo.cache.cached_tables("score", inputs, lambda: scored(judged_calls, pulled, gamed))
+    results = tables.pop("results")
+    return tables, results
 
 
 def results_text(results: pd.DataFrame) -> str:

@@ -1,4 +1,4 @@
-"""Shared test setup: no network or key, the repo's log lines captured, and data tests skipped without the downloads."""
+"""Shared test setup: no network, key or cache; the repo's log lines captured; data tests skipped without data/."""
 
 import logging
 import socket
@@ -6,6 +6,7 @@ import socket
 import pyarrow.parquet as pq
 import pytest
 
+import audit_dpo.cache
 import audit_dpo.log
 import audit_dpo.panel.config
 import audit_dpo.panel.judge
@@ -30,6 +31,14 @@ def no_keys(monkeypatch, tmp_path):
     """Point each API key and token file at a missing file of its own in tmp_path, so no test reads a real one."""
     for name in ("OPENROUTER_KEY_FILE", "OPENAI_KEY_FILE", "HF_TOKEN_FILE"):
         monkeypatch.setattr(config, name, str(tmp_path / f"missing-{name.lower()}"))
+
+
+@pytest.fixture(autouse=True)
+def empty_cache(monkeypatch, tmp_path_factory):
+    """Point runs/cache/ at an empty folder of its own, so no test reads or writes the repo's."""
+    folder = tmp_path_factory.mktemp("cache")
+    monkeypatch.setattr(audit_dpo.cache, "CACHE", folder)
+    return folder
 
 
 @pytest.fixture(autouse=True)

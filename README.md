@@ -40,7 +40,7 @@ uv sync
 
 Quick start the project from pre-computed results. It does not require API and GPU compute: the outputs of those
 experiments are published on [huggingface.co/auditdpo](https://huggingface.co/auditdpo) and only used as ground truth
-for results calculation. The script might take around 18 minutes to complete.
+for results calculation. The script might take around 16 minutes the first time and under a minute after that.
 
 ```bash
 make reproduce
@@ -286,7 +286,8 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 
 | Work | Service and size | Time | Cost |
 |---|---|---|---|
-| `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | about 18 min | free |
+| `make reproduce`: every result recomputed | laptop, Apple M1 Max, 32 GB | about 16 min | free |
+| `make reproduce` again: the scores and bootstraps read back from `runs/cache/` | laptop, Apple M1 Max, 32 GB | about 30 s | free |
 
 </details>
 
