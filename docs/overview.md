@@ -848,8 +848,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
   against Selective DPO; Q3 sets Len-50 DPO and Easy-Len-50 DPO against Selective DPO. Each gives the difference in raw
   and LC win rate and in MT-Bench score, with 90% and 95% paired-bootstrap intervals over prompts (2,000 resamples, seed
   20261129; each LC refit keeps the method's full-data regularisation). Rand-50 DPO is reported by its own scores. No
-  decision rule turns a difference into a win (see the differences and limits). Step 6's `post-hoc` rows use the same
-  statistics.
+  decision rule turns a difference into a win (see the differences and limits), except for the one pair Next steps 2
+  reads on 0.6B's Arena-Hard-Auto. Step 6's `post-hoc` rows use the same statistics.
 - **Agreement with Selective DPO's difficulty** (`analysis/agreement.py`), fixed before any DPO result: Selective DPO
   defines difficulty as held-out validation loss, and the study uses its released scores, so this checks whether those
   scores, from 7–9B models, rank the pairs as our Qwen3 models do.
@@ -870,8 +870,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
 ## Results
 
 AlpacaEval 2.0's length-controlled (LC) win rate against GPT-4 Turbo's answers, MT-Bench's average score (1–10) and
-Arena-Hard-Auto's win rate against GPT-4-0314's answers (Next steps 1), per judge (— where it has not judged the run;
-GPT-4o, deprecated, is left out: step 7, Judges), seed 42, from
+Arena-Hard-Auto's win rate against GPT-4-0314's answers (Next steps 1 and 2), per judge (— where it has not judged the
+run; GPT-4o, deprecated, is left out: step 7, Judges), seed 42, from
 `results/eval_benchmarks.csv` (`make reproduce` recomputes it). The paired differences with 90% and 95% intervals are in
 `results/analysis_comparison.csv`.
 
@@ -1029,7 +1029,7 @@ gemma-2-9b-it-DPO and -SimPO, and Conifer-7B-DPO [post-hoc; verified: the same a
 | validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/pins.json`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
 | benchmark judges GPT-6 Luna, DeepSeek V4.1 Flash and Hy4 Flash, and the deprecated GPT-4o, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and every judge gets GPT-4's MT-Bench reference answers |
 | Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
-| no decision rule for Q2 and Q3: none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
+| no decision rule for Q2 and Q3: none was fixed before the results, so every difference is reported as an estimate with 90% and 95% intervals; Next steps 2 reads one pair on 0.6B's Arena-Hard-Auto, by a rule fixed before its judgments | a candidate for Q3 (two methods are "≈" when the 90% interval of their LC difference lies within ±2 points) was proposed but not adopted in time |
 | no correction for multiple comparisons: `results/analysis_comparison.csv` holds 80 planned differences (2 sizes × 2 judges × 4 comparisons × 5 statistics), and 12 of their 95% intervals exclude 0 [verified]; its `post-hoc` rows (step 6) are not counted. The intervals resample prompts for one trained model per method, so they leave out seed-to-seed variation | none was planned; a correction chosen after the results would be post hoc |
 | agreement within Part F and within Part A [Review] | added after the panel results were seen |
 | agreement of our per-pair losses with Selective DPO's scores, from a 2-fold check that differs from Selective DPO's protocol: one split and seed (theirs 2–3), each fold's final checkpoint (theirs the mean of 4–5; one run's last checkpoint gives ρ 0.996 against that mean in their Qwen2.5-7B file), full fine-tuning (theirs LoRA), learning rate 8e-7 and batch 128 (theirs 6e-6 and 256 for Qwen2.5-7B, 3e-5 and 512 for the others, from their reference-model recipes), and Qwen3-0.6B/1.7B (theirs 7–9B) | checks that Selective DPO's scores, from 7–9B models, rank the pairs as our models do |
@@ -1095,7 +1095,7 @@ gemma-2-9b-it-DPO and -SimPO, and Conifer-7B-DPO [post-hoc; verified: the same a
 ## Next steps
 
 Decided 2026-12-29, after step 6's results, in place of its "more seeds only". Each step's rules are fixed before it
-runs.
+runs, unless the step says otherwise.
 
 1. Arena-Hard-Auto on the nine Qwen3-1.7B models (SFT and the eight DPO methods), judged by GPT-6 Luna and DeepSeek
    V4.1 Flash, to check direction: whether the sign of each pair's difference in its win rate
@@ -1136,12 +1136,28 @@ runs.
 2. The remaining runs at seed 42, decided 2026-12-29 to run alongside step 1, before its reading: Confirmed DPO and
    Confirmed+Flipped DPO on Qwen3-0.6B, with the SFT checkpoint and recipe of the other 0.6B runs, on one
    A100-SXM4-80GB like them, judged on AlpacaEval and MT-Bench by GPT-6 Luna and DeepSeek V4.1 Flash; GPT-6 Luna also
-   judges the seven earlier 0.6B runs. No reading rule is fixed for 0.6B: unless one is fixed before their results,
-   they are reported as estimates only. Arena-Hard-Auto for the nine 0.6B models: decided 2026-12-30, after
-   step 1's reading and these results and before any 0.6B Arena-Hard-Auto reply, with step 1's rules for the replies
-   (`qwen3-0.6b-arena-hard`, answered 2026-12-31 to 2027-01-01 UTC on one A100-SXM4-80GB), the judging and the
-   differences. No reading rule is fixed for it either: unless one is fixed before its first judgment, its scores are
-   reported as estimates only.
+   judges the seven earlier 0.6B runs. No reading rule from before their results is recorded for 0.6B's AlpacaEval and
+   MT-Bench, so they are reported as estimates only. Arena-Hard-Auto for the nine 0.6B models: decided 2026-12-30 PST,
+   after step 1's reading and these results and before any 0.6B Arena-Hard-Auto reply, with step 1's rules for the
+   replies, the judging and the differences (`qwen3-0.6b-arena-hard`, answered 2026-12-31 to 2027-01-01 UTC on one
+   A100-SXM4-80GB [verified: each run's `gen_summary_arena_hard.json`, and the host's log, not published]). Its reading
+   was fixed on 2027-01-01 UTC, after the last of these replies and before any of them was judged. Known by then: 0.6B's
+   and 1.7B's AlpacaEval and MT-Bench results, 1.7B's Arena-Hard-Auto, and the 0.6B replies themselves: their lengths,
+   how many end in a loop, and each run's share cut at 4,096 tokens, Audit DPO's 8.6% and Selective DPO's 6.8%
+   [verified: `share_hit_cap` in `gen_summary_arena_hard.json`]. The cut replies alone were expected to cost Audit DPO
+   at most about 0.3 points against Selective DPO [agent-reported: estimated from 1.7B's judgments].
+   - **One pair is read, with GPT-6 Luna:** Audit − Selective DPO, in `results/analysis_direction.csv`, once GPT-6 Luna
+     has answered or refused every call on these replies. If the 95% interval of its difference in win rate
+     (`ah_ci95_low` to `ah_ci95_high`) lies above 0, Audit DPO is clearly higher; if it lies below 0, clearly lower;
+     otherwise there is no clear difference.
+   - **The rest is reported and not read,** also where an interval leaves out 0: every other pair, DeepSeek V4.1
+     Flash, Hy4 Flash, each run's share of cut replies, and the compound score once it is computed.
+   - **Step 1's count of signs is not used:** with no true difference between the methods, it would still say "the same
+     direction" about 24% of the time and "against" 50% [agent-reported: simulated from 1.7B's judgments].
+   - **What it cannot show:** at win rates of 3 to 6%, assumed for 0.6B, the interval leaves out 0 only if the measured
+     difference is about 0.9 to 1.5 points or more, and a true difference of that size is missed about half the time
+     [agent-reported: simulated from 1.7B's judgments], so "no clear difference" does not mean the two are equal. Each
+     method ran once, so a clear difference is one between these two models, not between the two methods.
 3. More seeds (each method ran once per size, seed 42), hyperparameter tuning (every method uses Selective DPO's
    recipe for Qwen2.5-7B: β 0.01, learning rate 8e-7, batch 128, with no search for Qwen3) and maybe a larger Qwen3
    model.

@@ -116,7 +116,7 @@ To reproduce every experiment and result individually, including those that requ
 | `make analysis-agreement` | [`analysis_agreement.json`](results/analysis_agreement.json), [`analysis_rank_bins.csv`](results/analysis_rank_bins.csv) | our difficulty vs Selective DPO's comparison |
 | `make analysis-composition` | [`analysis_composition.csv`](results/analysis_composition.csv) | what each training set holds |
 | `make analysis-readings` | [`analysis_readings.csv`](results/analysis_readings.csv) | step 6's readings of Confirmed and Confirmed+Flipped DPO |
-| `make analysis-direction` | [`analysis_direction.csv`](results/analysis_direction.csv) | each pair's Arena-Hard-Auto difference beside AlpacaEval LC's and MT-Bench's (Next steps 1) |
+| `make analysis-direction` | [`analysis_direction.csv`](results/analysis_direction.csv) | each pair's Arena-Hard-Auto difference beside AlpacaEval LC's and MT-Bench's (Next steps 1 and 2) |
 
 </details>
 
