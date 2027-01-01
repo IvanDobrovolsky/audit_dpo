@@ -1196,8 +1196,10 @@ runs, unless the step says otherwise.
      method ran once, so a clear difference is one between these two models, not between the two methods.
    - **Read on 2027-01-01 UTC: no clear difference.** With every one of GPT-6 Luna's calls on these replies answered or
      refused, Audit − Selective DPO is −0.16 points, 95% interval [−1.18, 0.82] [verified:
-     `results/analysis_direction.csv`]. The two win rates are 3.4% and 3.6%. The rule above was pushed at 07:18 UTC
-     (commit `4ee5cc0`), before the first judgment at 07:19 UTC.
+     `results/analysis_direction.csv`]. The two win rates are 3.4% and 3.6% [verified: `results/eval_benchmarks.csv`].
+     The rule above was pushed at 07:18 UTC (commit `4ee5cc0`), before the first judgment at 07:19 UTC [verified: a team
+     clone's git reflog, not published, first fetched the branch at 07:18:32 UTC by its clock, already holding `4ee5cc0`;
+     the judges' first attempt on these replies is at 07:19:07 UTC, `eval/deepseek-v4.1-flash/` in the pinned eval].
    - **Reported and not read:** `results/analysis_comparison.csv` holds 24 differences on 0.6B's Arena-Hard-Auto (eight
      pairs, three judges), with no correction for multiple comparisons. Three 95% intervals leave out 0, none of them
      GPT-6 Luna's: Easy-Len-50 − Selective DPO, +1.07 [0.17, 2.13], and Confirmed+Flipped − Confirmed DPO, +0.76
