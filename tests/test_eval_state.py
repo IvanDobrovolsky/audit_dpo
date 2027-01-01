@@ -58,6 +58,7 @@ def test_the_judges_are_paid_then_the_checkpoints_pinned_then_runs_published(cha
 
 
 def test_arena_hard_replies_wait_for_their_turn_then_for_the_team_s_decision(monkeypatch):
+    monkeypatch.setattr(config, "ARENA_HARD_MODELS", ("qwen3-1.7b",))  # off for this model
     replies = found(arena_hard=["qwen3-0.6b/sft/seed42"])
     assert state.next_step(replies, ["qwen3-1.7b/sft/seed42 has no replies"]).startswith("none for now")
     decision = state.next_step(replies, [])
@@ -122,6 +123,6 @@ def test_the_report_reads_each_run_s_summaries_and_names_each_model_s_next_step(
     assert list(steps) == ["qwen3-0.6b"] and steps["qwen3-0.6b"].startswith(f"rent a host with one {GPU}")
     out = "\n".join(logs())
     assert "qwen3-0.6b replies: 1 of 9 runs; none for full_dpo" in out
-    assert "qwen3-0.6b Arena-Hard-Auto: off, answered by 1 of 9 runs" in out
+    assert "qwen3-0.6b Arena-Hard-Auto: on, answered by 1 of 9 runs" in out
     with pytest.raises(SystemExit, match="no model"):
         state.main(("qwen3-4b",))

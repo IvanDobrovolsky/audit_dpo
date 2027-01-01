@@ -101,6 +101,15 @@ def test_a_file_with_the_account_id_stops_before_any_call(hub):
     huggingface.check_no_account_id({"log": b'{"error": "{\\"user_id\\":\\"[removed]\\"}"}'})  # clip()'s mark
 
 
+def test_an_account_id_outside_json_stops_and_code_in_a_reply_that_names_a_user_id_passes():
+    for leaked in (b"user_id=user_AbCdEf1234567890ghIJkl", b"User user_AbCdEf1234567890ghIJkl not found"):
+        with pytest.raises(SystemExit, match="account id"):
+            huggingface.check_no_account_id({"log": leaked})
+    huggingface.check_no_account_id(
+        {"reply": b"['user_id' => $user_id]; where('user_id', $user_id); user_id: user_name"}
+    )
+
+
 def test_a_file_with_an_api_key_or_an_openai_org_or_project_id_stops_and_their_removed_marks_pass(
     monkeypatch, tmp_path
 ):
