@@ -263,6 +263,9 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | 1.7B third benchmark judge, 8,683 calls, 9.7M prompt tokens | OpenRouter: Hy4 Flash | 11 min | $0.46 |
 | 1.7B Arena-Hard-Auto third judge, 9,017 calls, 14.8M prompt tokens | OpenRouter: Hy4 Flash | 80 min | $1.94 |
 | 0.6B third benchmark judge, 8,681 calls, 9.8M prompt tokens | OpenRouter: Hy4 Flash | 11 min | $0.46 |
+| 0.6B Arena-Hard-Auto judge, 9,486 calls, 17.3M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 40 min | $1.80 |
+| 0.6B Arena-Hard-Auto second judge, 9,015 calls, 16.7M prompt tokens | OpenRouter: DeepSeek V4.1 Flash | 33 min | $6.14 |
+| 0.6B Arena-Hard-Auto third judge, 9,013 calls, 16.9M prompt tokens | OpenRouter: Hy4 Flash | 94 min | $2.02 |
 | leaderboard check: six AlpacaEval leaderboard models' replies, 4,827 calls, 5.4M prompt tokens | OpenAI API, Flex: GPT-6 Luna | 5 min | $0.32 |
 | development runs: earlier test panels, a resend of 520 answers, judge trials | OpenRouter | about 30 min | $5.11 |
 
@@ -278,6 +281,8 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | 1.7B benchmark replies, 7 models | Vast.ai, 1× H100 NVL | about 6 h | $25.92 |
 | 0.6B SFT, DPO, 2-fold check, replies | Vast.ai ($24.68) and GCP ($27.94); SFT on 1× L4, DPO and the 2-fold check on 1× A100-SXM4-80GB | about 46 h | $52.62 |
 | 1.7B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× H100 PCIe | about 6 h | $14.30 |
+| 0.6B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× A100-SXM4-80GB | about 6 h | $11.75 |
+| 0.6B Arena-Hard-Auto replies, 9 models | Vast.ai, 1× A100-SXM4-80GB | about 25 h | $33.14 |
 
 </details>
 
@@ -295,7 +300,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 
 | Stored | Service | Cost |
 |---|---|---|
-| 18 models (89.6 GB), 5 datasets (1.0 GB) | Hugging Face | free |
+| 18 models (89.6 GB), 5 datasets (1.1 GB) | Hugging Face | free |
 
 </details>
 

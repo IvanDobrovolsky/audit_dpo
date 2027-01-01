@@ -73,8 +73,9 @@ replies.
   ```
 
   Destroy the instance once the pipeline has copied its outputs.
-- [ ] Judge those replies, from the machine that collected them: `make pipeline MODEL=qwen3-0.6b PAY=True`. Then publish
-  them with their judgments: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`.
+- [x] Judge those replies, from the machine that collected them: `make pipeline MODEL=qwen3-0.6b PAY=True`. Then publish
+  them with their judgments: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Done on 2027-01-01 UTC, published as
+  `auditdpo/eval@34ae6c0`; the reading is in `docs/overview.md`, Next steps 2.
 - [ ] Train Qwen3-8B: SFT, then Full, Selective and Audit DPO. Rent one interruptible NVIDIA B200 with at least 500 GB
   of disk and a fast upload. Copy `/etc/secrets/hf` there, then run:
 
