@@ -800,8 +800,8 @@ DPO's 238 [verified: its `run/train_log.jsonl` at `79f8209`].
     4,096 tokens, with the `[[A>>B]]` labels, one follow-up turn when no label is given, a strong verdict counted as 3
     battles, and `show_result.py`'s Bradley–Terry win rate with its 100-round bootstrap. Unlike its code, a run is
     fitted and bootstrapped on its own, and a failed call is retried and left for the next run rather than judged as
-    `"$ERROR$"`. The code is kept and tested but not run; batches keep their numbers and
-    seeds, so adding it later generates only its own batches.
+    `"$ERROR$"`. Only the models in `eval/config.py`'s `ARENA_HARD_MODELS` are judged on it; batches keep their
+    numbers and seeds, so adding it later generates only its own batches.
 - **Decoding** follows Selective DPO, which follows SimPO's public configs: AlpacaEval is sampled at temperature 0.7
   with up to 2,048 new tokens, Arena-Hard is greedy with up to 4,096, and MT-Bench uses FastChat's temperature for the
   question's category (0.7 for writing and roleplay, 0.1 for STEM and humanities, greedy otherwise) with up to 1,024.
@@ -1025,7 +1025,7 @@ gemma-2-9b-it-DPO and -SimPO, and Conifer-7B-DPO [post-hoc; verified: the same a
 |---|---|
 | one seed (42) per method and size: 12 DPO runs | the course deadline and budget |
 | max length 1,024 and prompt 512 from Selective DPO's recipe, under TRL 0.24.0's `keep_end` with no `max_completion_length`: every prompt keeps its last 512 tokens, then the chosen and the rejected sequence each keep their last 1,024 tokens, separately. TRL 0.11.4, which that recipe ran (its README at `52653aa`), cut the prompt only when prompt + longer answer > 1,024, and then cut both answers to their first 512 tokens. 277 pairs (0.46%) have an answer of over 1,024 tokens with its three end tokens, so that side keeps no prompt [verified: `chosen_tokens` and `rejected_tokens` in the pinned `pair_losses_train.parquet`]. 2,020 pairs (3.3%) have a side over 1,024 tokens after the prompt cut: Full and Audit DPO 3.3%, Selective DPO 3.8%, Rand-50 3.3%, Len-50 4.0%, Easy-Len-50 2.7% [agent-reported: prompts counted with a pure-Python copy of the Qwen3 tokenizer that matched every logged answer count]. The same truncation holds for the reference log-probs, the 2-fold check and all 12 DPO runs | TRL 0.24.0's defaults (`train/gpu/config.py`); the difference from TRL 0.11.4 was found after training |
-| AlpacaEval 2.0 and MT-Bench for every run; Arena-Hard-Auto only for the nine Qwen3-1.7B runs, judged after the other two (Next steps 1); Qwen3-0.6B's waits for the team's decision | at first, budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
+| AlpacaEval 2.0 and MT-Bench for every run; Arena-Hard-Auto only for the nine Qwen3-1.7B runs, judged after the other two (Next steps 1); the nine Qwen3-0.6B runs have answered it and are not judged on it yet (Next steps 2) | at first, budget: judging it was estimated at $67–119 and generating it at 6.5–9.8 H100 hours for the seven 1.7B models, and about as much again for 0.6B [agent-reported] |
 | validation curves and KL: each run's validation curves and logs are in its model repo's `run/` folder (`val_metrics.json`, `train_log.jsonl`) at the revisions pinned in `train/gpu/pins.json`, not analysed in `results/`. Validation DPO loss falls throughout for Full, Audit, Rand-50 and Len-50 DPO at both sizes; for Selective DPO and Easy-Len-50 DPO it falls from 0.693 to its lowest at step 100 and then rises to the end: Selective DPO 0.659 to 0.691 (0.6B) and 0.629 to 0.665 (1.7B), Easy-Len-50 DPO 0.671 to 0.700 (0.6B) and 0.629 to 0.674 (1.7B) [verified: `run/val_metrics.json` of the 12 DPO models]. The logged `kl/*` values are means of log π_θ − log π_ref on the dataset's chosen and rejected answers, per answer and per token, not an estimate of KL(π_θ ‖ π_ref), so no KL by sequence length is reported | a KL estimate needs replies sampled from the policy; the curves are published as logged; decided after training |
 | benchmark judges GPT-6 Luna, DeepSeek V4.1 Flash and Hy4 Flash, and the deprecated GPT-4o, where the leaderboards use GPT-4 Turbo (AlpacaEval) and GPT-4 (MT-Bench) | the scores compare our runs with each other, not with the leaderboards; the LC fit still regularises toward AlpacaEval's GPT-4 Turbo length baselines and takes its per-instruction difficulty from GPT-4 Turbo's judgments of AlpacaEval's leaderboard models (`eval/alpaca_eval.py`), and every judge gets GPT-4's MT-Bench reference answers |
 | Selective DPO's kept half comes from its released Qwen2.5-7B order, not from 2-fold DPO scoring of Qwen3 models on our SFT model; the 2-fold check of step 8 measures how well the two agree. Selective DPO's own trainer goes through the kept half from easy to difficult; every method here, Selective DPO included, sees its pairs in random order | the released order is the selection Selective DPO published, and using it trains no scoring models; random order for every method separates which pairs are kept from the order they are seen in |
@@ -1137,8 +1137,11 @@ runs.
    Confirmed+Flipped DPO on Qwen3-0.6B, with the SFT checkpoint and recipe of the other 0.6B runs, on one
    A100-SXM4-80GB like them, judged on AlpacaEval and MT-Bench by GPT-6 Luna and DeepSeek V4.1 Flash; GPT-6 Luna also
    judges the seven earlier 0.6B runs. No reading rule is fixed for 0.6B: unless one is fixed before their results,
-   they are reported as estimates only. Arena-Hard-Auto for the 0.6B models waits for the team's decision after step
-   1's reading.
+   they are reported as estimates only. Arena-Hard-Auto for the nine 0.6B models: decided 2026-12-30, after
+   step 1's reading and these results and before any 0.6B Arena-Hard-Auto reply, with step 1's rules for the replies
+   (`qwen3-0.6b-arena-hard`, answered 2026-12-31 to 2027-01-01 UTC on one A100-SXM4-80GB), the judging and the
+   differences. No reading rule is fixed for it either: unless one is fixed before its first judgment, its scores are
+   reported as estimates only.
 3. More seeds (each method ran once per size, seed 42), hyperparameter tuning (every method uses Selective DPO's
    recipe for Qwen2.5-7B: β 0.01, learning rate 8e-7, batch 128, with no search for Qwen3) and maybe a larger Qwen3
    model.

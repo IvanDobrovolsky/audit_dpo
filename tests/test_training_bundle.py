@@ -270,20 +270,22 @@ def test_each_model_has_its_stages_and_the_same_effective_batch_and_a_run_names_
             load_training_module("config")
 
 
-def test_the_arena_hard_configuration_is_qwen3_1_7b_s_model_and_pins_generating_only_arena_hard(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b-arena-hard"])
+@pytest.mark.parametrize("model", ["qwen3-0.6b", "qwen3-1.7b"])
+def test_an_arena_hard_configuration_is_its_size_s_model_and_pins_generating_only_arena_hard(monkeypatch, model):
+    name = f"{model}-arena-hard"
+    monkeypatch.setattr(sys, "argv", ["run_all.py", name])
     tcfg = load_training_module("config")
-    base, arena = tcfg.MODELS["qwen3-1.7b"], tcfg.MODELS["qwen3-1.7b-arena-hard"]
+    base, arena = tcfg.MODELS[model], tcfg.MODELS[name]
     runs = ("stages", "arm_stages", "gen_benchmarks", "extends_published")
-    # Every other field is qwen3-1.7b's: the slug, the base model, the SFT and DPO pins and the batch settings.
-    assert dataclasses.replace(arena, **{name: getattr(base, name) for name in runs}) == base
-    assert [getattr(arena, name) for name in runs] == [("generate",), ("generate",), ("arena_hard",), True]
-    assert (tcfg.MODEL_NAME, tcfg.MODEL_SLUG) == ("qwen3-1.7b-arena-hard", "qwen3-1.7b")
+    # Every other field is the size's own: the slug, the base model, the SFT and DPO pins and the batch settings.
+    assert dataclasses.replace(arena, **{field: getattr(base, field) for field in runs}) == base
+    assert [getattr(arena, field) for field in runs] == [("generate",), ("generate",), ("arena_hard",), True]
+    assert (name, model) == (tcfg.MODEL_NAME, tcfg.MODEL_SLUG)
     assert tcfg.STAGES == tcfg.ARM_STAGES == ("generate",) and tcfg.GEN_BENCHMARKS == ("arena_hard",)
     assert tcfg.EXTENDS_PUBLISHED
     assert base.arm_stages == ("ref_cache", "dpo", "generate", "publish_dpo")
     assert (base.gen_benchmarks, base.extends_published) == (("alpaca_eval", "mt_bench"), False)
-    monkeypatch.setattr(sys, "argv", ["run_all.py", "qwen3-1.7b", "qwen3-1.7b-arena-hard"])
+    monkeypatch.setattr(sys, "argv", ["run_all.py", model, name])
     with pytest.raises(SystemExit, match="name one configuration"):
         load_training_module("config")
 

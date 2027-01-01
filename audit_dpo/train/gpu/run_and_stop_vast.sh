@@ -4,8 +4,8 @@
 #   ./run_and_stop_vast.sh qwen3-1.7b              # set up if needed, start the run in tmux session "train", return
 #   AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b  # also stop the instance when the run ends (disk is kept)
 #   ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo  # only the arms named (config.ARM_STAGES)
-#   ./run_and_stop_vast.sh qwen3-1.7b-arena-hard  # Arena-Hard-Auto only, for SFT and every DPO method, after the
-#     # published replies; it uploads nothing, so no AUTO_STOP: copy them off first
+#   ./run_and_stop_vast.sh qwen3-1.7b-arena-hard  # or qwen3-0.6b-arena-hard: Arena-Hard-Auto only, for SFT and every
+#     # DPO method, after the published replies; it uploads nothing, so no AUTO_STOP: copy them off first
 #   ./run_and_stop_vast.sh qwen3-8b          # SFT, Full, Selective and Audit DPO on a spot B200, each checkpoint copied
 #     # to auditdpo/qwen3-8b-checkpoints; then qwen3-8b-replies answers the benchmarks with the published models
 # Then: tmux attach -t train (Ctrl-b d to leave it running), or tail -f out/run.log.
@@ -13,7 +13,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 HERE="$(pwd)"
-: "${1:?name the configuration: qwen3-0.6b, qwen3-1.7b, qwen3-1.7b-arena-hard, qwen3-8b or qwen3-8b-replies (config.py MODELS)}"
+: "${1:?name the configuration: qwen3-0.6b, qwen3-0.6b-arena-hard, qwen3-1.7b, qwen3-1.7b-arena-hard, qwen3-8b or qwen3-8b-replies (config.py MODELS)}"
 
 setup() {
   nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
