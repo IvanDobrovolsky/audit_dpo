@@ -58,7 +58,8 @@ def check_no_account_id(files: Mapping[str, bytes]) -> None:
     """Stop before a public upload if a file holds an API key, the OpenRouter user id or an OpenAI org or project id."""
     found = (Path(name) for name in (config.OPENROUTER_KEY_FILE, config.OPENAI_KEY_FILE))
     keys = [key for path in found if path.is_file() and (key := path.read_bytes().strip())]  # compared, never shown
-    ids = rb"user_id\W+user_|\b(?:org-|proj_)[A-Za-z0-9]{20,}"  # OpenRouter's, quoted or escaped, and OpenAI's
+    # OpenRouter's in quoted or escaped JSON, even cut, and any id of full length; not a reply's 'user_id' => $user_id
+    ids = rb"""user_id\\*["']\s*:\s*\\*["']user_|(?:user_|org-|proj_)[A-Za-z0-9]{20,}"""
     leaked = [path for path, data in files.items() if re.search(ids, data) or any(key in data for key in keys)]
     if leaked:
         raise SystemExit(f"publish: an API key or account id in {leaked}; remove it before publishing")

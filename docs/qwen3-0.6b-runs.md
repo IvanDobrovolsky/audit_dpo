@@ -38,7 +38,8 @@ A run that trains stops before it starts if the host has no `/etc/secrets/hf`.
 
 ## What is left
 
-Each item is the next command `make eval-state` gives, in its order.
+Each item is the next command `make eval-state` gives, in its order, except the run of the 0.6B Arena-Hard-Auto
+replies.
 
 - [x] Publish the 1.7B Arena-Hard-Auto replies, from the machine that collected them:
   `make pipeline MODEL=qwen3-1.7b PUBLISH=True`. It judges none of them.
@@ -64,6 +65,17 @@ Each item is the next command `make eval-state` gives, in its order.
 - [x] Hy4 Flash, the third judge, on the nine 1.7B runs (AlpacaEval and MT-Bench, then Arena-Hard-Auto) and the nine
   0.6B runs (AlpacaEval and MT-Bench): judged on 2026-12-31 UTC, scored, and published with both sizes' logs as
   `auditdpo/eval@69ff974`.
+- [x] Answer Arena-Hard-Auto with the nine 0.6B models: done on 2027-01-01 UTC. Rent a host with one NVIDIA
+  A100-SXM4-80GB, then run:
+
+  ```bash
+  caffeinate -i make pipeline MODEL=qwen3-0.6b HOST=root@<address>:<port> CONFIG=qwen3-0.6b-arena-hard
+  ```
+
+  Destroy the instance once the pipeline has copied its outputs.
+- [x] Judge those replies, from the machine that collected them: `make pipeline MODEL=qwen3-0.6b PAY=True`. Then publish
+  them with their judgments: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Done on 2027-01-01 UTC, published as
+  `auditdpo/eval@34ae6c0`; the reading is in `docs/overview.md`, Next steps 2.
 - [ ] Train Qwen3-8B: SFT, then Full, Selective and Audit DPO. Rent one interruptible NVIDIA B200 with at least 500 GB
   of disk and a fast upload. Copy `/etc/secrets/hf` there, then run:
 
@@ -93,12 +105,14 @@ Each item is the next command `make eval-state` gives, in its order.
 - [ ] Update step 6's reading (`READING_RUN` in `audit_dpo/analysis/config.py`), which uses the deprecated GPT-4o's LC
 - [ ] The compound score in code (`docs/overview.md`, step 7): no table shows it yet. The plain mean, as recorded,
   or each judge's scores standardized first.
-- [ ] A reading rule for the 0.6B Confirmed runs, fixed before their results, or they are reported as estimates only
-  (Next steps 2).
+- [x] A reading rule for the 0.6B Confirmed runs: none from before their results is recorded, so they are reported as
+  estimates only (Next steps 2).
 - [ ] Whether the paper reports the check of GPT-4o's answer order (`docs/overview.md`, Rules for every step).
 - [ ] Whether the paper reports the leaderboard check of GPT-4 Turbo against GPT-6 Luna (`docs/overview.md`,
   Results).
-- [ ] Arena-Hard-Auto for 0.6B, after Next steps 1's reading. It needs a `qwen3-0.6b-arena-hard` configuration in
-  `audit_dpo/train/gpu/config.py` and a GPU run.
+- [x] Arena-Hard-Auto for 0.6B, decided 2026-12-30 after Next steps 1's reading: all nine models, judged by the same
+  rules as 1.7B (`docs/overview.md`, Next steps 2).
+- [x] A reading rule for 0.6B's Arena-Hard-Auto, fixed on 2027-01-01 UTC before its first judgment: Audit − Selective
+  DPO with GPT-6 Luna, by its 95% interval (Next steps 2).
 - [ ] A reading rule for the 8B runs, fixed before their results, or they are reported as estimates only.
 - [ ] Next steps 3: more seeds, tuning or a larger model; math with verifiable rewards in parallel.

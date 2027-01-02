@@ -2,7 +2,6 @@
 
 import json
 import math
-import os
 
 import numpy as np
 import pandas as pd
@@ -51,6 +50,12 @@ def loaded_code(tmp_path, monkeypatch, text):
     return code
 
 
+def edited(code, monkeypatch):
+    """Give a code file an import time before its own, as if it was edited after this run imported it."""
+    # Not os.utime by 1 ns: NTFS keeps a file's time in steps of 100 ns, so Windows rounds such an edit away.
+    monkeypatch.setitem(cache.LOADED, code, cache.LOADED[code] - 1)
+
+
 def test_cached_follows_the_code(empty_cache, tmp_path, monkeypatch):
     """A run whose code differs computes again."""
     calls = []
@@ -62,8 +67,7 @@ def test_cached_follows_the_code(empty_cache, tmp_path, monkeypatch):
 
 def test_cached_keeps_nothing_after_an_edit_during_the_run(empty_cache, tmp_path, monkeypatch, logs):
     """Code edited since the run imported it is computed every time and never kept, whatever its key."""
-    code = loaded_code(tmp_path, monkeypatch, "a = 1\n")
-    os.utime(code, ns=(0, cache.LOADED[code] + 1))
+    edited(loaded_code(tmp_path, monkeypatch, "a = 1\n"), monkeypatch)
     calls = []
     for _ in range(2):
         cache.cached("test", [], lambda: calls.append(1))
@@ -90,7 +94,6 @@ def test_cached_tables_read_back_every_column_in_order(empty_cache):
 
 def test_cached_tables_after_an_edit_read_back_as_if_kept(empty_cache, tmp_path, monkeypatch):
     """Code edited during the run gives the tables as parquet would have kept them, and keeps nothing."""
-    code = loaded_code(tmp_path, monkeypatch, "a = 1\n")
-    os.utime(code, ns=(0, cache.LOADED[code] + 1))
+    edited(loaded_code(tmp_path, monkeypatch, "a = 1\n"), monkeypatch)
     back = cache.cached_tables("test", [], lambda: {"t": pd.DataFrame({"x": [1.5]})})
     assert back["t"].equals(pd.DataFrame({"x": [1.5]})) and not list(empty_cache.iterdir())

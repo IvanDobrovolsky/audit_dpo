@@ -115,14 +115,18 @@ MODELS = {
         sft_gradient_checkpointing=False,
     ),
 }
-# Arena-Hard-Auto for the published 1.7B runs (docs/overview.md, Next steps 1): the same model and pins, generate only.
-MODELS["qwen3-1.7b-arena-hard"] = replace(
-    MODELS["qwen3-1.7b"],
-    stages=("generate",),
-    arm_stages=("generate",),
-    gen_benchmarks=("arena_hard",),
-    extends_published=True,
-)
+# Arena-Hard-Auto for the published 0.6B and 1.7B runs (docs/overview.md, Next steps 1 and 2): each size's own model and
+# pins, generate only.
+MODELS |= {
+    f"{name}-arena-hard": replace(
+        MODELS[name],
+        stages=("generate",),
+        arm_stages=("generate",),
+        gen_benchmarks=("arena_hard",),
+        extends_published=True,
+    )
+    for name in ("qwen3-0.6b", "qwen3-1.7b")
+}
 # The 8B benchmark replies, from the checkpoints the qwen3-8b run published, on any one GPU of 80 GB or more.
 MODELS["qwen3-8b-replies"] = replace(
     MODELS["qwen3-8b"],

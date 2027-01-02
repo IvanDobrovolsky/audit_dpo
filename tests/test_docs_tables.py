@@ -220,7 +220,7 @@ def test_reproduce_flags_a_stale_table_until_make_figures_rewrites_it(monkeypatc
 
 def test_the_docs_tables_draw_from_the_results_files_and_redrawing_them_changes_nothing():
     text = docs_tables.outputs()[docs_tables.DOCS]
-    assert len(docs_tables.BLOCK.findall(text)) == 5
+    assert len(docs_tables.BLOCK.findall(text)) == 6
     assert outside(text) == outside(docs_tables.DOCS.read_text(encoding="utf-8"))
     frames = {kind: pd.read_csv(path) for kind, (path, _) in docs_tables.TABLES.items()}
     assert docs_tables.filled(text, frames) == text
