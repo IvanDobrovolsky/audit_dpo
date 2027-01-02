@@ -1,4 +1,4 @@
-"""Save a run's checkpoint every config.SAVE_MINUTES, copy each to the Hub as it is saved, and fetch it on a new host."""
+"""Save a run's checkpoint every SAVE_MINUTES, copy each to the Hub if COPY_CHECKPOINTS, and fetch it on a new host."""
 
 import concurrent.futures
 import datetime
@@ -58,7 +58,7 @@ def report(copying: concurrent.futures.Future[None]) -> None:
 
 
 class CheckpointStore(TrainerCallback):
-    """Ask the Trainer for a checkpoint every SAVE_MINUTES and copy each one saved to REPO, one copy at a time."""
+    """Ask for a checkpoint every SAVE_MINUTES and, if COPY_CHECKPOINTS, copy each one saved to REPO, one at a time."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
@@ -72,8 +72,10 @@ class CheckpointStore(TrainerCallback):
             control.should_save = True
 
     def on_save(self, args: object, state: object, control: object, **kwargs: object) -> None:
-        """Copy the checkpoint just saved, unless the copy before it still runs: then the next one is copied."""
+        """Copy the checkpoint just saved if COPY_CHECKPOINTS, unless the last copy still runs: then the next one is."""
         self.saved = time.monotonic()
+        if not config.COPY_CHECKPOINTS:
+            return
         if self.copying is not None and not self.copying.done():
             logger.warning("store: checkpoint-%s stays on the host only: the copy before it runs", state.global_step)
             return
@@ -107,7 +109,7 @@ def fetch(folder: Path) -> None:
 
 
 def callbacks(folder: Path) -> list[TrainerCallback]:
-    """Return a run's Trainer callbacks: its log and, with SAVE_MINUTES, its copies, fetching the last one first."""
+    """Return a run's callbacks: its log and, with SAVE_MINUTES, its timed saves, after fetching the last copy."""
     found = [common.JsonlLogCallback(folder / "train_log.jsonl")]
     if config.SAVE_MINUTES:
         fetch(folder)

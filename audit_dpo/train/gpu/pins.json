@@ -20,6 +20,12 @@
    "easylen50_dpo": "42c3a95fb8907f4f112c404cecf68c621ea8276b",
    "confirmed_dpo": "c1f88b8ae11c584c11447a2ad462e1f6cdba0252",
    "confirmedflipped_dpo": "c46c40681be02eacf65a9252453d7276ce8c99db"
+  },
+  "qwen3-8b": {
+   "audit_dpo": "fd8100b982b6b75269a79af9fafffb1045fa29e7",
+   "full_dpo": "d67f08514a75d42001d8845003b490fc916c9d66",
+   "selective_dpo": "d2b730b9bc7376ecbdf1d2c69f531db6c1d7ff53",
+   "sft": "9e80e75bf074de93a149b9430f5d3ce5ffcf7999"
   }
  }
 }

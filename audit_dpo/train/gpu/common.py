@@ -38,6 +38,7 @@ def setup_logging() -> None:
         "publish_dpo",
         "ref_cache",
         "checkpoint_store",
+        "timing",
     ):
         logging.getLogger(name).setLevel(logging.INFO)
 

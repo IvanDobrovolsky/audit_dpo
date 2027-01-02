@@ -33,8 +33,11 @@ class ModelConfig:
     extends_published: bool = False
     arm_stages: tuple[str, ...] = ("ref_cache", "dpo", "generate", "publish_dpo")  # what run_all.py runs for named arms
     # Over 0: a checkpoint every this many minutes in place of every save_steps, each copied to <HF_ORG>/<slug>-checkpoints
-    # (checkpoint_store.py), and a new host gets the outputs the last one left, so a run a lost spot host stopped goes on.
+    # while copy_checkpoints (checkpoint_store.py), and a new host gets the outputs the last one left, so a run a lost
+    # spot host stopped goes on.
     save_minutes: int = 0
+    copy_checkpoints: bool = True
+    sft_gradient_checkpointing: bool = True  # False keeps the activations: faster, more memory
 
 
 # Each model's published DPO checkpoints, method -> commit: the commit whose weights answered the benchmarks
@@ -83,15 +86,15 @@ MODELS = {
         sft_model_revision="416063e281b929eddc7b53f4b3b2fe2b355c4eda",  # the SFT run, stopping at <|im_end|> too
         dpo_model_revisions=CHECKPOINTS["qwen3-1.7b"],
     ),
-    # Added 2026-12-31, after the smaller models' results: SFT, then Full, Selective and Audit DPO on one spot NVIDIA
-    # B200 (DPO's fp32 weights, gradients and Adam states take about 131 GB); qwen3-8b-replies answers the benchmarks.
+    # Added 2026-12-31, after the smaller models' results: SFT, then Full, Selective and Audit DPO on one NVIDIA B200
+    # (DPO's fp32 weights, gradients and Adam states take about 131 GB); qwen3-8b-replies answers the benchmarks.
     "qwen3-8b": ModelConfig(
         base_model="Qwen/Qwen3-8B-Base",
         base_model_revision="49e3418fbbbca6ecbdf9608b4d22e5a407081db4",
         slug="qwen3-8b",
         stages=("sft", "publish_sft", "ref_cache", "dpo"),
-        sft_batch_size=8,
-        sft_grad_accum=8,  # effective batch size = 64, the same as 0.6B and 1.7B
+        sft_batch_size=2,
+        sft_grad_accum=32,  # effective batch size = 64, the same as 0.6B and 1.7B
         sft_save_steps=0,  # saved every save_minutes instead
         dpo_batch_size=4,
         dpo_grad_accum=32,  # effective batch size = 128, the same as 0.6B and 1.7B
@@ -106,6 +109,10 @@ MODELS = {
         dpo_model_revisions={m: c for m, c in CHECKPOINTS.get("qwen3-8b", {}).items() if m != "sft"},
         arm_stages=("ref_cache", "dpo"),
         save_minutes=30,
+        copy_checkpoints=False,  # on-demand, so a stop keeps the disk; each copy was about 100 GB of billed upload
+        # 2 x 32 without gradient checkpointing: the fastest SFT setting timing.py measured on the B200 (docs/overview.md,
+        # differences and limits)
+        sft_gradient_checkpointing=False,
     ),
 }
 # Arena-Hard-Auto for the published 1.7B runs (docs/overview.md, Next steps 1): the same model and pins, generate only.
@@ -123,6 +130,10 @@ MODELS["qwen3-8b-replies"] = replace(
     arm_stages=("generate",),
     gen_benchmarks=("alpaca_eval", "mt_bench", "arena_hard"),
 )
+
+# SFT's speed on the 8B host before its long run (timing.py): a few steps of each setting, all with the same data,
+# batch 64, lr and loss; its outputs go under out/qwen3-8b/timing/ and it uploads nothing.
+MODELS["qwen3-8b-timing"] = replace(MODELS["qwen3-8b"], stages=("timing",), arm_stages=("timing",), save_minutes=0)
 
 
 def model_from_command_line(argv: list[str]) -> str:
@@ -219,11 +230,21 @@ SFT_EPOCHS = 1
 SFT_LR = 2e-5
 SFT_BATCH_SIZE = MODEL.sft_batch_size
 SFT_GRAD_ACCUM = MODEL.sft_grad_accum
+SFT_GRADIENT_CHECKPOINTING = MODEL.sft_gradient_checkpointing
 SFT_WARMUP_RATIO = 0.05
 SFT_EVAL_STEPS = 250
 SFT_SAVE_STEPS = MODEL.sft_save_steps
 SFT_LOGGING_STEPS = 5
 SFT_PACKING = True
+# timing.py's settings: name -> (micro-batch, accumulation steps, gradient checkpointing). Padding-free packing joins
+# a micro-batch's packs into one row, so a smaller micro-batch makes shorter rows.
+SFT_TIMING_SETTINGS = {
+    "8x8-checkpointing": (8, 8, True),
+    "8x8": (8, 8, False),
+    "1x64": (1, 64, False),
+    "2x32": (2, 32, False),
+}
+SFT_TIMING_STEPS = 10  # timed steps, after one warm-up step and before one traced step
 
 DPO_EPOCHS = 1
 # Selective DPO's recipe for Qwen2.5-7B (selective-dpo/recipes/qwen-2.5-7b-uf-ob1.0-seed42.yaml @52653aa): beta 0.01,
@@ -239,6 +260,7 @@ DPO_SAVE_STEPS = MODEL.dpo_save_steps
 DPO_LOGGING_STEPS = 5
 SAVE_TOTAL_LIMIT = 2  # keep at most 2 rolling checkpoints and delete trainer_tmp on completion
 SAVE_MINUTES = MODEL.save_minutes
+COPY_CHECKPOINTS = MODEL.copy_checkpoints
 DPO_PRECOMPUTE_REF_BATCH_SIZE = MODEL.dpo_precompute_ref_batch_size
 
 DATALOADER_NUM_WORKERS = MODEL.dataloader_num_workers

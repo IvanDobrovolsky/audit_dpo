@@ -59,6 +59,7 @@ class FakeHub:
 
 def test_a_checkpoint_is_asked_for_every_save_minutes_and_one_copy_runs_at_a_time(tmp_path, monkeypatch, caplog):
     _, store = _store(tmp_path, monkeypatch)
+    monkeypatch.setattr(store.config, "COPY_CHECKPOINTS", True)  # a spot host's setting
     now, release, copied = [0.0], threading.Event(), []
     monkeypatch.setattr(store, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
     monkeypatch.setattr(store, "copy", lambda checkpoint, folder: (release.wait(5), copied.append(checkpoint.name)))
@@ -77,6 +78,27 @@ def test_a_checkpoint_is_asked_for_every_save_minutes_and_one_copy_runs_at_a_tim
     release.set()
     callback.on_train_end(args, None, control)
     assert copied == ["checkpoint-120"]
+
+
+def test_with_copies_off_each_checkpoint_is_still_saved_on_time_and_stays_on_the_host(tmp_path, monkeypatch):
+    _, store = _store(tmp_path, monkeypatch)
+    assert not store.config.COPY_CHECKPOINTS  # qwen3-8b's
+    now, copied = [0.0], []
+    monkeypatch.setattr(store, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(store, "copy", lambda checkpoint, folder: copied.append(checkpoint.name))
+    callback = store.CheckpointStore(tmp_path / "out" / "qwen3-8b" / "full_dpo" / "seed42")
+    control, args = types.SimpleNamespace(should_save=False), types.SimpleNamespace(output_dir=str(tmp_path / "tmp"))
+    for minutes, step in ((30, 72), (60, 145)):
+        now[0] = (minutes - 1) * 60
+        callback.on_step_end(args, None, control)
+        assert not control.should_save  # 30 minutes from the start, then from each save
+        now[0] = minutes * 60
+        callback.on_step_end(args, None, control)
+        assert control.should_save
+        control.should_save = False
+        callback.on_save(args, types.SimpleNamespace(global_step=step), control)
+    callback.on_train_end(args, None, control)
+    assert copied == [] and callback.copying is None
 
 
 def test_a_copy_replaces_the_run_s_folder_in_one_commit_then_squashes_and_records_the_step(tmp_path, monkeypatch):
@@ -174,7 +196,7 @@ def test_the_8b_runs_train_on_a_b200_saving_every_30_minutes_and_another_configu
     assert eight.stages == ("sft", "publish_sft", "ref_cache", "dpo") and eight.arm_stages == ("ref_cache", "dpo")
     assert all((config.GPU / f"{stage}.py").is_file() for stage in eight.stages)
     assert (eight.sft_batch_size * eight.sft_grad_accum, eight.dpo_batch_size * eight.dpo_grad_accum) == (64, 128)
-    assert (eight.save_minutes, eight.sft_save_steps, eight.dpo_save_steps) == (30, 0, 0)
+    assert (eight.save_minutes, eight.copy_checkpoints, eight.sft_save_steps, eight.dpo_save_steps) == (30, False, 0, 0)
     assert (eight.base_model, len(eight.base_model_revision), eight.dpo_gpu) == (
         "Qwen/Qwen3-8B-Base",
         40,
@@ -184,7 +206,7 @@ def test_the_8b_runs_train_on_a_b200_saving_every_30_minutes_and_another_configu
     runs["gen_benchmarks"] = ("alpaca_eval", "mt_bench", "arena_hard")
     assert [getattr(replies, name) for name in runs] == list(runs.values())
     assert dataclasses.replace(replies, **{name: getattr(eight, name) for name in runs}) == eight
-    assert (tcfg.MODEL_SLUG, tcfg.SAVE_MINUTES) == ("qwen3-8b", 30)
+    assert (tcfg.MODEL_SLUG, tcfg.SAVE_MINUTES, tcfg.COPY_CHECKPOINTS) == ("qwen3-8b", 30, False)
     assert [name for name, model in tcfg.MODELS.items() if model.save_minutes] == ["qwen3-8b", "qwen3-8b-replies"]
 
 

@@ -91,6 +91,55 @@ def load_sft_splits(seed: int) -> tuple[Dataset, Dataset]:
     return train_ds, eval_ds
 
 
+def sft_args(
+    seed: int,
+    folder: Path,
+    *,
+    batch_size: int,
+    grad_accum: int,
+    eval_steps: int,
+    save_steps: int,
+    logging_steps: int,
+    packing: bool,
+    max_steps: int = -1,
+    gradient_checkpointing: bool = config.SFT_GRADIENT_CHECKPOINTING,
+) -> SFTConfig:
+    """Return the SFT run's TRL settings; timing.py changes only its steps, micro-batch and checkpointing."""
+    bf16 = common.use_bf16()
+    return SFTConfig(
+        output_dir=str(folder / "trainer_tmp"),
+        num_train_epochs=config.SFT_EPOCHS,
+        max_steps=max_steps,
+        learning_rate=config.SFT_LR,
+        lr_scheduler_type="cosine",
+        warmup_ratio=config.SFT_WARMUP_RATIO,
+        per_device_train_batch_size=batch_size,
+        per_device_eval_batch_size=batch_size,
+        gradient_accumulation_steps=grad_accum,
+        max_length=config.MAX_LENGTH,
+        packing=packing,
+        assistant_only_loss=True,
+        dataset_num_proc=config.DATASET_NUM_PROC if bf16 else None,
+        bf16=bf16,
+        tf32=bf16,
+        gradient_checkpointing=bf16 and gradient_checkpointing,
+        eval_strategy="steps" if eval_steps > 0 else "no",
+        eval_steps=eval_steps if eval_steps > 0 else None,
+        eval_on_start=eval_steps > 0,
+        logging_steps=logging_steps,
+        logging_first_step=True,
+        save_strategy="steps" if save_steps > 0 else "no",
+        save_steps=save_steps if save_steps > 0 else None,
+        save_total_limit=config.SAVE_TOTAL_LIMIT,
+        report_to=[],
+        run_name=f"{config.MODEL_SLUG}-sft-seed{seed}",
+        seed=seed,
+        data_seed=seed,
+        dataloader_num_workers=config.DATALOADER_NUM_WORKERS if bf16 else 0,
+        dataloader_pin_memory=bf16,
+    )
+
+
 def run_sft(
     seed: int,
     train_ds: Dataset,
@@ -115,37 +164,15 @@ def run_sft(
     tokenizer = common.load_tokenizer(config.BASE_MODEL, config.BASE_MODEL_REVISION)
     ensure_assistant_mask_template(tokenizer)
     model = common.load_model(config.BASE_MODEL, config.BASE_MODEL_REVISION)
-    bf16 = common.use_bf16()
-    args = SFTConfig(
-        output_dir=str(folder / "trainer_tmp"),
-        num_train_epochs=config.SFT_EPOCHS,
-        learning_rate=config.SFT_LR,
-        lr_scheduler_type="cosine",
-        warmup_ratio=config.SFT_WARMUP_RATIO,
-        per_device_train_batch_size=batch_size,
-        per_device_eval_batch_size=batch_size,
-        gradient_accumulation_steps=grad_accum,
-        max_length=config.MAX_LENGTH,
-        packing=packing,
-        assistant_only_loss=True,
-        dataset_num_proc=config.DATASET_NUM_PROC if bf16 else None,
-        bf16=bf16,
-        tf32=bf16,
-        gradient_checkpointing=bf16,
-        eval_strategy="steps" if eval_steps > 0 else "no",
-        eval_steps=eval_steps if eval_steps > 0 else None,
-        eval_on_start=eval_steps > 0,
+    args = sft_args(
+        seed,
+        folder,
+        batch_size=batch_size,
+        grad_accum=grad_accum,
+        eval_steps=eval_steps,
+        save_steps=save_steps,
         logging_steps=logging_steps,
-        logging_first_step=True,
-        save_strategy="steps" if save_steps > 0 else "no",
-        save_steps=save_steps if save_steps > 0 else None,
-        save_total_limit=config.SAVE_TOTAL_LIMIT,
-        report_to=[],
-        run_name=f"{config.MODEL_SLUG}-sft-seed{seed}",
-        seed=seed,
-        data_seed=seed,
-        dataloader_num_workers=config.DATALOADER_NUM_WORKERS if bf16 else 0,
-        dataloader_pin_memory=bf16,
+        packing=packing,
     )
     trainer = HealthSFTTrainer(
         model=model,
@@ -184,6 +211,8 @@ def run_sft(
                 "packing": packing,
                 "lr": config.SFT_LR,
                 "effective_batch_size": batch_size * grad_accum,
+                "micro_batch_size": batch_size,
+                "gradient_checkpointing": args.gradient_checkpointing,
                 "train_loss": round(float(train_out.training_loss), 6),
                 "elapsed_s": elapsed_s,
             },
