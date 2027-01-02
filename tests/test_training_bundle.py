@@ -426,11 +426,18 @@ def test_publish_dpo_creates_every_arm_s_repo_public(tmp_path, monkeypatch):
     ]
 
 
-def test_publish_dpo_card_names_a_hub_model_as_base_and_keeps_a_local_sft_path_in_its_table(tmp_path, monkeypatch):
+def test_publish_dpo_card_names_a_hub_model_as_base_and_in_its_table_a_local_sft_s_hub_copy_else_its_path(
+    tmp_path, monkeypatch
+):
     tcfg, pdpo, _ = _load_publish_dpo(tmp_path, monkeypatch)
     local = str(tmp_path / "qwen3-0.6b" / "sft" / "seed42" / "model")
     card = pdpo.arm_model_card({"sft_source": local, "method": "full_dpo"}, {}, "auditdpo/qwen3-0.6b-full-dpo")
     assert "base_model: auditdpo/qwen3-0.6b-sft\n" in card and f"| `{local}` @ `local` |" in card
+    published, rev = tmp_path / "published" / "sft" / "seed42", "c" * 40
+    published.mkdir(parents=True)
+    (published / "published.json").write_text(json.dumps({"repo": "auditdpo/other-sft", "revision": rev}))
+    card = pdpo.arm_model_card({"sft_source": str(published / "model"), "sft_revision": None}, {}, "repo")
+    assert "base_model: auditdpo/other-sft\n" in card and f"| `auditdpo/other-sft` @ `{rev}` |" in card
     hub = pdpo.arm_model_card({"sft_source": "auditdpo/qwen3-0.6b-sft", "sft_revision": "abc"}, {}, "repo")
     assert "base_model: auditdpo/qwen3-0.6b-sft\n" in hub and "`auditdpo/qwen3-0.6b-sft` @ `abc`" in hub
     monkeypatch.setattr(tcfg, "SFT_MODEL_REPO", "")

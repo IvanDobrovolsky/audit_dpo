@@ -11,7 +11,7 @@ pipeline writes after each run.
 |---|---|
 | GPU | exactly one: the batch settings are for one, and the Hugging Face Trainer multiplies the batch by the GPU count. On a host with more, set `CUDA_VISIBLE_DEVICES=0`. |
 | Python | 3.12 or newer: `numpy==2.5.5` and `scipy==1.18.1` need it. |
-| Packages | `requirements.txt` pins the 12 top-level packages, not their dependencies; a new run's `manifest.json` lists every installed one (`installed`). |
+| Packages | `requirements.txt` pins the 11 top-level packages, not their dependencies; a new run's `manifest.json` lists every installed one (`installed`). |
 | CUDA | `torch==2.8.0` from PyPI is the CUDA 12.8 build on Linux x86_64. NVIDIA's [CUDA 12.8 release notes](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html) list Linux driver ≥ 570.26 for it, or ≥ 525.60.13 under minor-version compatibility. |
 
 The published runs: the GPU from each run's `manifest.json` (the model repo's `run/` at the revision pinned in
@@ -27,6 +27,8 @@ in `run/train_log.jsonl` (the 1.7B 2-fold check's in its two `train_log_<fold>.j
 | 1.7B DPO, six methods | NVIDIA H100 PCIe | 60.8 / 77.2 |
 | 1.7B Confirmed DPO and Confirmed+Flipped DPO | NVIDIA H100 PCIe | 54.4 / 58.3 |
 | 1.7B 2-fold check | NVIDIA H100 PCIe | 54.4 / 68.3 |
+| 8B SFT | NVIDIA B200 | 80.5 / 81.7 |
+| 8B Full, Selective and Audit DPO | NVIDIA B200 | 143.5 / 164.5 |
 
 Every manifest records torch 2.8.0 and CUDA 12.8.
 
@@ -112,7 +114,7 @@ dpo, two_fold_hardness, generate.
 ## New methods on a new host
 
 On one GPU of the type the model's published DPO runs trained on (`dpo_gpu`: an H100 PCIe for `qwen3-1.7b`, an
-A100-SXM4-80GB for `qwen3-0.6b`; the 1.7B runs had 100 GB of disk):
+A100-SXM4-80GB for `qwen3-0.6b`, a B200 for `qwen3-8b`; the 1.7B runs had 100 GB of disk):
 
 ```bash
 AUTO_STOP=1 ./run_and_stop_vast.sh qwen3-1.7b confirmed_dpo confirmedflipped_dpo
@@ -167,7 +169,7 @@ them (step 2 of "From the host to the laptop"). A rerun skips a method with `gen
 ```bash
 ./run_and_stop_vast.sh qwen3-8b-timing   # first: SFT's speed under each setting in config.SFT_TIMING_SETTINGS
 ./run_and_stop_vast.sh qwen3-8b          # SFT, publish_sft.py, ref_cache.py, then Full, Selective and Audit DPO
-./run_and_stop_vast.sh qwen3-8b-replies  # then, on any one GPU of 80 GB or more: the three benchmarks' replies
+./run_and_stop_vast.sh qwen3-8b-replies  # then, on one GPU of more than 80 GB: the three benchmarks' replies
 ```
 
 `qwen3-8b` needs one NVIDIA B200: DPO keeps fp32 weights, gradients and Adam states, about 131 GB. Give the host at
@@ -186,8 +188,9 @@ downloads its folder and resumes from it.
 `publish_sft.py` writes `published.json`, from which the laptop pins the SFT checkpoint in `pins.json`, as `sft`.
 `ref_cache.py` computes the reference log-probs from the SFT model, as Full DPO computes them without a cache, so a
 resumed DPO run never computes them again. `qwen3-8b-replies` has `qwen3-8b`'s models and pins and runs only
-`generate.py`, for AlpacaEval, MT-Bench and Arena-Hard-Auto; it uploads nothing. The store keeps each run's last
-checkpoint: delete it once the four runs are published.
+`generate.py`, for AlpacaEval, MT-Bench and Arena-Hard-Auto; it uploads nothing and needs no `/etc/secrets/hf`. It
+keeps each model's download (16.4 GB for SFT, 32.8 GB for each DPO model), so give its host at least 150 GB of disk.
+The store keeps each run's last checkpoint: delete it once the four runs are published.
 
 `qwen3-8b-timing` (`timing.py`) trains the real SFT code path for 12 steps under each setting in
 `config.SFT_TIMING_SETTINGS`, each in its own process, so one out of memory does not stop the rest: one warm-up step,

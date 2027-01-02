@@ -109,9 +109,9 @@ MODELS = {
         dpo_model_revisions={m: c for m, c in CHECKPOINTS.get("qwen3-8b", {}).items() if m != "sft"},
         arm_stages=("ref_cache", "dpo"),
         save_minutes=30,
-        copy_checkpoints=False,  # on-demand, so a stop keeps the disk; each copy was about 100 GB of billed upload
-        # 2 x 32 without gradient checkpointing: the fastest SFT setting timing.py measured on the B200 (docs/overview.md,
-        # differences and limits)
+        copy_checkpoints=False,  # on-demand, so a stop keeps the disk; each DPO copy was about 98 GB of billed upload
+        # 2 x 32 without gradient checkpointing: the fastest SFT setting timing.py measured on the B200
+        # (docs/overview.md, differences and limits)
         sft_gradient_checkpointing=False,
     ),
 }
@@ -127,7 +127,9 @@ MODELS |= {
     )
     for name in ("qwen3-0.6b", "qwen3-1.7b")
 }
-# The 8B benchmark replies, from the checkpoints the qwen3-8b run published, on any one GPU of 80 GB or more.
+# The 8B benchmark replies, from the checkpoints the qwen3-8b run published, on one GPU of more than 80 GB: the
+# longest Arena-Hard-Auto batch took 80,944 MiB (nvidia-smi) on a 96 GB RTX PRO 6000, too close to an 80 GB card's
+# 81,920 MiB.
 MODELS["qwen3-8b-replies"] = replace(
     MODELS["qwen3-8b"],
     stages=("generate",),

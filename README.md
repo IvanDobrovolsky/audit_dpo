@@ -241,6 +241,18 @@ To reproduce every experiment and result individually, including those that requ
 
 </details>
 
+<details>
+<summary>Released models: Qwen3-8B</summary>
+
+| Name | Revision | Licence |
+|---|---|---|
+| [auditdpo/qwen3-8b-sft](https://huggingface.co/auditdpo/qwen3-8b-sft) | `9e80e75` | Apache-2.0 |
+| [auditdpo/qwen3-8b-full-dpo](https://huggingface.co/auditdpo/qwen3-8b-full-dpo) | `d67f085` | Apache-2.0 |
+| [auditdpo/qwen3-8b-selective-dpo](https://huggingface.co/auditdpo/qwen3-8b-selective-dpo) | `d2b730b` | Apache-2.0 |
+| [auditdpo/qwen3-8b-audit-dpo](https://huggingface.co/auditdpo/qwen3-8b-audit-dpo) | `fd8100b` | Apache-2.0, built with Llama |
+
+</details>
+
 The upstream licence texts are in [`LICENSES/`](LICENSES/).
 
 ## Runtime and compute
@@ -283,6 +295,9 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 | 1.7B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× H100 PCIe | about 6 h | $14.30 |
 | 0.6B Confirmed DPO and Confirmed+Flipped DPO, training and replies | Vast.ai, 1× A100-SXM4-80GB | about 6 h | $11.75 |
 | 0.6B Arena-Hard-Auto replies, 9 models | Vast.ai, 1× A100-SXM4-80GB | about 25 h | $33.14 |
+| 8B SFT, a first attempt lost when its interruptible host was outbid | Vast.ai, 1× B200 | pending | pending |
+| 8B SFT timing test, SFT, reference log-probs and Full DPO to step 364 | Vast.ai, 1× B200 | 10.67 h | $122.44 |
+| 8B Full DPO from step 297, Selective DPO and Audit DPO | Vast.ai, 1× B200 | about 7 h | pending |
 
 </details>
 
@@ -301,7 +316,7 @@ The upstream licence texts are in [`LICENSES/`](LICENSES/).
 
 | Stored | Service | Cost |
 |---|---|---|
-| 18 models (89.6 GB), 5 datasets (1.1 GB) | Hugging Face | free |
+| 22 models (204.3 GB), 5 datasets (1.1 GB) | Hugging Face | free |
 
 </details>
 

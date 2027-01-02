@@ -38,24 +38,35 @@ def repo_id_for_arm(method: str, model_slug: str | None = None) -> str:
     return f"{config.HF_ORG}/{slug}-{config.MODEL_NAMES[method]}"
 
 
+def is_local(sft_source: str) -> bool:
+    """Return whether the SFT source is a local path (absolute, or a folder here) rather than a Hub id."""
+    return Path(sft_source).is_absolute() or Path(sft_source).is_dir()
+
+
+def published_sft(sft_source: str) -> dict[str, object]:
+    """Return the repo and revision publish_sft.py wrote beside a local SFT run's model/, or nothing."""
+    return _read_json_if_exists(Path(sft_source).parent / "published.json") if is_local(sft_source) else {}
+
+
 def hub_base_model(sft_source: str) -> str:
     """Return the card's base_model: the SFT source if it is a Hub id, else the published SFT or the base model."""
-    if Path(sft_source).is_absolute() or Path(sft_source).is_dir():
-        published = Path(sft_source).parent / "published.json"  # beside the SFT run's model/, once publish_sft.py ran
-        return str(_read_json_if_exists(published).get("repo") or config.SFT_MODEL_REPO or config.BASE_MODEL)
+    if is_local(sft_source):
+        return str(published_sft(sft_source).get("repo") or config.SFT_MODEL_REPO or config.BASE_MODEL)
     return sft_source
 
 
 def arm_model_card(manifest: dict[str, object], val_metrics: dict[str, object], repo_id: str) -> str:
     """Return a Hugging Face model card with dataset pins, DPO hyperparameters, and headline validation metrics."""
-    base = str(manifest.get("sft_source", config.BASE_MODEL))
-    sft_rev = manifest.get("sft_revision") or "local"
+    source = str(manifest.get("sft_source", config.BASE_MODEL))
+    published = published_sft(source)
+    base = published.get("repo") or source
+    sft_rev = published.get("revision") or manifest.get("sft_revision") or "local"
     ds_repo = manifest.get("dataset_repo", "auditdpo/train")
     ds_rev = manifest.get("dataset_revision", "")
     method = manifest.get("method", "")
     return f"""---
 license: apache-2.0
-base_model: {hub_base_model(base)}
+base_model: {hub_base_model(source)}
 datasets:
 - {ds_repo}
 tags:

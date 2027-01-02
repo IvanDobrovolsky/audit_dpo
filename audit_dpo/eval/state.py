@@ -94,7 +94,8 @@ def train_step(model: str, missing: list[str]) -> str:
     """Return the command that gives a model's runs their replies: train them, or answer with the published ones."""
     settings, replies = host.gpu_settings(model), f"{model}-replies"
     if replies in settings.MODELS and set(missing) <= set(audit_dpo.config.PINS.checkpoints.get(model, {})):
-        return f"rent a host with one GPU of 80 GB or more, then make pipeline MODEL={model} {HOST} CONFIG={replies} PAY=True"
+        gpu = "GPU of more than 80 GB"  # 8B's longest Arena-Hard-Auto batch comes too close to 80 GB
+        return f"rent a host with one {gpu}, then make pipeline MODEL={model} {HOST} CONFIG={replies} PAY=True"
     whole = len(missing) == len(audit_dpo.config.MODEL_ARMS[model])
     methods = "" if whole else f' METHODS="{" ".join(missing)}"'
     pay = " PAY=True" if "generate" in (settings.STAGES if whole else settings.ARM_STAGES) else ""  # replies to judge

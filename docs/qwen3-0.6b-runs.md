@@ -76,22 +76,23 @@ replies.
 - [x] Judge those replies, from the machine that collected them: `make pipeline MODEL=qwen3-0.6b PAY=True`. Then publish
   them with their judgments: `make pipeline MODEL=qwen3-0.6b PUBLISH=True`. Done on 2027-01-01 UTC, published as
   `auditdpo/eval@34ae6c0`; the reading is in `docs/overview.md`, Next steps 2.
-- [ ] Train Qwen3-8B: SFT, then Full, Selective and Audit DPO. Rent one interruptible NVIDIA B200 with at least 500 GB
-  of disk and a fast upload. Copy `/etc/secrets/hf` there, then run:
+- [x] Train Qwen3-8B: SFT, then Full, Selective and Audit DPO: done on 2027-01-02 UTC, pinned in
+  `audit_dpo/train/gpu/pins.json`. Rent one on-demand NVIDIA B200 with at least 500 GB of disk and a fast upload. Copy
+  `/etc/secrets/hf` there, then run:
 
   ```bash
   caffeinate -i make pipeline MODEL=qwen3-8b HOST=root@<address>:<port> CONFIG=qwen3-8b
   ```
 
-  Every 30 minutes the host copies each run's checkpoint to `auditdpo/qwen3-8b-checkpoints`. If the host is lost (the
-  pipeline stops after 30 minutes without it), destroy the instance in the Vast console, so that two hosts never train
-  the same run, then rent another B200, copy the key, and run the same command with its address: the laptop gives it
-  the lost host's outputs from the last 5-minute backup, and each run resumes from its last copied checkpoint. Stop
-  the instance once the pipeline has copied its outputs.
-- [ ] Answer AlpacaEval, MT-Bench and Arena-Hard-Auto with the four 8B models, on any one GPU of 80 GB or more, and
-  judge every 8B run:
+  Every 30 minutes each run saves a checkpoint on the host's disk, which a stopped on-demand instance keeps; only the
+  finished models are uploaded. If the host stops (the pipeline stops after 30 minutes without it), start the instance
+  again and run the same command, with the instance's new address if it changed: each run resumes from its newest
+  checkpoint. Destroy the instance once the pipeline has copied its outputs: a stopped one still bills its disk.
+- [ ] Answer AlpacaEval, MT-Bench and Arena-Hard-Auto with the four 8B models, on one GPU of more than 80 GB (a 96 GB
+  RTX PRO 6000, for example) and at least 150 GB of disk, and judge every 8B run:
   `caffeinate -i make pipeline MODEL=qwen3-8b HOST=root@<address>:<port> CONFIG=qwen3-8b-replies PAY=True`.
-- [ ] Publish the 8B runs: `make pipeline MODEL=qwen3-8b PUBLISH=True`. Then delete `auditdpo/qwen3-8b-checkpoints`.
+  The host needs no `/etc/secrets/hf`. Destroy the instance once the pipeline has copied its outputs.
+- [ ] Publish the 8B runs: `make pipeline MODEL=qwen3-8b PUBLISH=True`.
 
 ## Decisions for the team
 
